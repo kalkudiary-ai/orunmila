@@ -95,8 +95,11 @@ jobs:
   # took for alive; npm test runs that suite outside the gate, so no CI job saw it, and the 1.0.0 release stopped inside
   # npm publish (run 46172084773). Linux is where the release publishes; macOS for the other table reader. Not run on
   # Windows: the release does not publish there, and no process table is read there (the gate's reach line says so).
+  # F45 (LD400): the second 1.0.0 attempt (run 46186236382) stopped on the next suite, test/crash.js, for the same
+  # kind of reason. The first step runs every suite the gate names, unmutated, inside the gate, to its end however many
+  # fail, with each failure's stderr, so every suite that fails only inside the gate shows in one run.
   mutation-gate-self:
-    name: mutation gate, its own suite inside the gate (${{ matrix.os }})
+    name: mutation gate, every suite's baseline and its own mutants inside the gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -109,7 +112,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: The baseline and the gate's own mutants (MG2-MG4)
+      - name: Every suite the gate runs, unmutated, inside the gate
+        run: node scripts/mutation-gate.js --baseline
+      - name: The gate's own mutants (MG2-MG4)
+        if: success() || failure()
         run: |
           node -e "const g = require('./scripts/mutation-gate.js'); process.exit(g.runGate({ mutants: g.MUTANTS.filter((m) => m.test === 'test/mutation-gate.js') }))"
 

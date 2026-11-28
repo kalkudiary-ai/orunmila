@@ -3134,14 +3134,14 @@ function runSuite(dir, suite, timeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-mutant-home-'));
   const r = spawnGroupSync('node', [path.join(dir, suite)], { cwd: dir, env: { ...process.env, ORUNMILA_HOME: home }, timeoutMs, layers });
   fs.rmSync(home, { recursive: true, force: true });
-  if (r.timedOut) return { status: r.status, passed: [], failed: [], timedOut: true };
+  if (r.timedOut) return { status: r.status, passed: [], failed: [], timedOut: true, stderr: r.stderr };
   // The runner prints one line per test: a coloured PASS or FAIL, two spaces, the title.
   const lines = (r.stdout || '')
     .split('\n')
     // eslint-disable-next-line no-control-regex -- strips the runner's ANSI colour codes
     .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ''));
   const titled = (word) => lines.filter((l) => l.startsWith(word + '  ')).map((l) => l.slice(word.length + 2));
-  return { status: r.status, passed: titled('PASS'), failed: titled('FAIL') };
+  return { status: r.status, passed: titled('PASS'), failed: titled('FAIL'), stderr: r.stderr };
 }
 
 /**
@@ -3150,8 +3150,12 @@ function runSuite(dir, suite, timeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS) {
  * runs it on a tiny synthetic repo. A suite run past `suiteTimeoutMs` (MG1) is
  * killed: unmutated, it fails the baseline; mutated, the mutant broke the suite,
  * so it is killed, and the line says it timed out.
+ *
+ * F45 (LD400): with `baselineOnly`, only the baseline runs, every suite to its end however many fail, each failure
+ * followed by the last lines its suite wrote to stderr (where an assertion's message goes); no mutant runs. CI runs
+ * this on Linux, so every suite that fails only inside the gate shows in one run, not one per release attempt.
  */
-function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS } = {}) {
+function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS, baselineOnly = false } = {}) {
   const dir = copyRepo(root);
   let ok = true;
   try {
@@ -3161,14 +3165,21 @@ function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeo
     const secs = `${Math.round(suiteTimeoutMs / 1000)} s`;
     for (const suite of suites) {
       const base = runSuite(dir, suite, suiteTimeoutMs, layers);
-      if (base.timedOut) {
-        log(`baseline: FAIL (${suite}, unmutated: timed out after ${secs})`);
-        return 1;
+      let fail = null;
+      if (base.timedOut) fail = `baseline: FAIL (${suite}, unmutated: timed out after ${secs})`;
+      else if (base.status !== 0 || base.failed.length || !base.passed.length) {
+        fail = `baseline: FAIL (${suite}, unmutated: exit ${base.status}, ${base.passed.length} passed, ${base.failed.length} failed${base.failed.length ? ': ' + base.failed.join('; ') : ''})`;
       }
-      if (base.status !== 0 || base.failed.length || !base.passed.length) {
-        log(`baseline: FAIL (${suite}, unmutated: exit ${base.status}, ${base.passed.length} passed, ${base.failed.length} failed${base.failed.length ? ': ' + base.failed.join('; ') : ''})`);
-        return 1;
-      }
+      if (!fail) continue;
+      log(fail);
+      if (!baselineOnly) return 1;
+      ok = false;
+      const tail = (base.stderr || '').trimEnd().split('\n').slice(-40).join('\n');
+      if (tail) log(`  stderr of ${suite}, its last lines:\n${tail}`);
+    }
+    if (baselineOnly) {
+      log(ok ? `baseline: every test passes (${suites.length} suite(s))` : `\nbaseline: FAIL (${suites.length} suite(s) run)`);
+      return ok ? 0 : 1;
     }
     log(`baseline: every test passes (${suites.length} suite(s): ${suites.join(', ')})`);
     for (const m of mutants) {
@@ -4737,4 +4748,4 @@ MUTANTS.push(
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
-if (require.main === module) process.exit(runGate());
+if (require.main === module) process.exit(runGate({ baselineOnly: process.argv.includes('--baseline') }));

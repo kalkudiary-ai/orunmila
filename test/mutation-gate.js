@@ -127,6 +127,25 @@ it(
 );
 
 it(
+  "F45: baseline only runs every suite to its end however many fail, gives each failure its stderr's last lines, and runs no mutant",
+  withRepo((root) => {
+    fs.writeFileSync(path.join(root, 'test', 'red2.js'), `console.error('boom: the reason');\n${line('false', 'red two')}\nprocess.exit(1);\n`);
+    const mutants = [{ ...KILL, id: 'R2', test: 'test/red2.js' }, KILL, { ...KILL, id: 'R', test: 'test/red.js' }];
+    const r = gate(root, mutants, { baselineOnly: true });
+    assert.strictEqual(r.code, 1);
+    assert.deepStrictEqual(r.lines, [
+      'baseline: FAIL (test/red2.js, unmutated: exit 1, 0 passed, 1 failed: red two)',
+      '  stderr of test/red2.js, its last lines:\nboom: the reason',
+      'baseline: FAIL (test/red.js, unmutated: exit 1, 0 passed, 1 failed: always red)',
+      '\nbaseline: FAIL (3 suite(s) run)',
+    ]);
+    const green = gate(root, [KILL], { baselineOnly: true });
+    assert.strictEqual(green.code, 0);
+    assert.deepStrictEqual(green.lines, ['baseline: every test passes (1 suite(s))']);
+  }),
+);
+
+it(
   'MG1: a mutant that makes its suite never end is killed by the suite timeout, and the gate goes on (the Phase 3 close-out hung 31 minutes on one)',
   withRepo((root) => {
     const hang = { ...KILL, id: 'H add never returns', to: '(() => { for (;;); })()' };

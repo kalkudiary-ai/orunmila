@@ -169,13 +169,30 @@ process.exit(ok ? 0 : 1);
 }
 
 const pidsIn = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\s+/).filter(Boolean).map(Number) : []);
+/**
+ * F44: a zombie (a process that has ended and whose parent has not yet collected it) is dead: it runs nothing and holds
+ * only its pid, yet kill(pid, 0) still answers for it. On Linux the gate's own launcher is a subreaper, so when the gate
+ * runs this suite (npm publish's mutation gate), an orphan killed here is handed to that launcher, which never collects
+ * it, and stays a zombie until the gate ends. Only Linux needs this: macOS has no subreaper, so its orphans go to launchd,
+ * which collects them at once.
+ */
+function zombie(pid) {
+  if (process.platform !== 'linux') return false;
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] === 'Z';
+  } catch (e) {
+    void e;
+    return false;
+  }
+}
 function alive(pid) {
   try {
     process.kill(pid, 0);
-    return true;
   } catch (e) {
     return e.code === 'EPERM';
   }
+  return !zombie(pid);
 }
 /** The pids still alive after up to `ms`. */
 function survivors(pids, ms = 5000) {

@@ -90,6 +90,29 @@ jobs:
       - name: 0.2.4, then this build over it
         run: node scripts/upgrade-proof.js --from orunmila@0.2.4
 
+  # F44 (LD399): the mutation gate's own suite, run inside the gate as `npm publish` runs it (prepublishOnly). On Linux
+  # the gate's launcher is a subreaper, so a child its tests kill is handed to it and stays a zombie, which the tests
+  # took for alive; npm test runs that suite outside the gate, so no CI job saw it, and the 1.0.0 release stopped inside
+  # npm publish (run 46172084773). Linux is where the release publishes; macOS for the other table reader. Not run on
+  # Windows: the release does not publish there, and no process table is read there (the gate's reach line says so).
+  mutation-gate-self:
+    name: mutation gate, its own suite inside the gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The baseline and the gate's own mutants (MG2-MG4)
+        run: |
+          node -e "const g = require('./scripts/mutation-gate.js'); process.exit(g.runGate({ mutants: g.MUTANTS.filter((m) => m.test === 'test/mutation-gate.js') }))"
+
   # The coverage gate (c8 check-coverage in .c8rc.json) and the detection
   # accuracy gate are the two quality bars. They are deterministic on Linux;
   # we run them once on the primary OS/Node to keep the matrix fast and the

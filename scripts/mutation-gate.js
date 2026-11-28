@@ -2904,7 +2904,7 @@ const MUTANTS = [
     fails: ['G2D: one file written two ways in one level'] },
   { id: 'G2D-5 links start at the dot, over the names', file: 'src/render/graph2d.js', test: 'test/graph2d.js',
     from: 'const x1 = port(s),', to: 'const x1 = s.x + s.r,',
-    fails: ["G2D: a link leaves from its column's right edge"] },
+    fails: ["G2D, CV1: a link leaves from its column's right edge"] },
   { id: 'G2D-6 flagged things not first in their folder', file: 'src/render/graph2d.js', test: 'test/graph2d.js',
     from: 'list: list.sort((a, b) => Number(isFlagged(b)) - Number(isFlagged(a)) || ', to: 'list: list.sort((a, b) => ',
     fails: ['G2D: inside a level, grouped by folder'] },

@@ -9,7 +9,7 @@ new major version, and named in this file first.
 
 ## [Unreleased]
 
-## [1.0.0] — 2026-11-28
+## [1.0.0] — 2026-11-29
 
 ### Upgrading from 0.2.x
 

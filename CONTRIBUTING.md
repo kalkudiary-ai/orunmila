@@ -113,7 +113,10 @@ npm run lint          # eslint flat config
 A test is only trusted once you have seen it fail: write it, watch it fail on
 the old code, then make it pass. `npm run mutation:gate` breaks the code on
 purpose, one small change at a time (`scripts/mutation-gate.js` lists each), and
-fails if no test notices; add an entry there for new behaviour.
+fails if no test notices; add an entry there for new behaviour. An entry whose
+code runs on some platforms only (a launchd plist, `/proc`) names them in
+`platforms`; elsewhere the gate names it as not run, and CI runs it where it
+belongs.
 
 **A note on "95%".** The accuracy gate measures **detection accuracy** — how
 often the reconciler reaches the right verdict on a labelled fixture — *not* test

@@ -16,7 +16,15 @@
  * Each mutant matches an exact snippet that must occur exactly once in its
  * file, so a mutant whose code has moved is a loud error, not a silent pass.
  *
+ * F47 (LD404): a mutant whose code runs on some platforms only (macOS's launchd plist and ps; Linux's /proc) names them
+ * in `platforms`, as process.platform names them. Elsewhere the gate does not run it: it is named by id with the reason,
+ * its snippet is still checked, and it is never counted as killed. CI runs the platform-bound mutants on each platform
+ * they name (ci.yml, mutation-gate-self), since the release publishes from Linux (release.yml) and run 46249888824
+ * stopped there on four mutants no Linux test can kill. A run with no mutant for its platform is an error, not a pass.
+ *
  * Run: npm run mutation:gate      (exit 0 = every mutant failed as predicted)
+ *      node scripts/mutation-gate.js --baseline         every suite unmutated, to its end (F45)
+ *      node scripts/mutation-gate.js --platform-bound   only the mutants that name platforms (F47; CI, per platform)
  */
 
 const fs = require('fs');
@@ -1255,10 +1263,16 @@ const MUTANTS = [
   { id: 'LA-5 the agent runs on another platform', file: 'src/opon/intake/launch-agent.js', test: 'test/launch-agent.js',
     from: "    if (platform !== 'darwin') return refuse();\n    fs.mkdirSync", to: "    fs.mkdirSync",
     fails: ['LA: on another platform'] },
-  { id: 'LA-6 the CLI installs a plist for another script', file: 'bin/orunmila.js', test: 'test/launch-agent.js',
+  { id: 'LA-6 the CLI installs a plist for another script', file: 'bin/orunmila.js', test: 'test/launch-agent.js', platforms: ['darwin'],
     // PM2c3 (LD334): the plist takes intakeArgv's list; with no starter in the home, this copy's own script.
+    // F47 (LD404): the plist is launchd's, written on macOS only (launch-agent.js refuses elsewhere before reading args).
     from: ": [__filename, 'intake', sub];", to: ": ['orunmila', 'intake', sub];", // W2b gave intakeArgv its subcommand
     fails: ['LA CLI: intake agent install'] },
+  { id: 'LA-6b intake start runs another script', file: 'bin/orunmila.js', test: 'test/intake-server.js',
+    // F47 (LD404): the same list is what `intake start` runs, on every platform: node finds no such script, so the intake
+    // never answers. LA-6 proved the plist only; run 46249888824 showed nothing proved the list where no plist is written.
+    from: ": [__filename, 'intake', sub];", to: ": ['orunmila', 'intake', sub];",
+    fails: ['B1e CLI: intake start'] },
   // Slice LC3: a file put back to its committed bytes starts its slice's count again (LD150).
   { id: 'LC3-1 a restore is never seen', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
     from: "w.hash !== undefined && w.hash === committedHash(rev, w.rel)) putBack.set(w.rel, w.t);", to: "false) putBack.set(w.rel, w.t);",
@@ -2432,7 +2446,7 @@ const MUTANTS = [
   { id: 'MG4-12 a command name with ") " is cut at its first paren', file: 'scripts/mg-tree.js', test: 'test/mg-tree.js',
     from: "text.slice(text.lastIndexOf(')') + 2)", to: "text.slice(text.indexOf(')') + 2)",
     fails: ['parseStat:'] },
-  { id: "MG4-13 ps's own pid is in the table", file: 'scripts/mg-tree.js', test: 'test/mg-tree.js',
+  { id: "MG4-13 ps's own pid is in the table", file: 'scripts/mg-tree.js', test: 'test/mg-tree.js', platforms: ['darwin'], // F47 (LD404): Linux reads /proc and runs no ps
     from: '    t.delete(r.pid);\n', to: '',
     fails: ['table: '] },
   { id: 'MG4-14 the list is one line', file: 'scripts/mg-tree.js', test: 'test/mg-tree.js',
@@ -2998,6 +3012,9 @@ function copyRepo(root) {
 
 const DEFAULT_SUITE = 'test/secure.js';
 const suiteOf = (m) => m.test || DEFAULT_SUITE;
+// F47 (LD404): a mutant runs here unless it names platforms and this is not one of them.
+const runsOn = (m, platform = process.platform) => !Array.isArray(m.platforms) || m.platforms.includes(platform);
+const shortId = (m) => m.id.split(' ')[0];
 
 const SUITE_TIMEOUT_MS = 300000; // MG1: one suite run's limit; a mutant that hangs its suite is caught, never waited on
 
@@ -3165,14 +3182,26 @@ function runSuite(dir, suite, timeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS) {
  * stdout, not to stderr, so F45's stderr alone showed nothing in run 46239651310) and the last lines it wrote to
  * stderr; no mutant runs. CI runs this on Linux, so every suite that fails only inside the gate shows in one run, not
  * one per release attempt.
+ *
+ * F47 (LD404): a mutant named for other platforms is listed as not run, after its snippet check, and counts for nothing;
+ * the baseline runs the suites of the mutants that run here. With none for this platform the gate fails at once.
  */
 function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS, baselineOnly = false } = {}) {
+  const here = mutants.filter((m) => runsOn(m));
+  const elsewhere = mutants.filter((m) => !runsOn(m));
+  const notRun = elsewhere.length ? `; ${elsewhere.length} not run on ${process.platform}: ${elsewhere.map(shortId).join(', ')}` : '';
+  if (!here.length) {
+    log(`ERROR  no mutant runs on ${process.platform} (${mutants.length} named${elsewhere.length ? ', each for another platform' : ''})`);
+    log('\nmutation gate: FAIL');
+    log(reach());
+    return 1;
+  }
   const dir = copyRepo(root);
   let ok = true;
   try {
-    // Every suite a mutant names must be fully green unmutated, or a mutant
+    // Every suite a mutant that runs here names must be fully green unmutated, or a mutant
     // could look killed by a test that was failing anyway.
-    const suites = [...new Set(mutants.map(suiteOf))];
+    const suites = [...new Set(here.map(suiteOf))];
     const secs = `${Math.round(suiteTimeoutMs / 1000)} s`;
     for (const suite of suites) {
       const base = runSuite(dir, suite, suiteTimeoutMs, layers);
@@ -3203,6 +3232,10 @@ function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeo
         ok = false;
         continue;
       }
+      if (!runsOn(m)) {
+        log(`not run  ${m.id} (its code runs only on ${m.platforms.join(', ')}; this is ${process.platform})`);
+        continue;
+      }
       fs.writeFileSync(p, orig.replace(m.from, () => m.to));
       const run = runSuite(dir, suiteOf(m), suiteTimeoutMs, layers);
       fs.writeFileSync(p, orig);
@@ -3222,7 +3255,7 @@ function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeo
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  log(ok ? `\nmutation gate: PASS (${mutants.length} mutants, all killed as predicted)` : '\nmutation gate: FAIL');
+  log(ok ? `\nmutation gate: PASS (${here.length} mutants, all killed as predicted${notRun})` : `\nmutation gate: FAIL${notRun}`);
   log(reach());
   return ok ? 0 : 1;
 }
@@ -3601,6 +3634,7 @@ MUTANTS.push(
     id: 'PM2c3-5 intake agent install does not name the starter',
     file: 'bin/orunmila.js',
     test: 'test/intake-update.js',
+    platforms: ['darwin'], // F47 (LD404): the plist is written on macOS only; elsewhere install refuses before reading args
     from: 'args: intakeArgv(home) }); // PM2c3 (LD334)',
     to: '}); // PM2c3 (LD334)',
     fails: ['PM2c3: the launch agent runs the intake through the starter'],
@@ -4758,14 +4792,21 @@ MUTANTS.push(
     from: 'const commandFactsOn = (env) => onUnlessZero(env && env.ORUNMILA_COMMAND_FACTS);', to: "const commandFactsOn = (env) => ({ on: Boolean(env) && env.ORUNMILA_COMMAND_FACTS === '1', from: env && env.ORUNMILA_COMMAND_FACTS === '1' ? 'environment' : 'default' });", fails: ['DF1 test 60:', 'DF1: vcsMarksOn and commandFactsOn'] },
 );
 
-// F46 (LD401): a zombie lock holder is dead, so a killed intake's lock does not refuse the next start.
+// F46 (LD401): a zombie lock holder is dead, so a killed intake's lock does not refuse the next start. F47 (LD404): the
+// state is read from ps on macOS and /proc on Linux, one branch each, so each branch has its mutant, run on its platform.
 MUTANTS.push(
   { id: 'F46-1 a zombie lock holder counts as alive', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
     from: '  return !zombie(pid);', to: '  return true;', fails: ['F46: a lock naming a zombie'] },
-  { id: 'F46-2 every pid reads as a zombie', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
+  { id: 'F46-2 every pid reads as a zombie (macOS: ps)', file: 'src/opon/intake/server.js', test: 'test/intake-server.js', platforms: ['darwin'],
     from: "      return out.trim().startsWith('Z');", to: '      return true;', fails: ['F46: a lock naming a zombie'] },
+  { id: 'F46-3 every pid reads as a zombie (Linux: /proc)', file: 'src/opon/intake/server.js', test: 'test/intake-server.js', platforms: ['linux'],
+    from: "      return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] === 'Z';", to: '      return true;', fails: ['F46: a lock naming a zombie'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
-if (require.main === module) process.exit(runGate({ baselineOnly: process.argv.includes('--baseline') }));
+if (require.main === module) {
+  // F47 (LD404): --platform-bound runs only the mutants that name platforms: CI's per-platform step (ci.yml, mutation-gate-self).
+  const bound = process.argv.includes('--platform-bound');
+  process.exit(runGate({ baselineOnly: process.argv.includes('--baseline'), ...(bound ? { mutants: MUTANTS.filter((m) => Array.isArray(m.platforms)) } : {}) }));
+}

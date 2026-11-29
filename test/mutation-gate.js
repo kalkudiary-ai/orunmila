@@ -390,6 +390,49 @@ it(
   }),
 );
 
+// F47 (LD404): a mutant whose code runs on some platforms only (macOS's launchd plist and ps; Linux's /proc) names them,
+// and elsewhere the gate does not run it, says so by id with the reason, and never counts it as killed. The 1.0.0
+// release (run 46249888824, Linux) stopped on four such mutants, each killed on macOS and unkillable on Linux.
+const S = { id: 'S neg is identity', file: 'src/neg.js', test: 'test/add.js', from: '-a', to: 'a', fails: ['add works'] }; // survives when run
+
+it(
+  'F47: a mutant naming the platforms its code runs on is not run elsewhere, named with the reason, never counted as killed, and its suite is not run for it; naming this platform, it runs',
+  withRepo((root) => {
+    // S names a suite that is always red: were it baselined or run, the gate would fail; and S itself survives when run.
+    const r = gate(root, [KILL, { ...S, test: 'test/red.js', fails: ['always red'], platforms: ['elsewhere'] }]);
+    assert.strictEqual(r.code, 0, r.lines.join('\n'));
+    assert.deepStrictEqual(r.lines.slice(0, 4), [
+      'baseline: every test passes (1 suite(s): test/add.js)',
+      'killed  K add subtracts (1 test(s) failed)',
+      `not run  S neg is identity (its code runs only on elsewhere; this is ${process.platform})`,
+      `\nmutation gate: PASS (1 mutants, all killed as predicted; 1 not run on ${process.platform}: S)`,
+    ]);
+    const here = gate(root, [KILL, { ...S, platforms: ['elsewhere', process.platform] }]);
+    assert.strictEqual(here.code, 1);
+    assert.ok(here.lines.includes('SURVIVED  S neg is identity: still passing: add works'), here.lines.join('\n'));
+    assert.strictEqual(here.lines[here.lines.length - 2], '\nmutation gate: FAIL');
+  }),
+);
+
+it(
+  "F47: a platform-bound mutant's snippet is checked on every platform (the file is the same everywhere); a run in which no mutant runs on this platform fails loudly",
+  withRepo((root) => {
+    const moved = gate(root, [KILL, { ...S, id: 'E', from: 'zzz', platforms: ['elsewhere'] }]);
+    assert.strictEqual(moved.code, 1);
+    assert.ok(moved.lines.includes('ERROR  E: its snippet occurs 0 times in src/neg.js, not once'), moved.lines.join('\n'));
+    const none = gate(root, [{ ...KILL, platforms: ['elsewhere'] }, { ...S, platforms: ['elsewhere'] }]);
+    assert.strictEqual(none.code, 1);
+    assert.deepStrictEqual(none.lines.slice(0, 2), [`ERROR  no mutant runs on ${process.platform} (2 named, each for another platform)`, '\nmutation gate: FAIL']);
+  }),
+);
+
+it('F47: every real platform-bound mutant names darwin or linux only (the platforms the gate runs on, W3g), and the zombie check of F46 has one for each', () => {
+  const { bound } = node(`process.stdout.write(JSON.stringify({ bound: require(${JSON.stringify(GATE)}).MUTANTS.filter((m) => m.platforms !== undefined).map((m) => [m.id, m.platforms]) }))`);
+  assert.ok(bound.length >= 5, `${bound.length} platform-bound mutants; the four of run 46249888824 and F46's Linux twin are expected`);
+  for (const [id, p] of bound) assert.ok(Array.isArray(p) && p.length > 0 && p.every((x) => x === 'darwin' || x === 'linux'), `${id}: platforms ${JSON.stringify(p)}`);
+  assert.deepStrictEqual(bound.filter(([id]) => id.startsWith('F46-')).flatMap(([, p]) => p).sort(), ['darwin', 'linux']);
+});
+
 it("every real mutant's snippet occurs exactly once in its file today, so an edit that moves one fails npm test, not only the phase-end gate", () => {
   const { MUTANTS } = node(`process.stdout.write(JSON.stringify({ MUTANTS: require(${JSON.stringify(GATE)}).MUTANTS }))`);
   const bad = MUTANTS.map((m) => [m.id, fs.readFileSync(path.join(ROOT, m.file), 'utf8').split(m.from).length - 1]).filter(([, n]) => n !== 1);

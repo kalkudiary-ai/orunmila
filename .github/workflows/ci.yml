@@ -100,6 +100,10 @@ jobs:
   # fail, with what each failure printed (F46: its message, on stdout) and its stderr, so every suite that fails only
   # inside the gate shows in one run. Run 46239651310 showed one: test/crash.js, a killed intake left a zombie whose
   # lock refused the restart (F46, LD401).
+  # F47 (LD404): the next attempt (run 46249888824) ran every suite green and stopped on four mutants whose code runs on
+  # macOS only (the launchd plist, ps), each killed on macOS and unkillable on Linux, where the release publishes. Such a
+  # mutant names its platforms; the third step runs the platform-bound mutants here, each where its code runs, and the
+  # gate names the rest as not run on this platform. On Linux that is F46's /proc twin; on macOS the four of that run.
   mutation-gate-self:
     name: mutation gate, every suite's baseline and its own mutants inside the gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -120,6 +124,9 @@ jobs:
         if: success() || failure()
         run: |
           node -e "const g = require('./scripts/mutation-gate.js'); process.exit(g.runGate({ mutants: g.MUTANTS.filter((m) => m.test === 'test/mutation-gate.js') }))"
+      - name: The platform-bound mutants (F47), each run where its code runs; the rest named as not run here
+        if: success() || failure()
+        run: node scripts/mutation-gate.js --platform-bound
 
   # The coverage gate (c8 check-coverage in .c8rc.json) and the detection
   # accuracy gate are the two quality bars. They are deterministic on Linux;

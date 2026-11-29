@@ -13,6 +13,7 @@ require('./helpers').buildMachineOnly('mutation-gate', 'scripts/mutation-gate.js
  * as a silent pass.
  */
 
+const { spawnSync } = require('child_process');
 const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll } = require('./helpers');
 const GATE = path.join(ROOT, 'scripts', 'mutation-gate.js');
 const { spawnGroupSync } = require(GATE);
@@ -217,7 +218,8 @@ function alive(pid) {
   return !zombie(pid);
 }
 /** The pids still alive after up to `ms`. */
-function survivors(pids, ms = 5000) {
+const SURVIVOR_WAIT_MS = 5000;
+function survivors(pids, ms = SURVIVOR_WAIT_MS) {
   const end = Date.now() + ms;
   let left = pids.filter(alive);
   while (left.length && Date.now() < end) {
@@ -225,6 +227,29 @@ function survivors(pids, ms = 5000) {
     left = left.filter(alive);
   }
   return left;
+}
+/** What `ps` says of `pid` now: parent, state (Z: a zombie, dead but still answering kill(pid, 0); R or S: running) and start time. */
+function psState(pid) {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return `state not read on ${process.platform}`;
+  const r = spawnSync('ps', ['-o', 'pid=,ppid=,stat=,lstart=', '-p', String(pid)], { encoding: 'utf8' });
+  const row = (r.stdout || '').trim().replace(/\s+/g, ' ');
+  return row ? `ps: ${row}` : 'gone from ps';
+}
+/**
+ * MG2b (LD410): nothing recorded may live on. A failure names each survivor on the assertion's first line (the runner
+ * prints only a failure's first lines, so run 46306885934, macOS node 18, showed `+ [` and not which pid lived): the run
+ * that started it (`roles` name the pids of one run, in the order the suite records them), what it was, and what `ps`
+ * says of it at that moment, so a zombie the system has not yet collected is told apart from a process still running.
+ */
+function assertNoSurvivors(pids, roles = ['suite', 'child']) {
+  const left = survivors(pids);
+  const runs = pids.length / roles.length;
+  const story = left.map((p) => {
+    const i = pids.indexOf(p);
+    const run = runs === 2 ? `the ${i < roles.length ? 'baseline' : 'mutant'} run's ` : '';
+    return `${p} (${run}${roles[i % roles.length]}; ${psState(p)})`;
+  });
+  assert.strictEqual(left.length, 0, `${left.length} of ${pids.length} still alive ${SURVIVOR_WAIT_MS} ms after the gate ended: ${story.join('; ')}`);
 }
 /** Kill whatever the test recorded and is still alive, so a red run leaks nothing. */
 function reap(pidFile) {
@@ -248,7 +273,7 @@ it(
       assert.strictEqual(r.code, 0, r.lines.join('\n'));
       const pids = pidsIn(pidFile);
       assert.strictEqual(pids.length, 4, `baseline and mutant runs, suite and child each: ${pids.join(' ')}`);
-      assert.deepStrictEqual(survivors(pids), []);
+      assertNoSurvivors(pids);
     } finally {
       reap(pidFile);
       rmrf(pidDir);
@@ -271,13 +296,47 @@ it(
       assert.ok(r.timedOut, `the gate ended by itself: exit ${r.status}`);
       const pids = pidsIn(pidFile);
       assert.strictEqual(pids.length, 4, `baseline and mutant runs, suite and child each: ${pids.join(' ')}`);
-      assert.deepStrictEqual(survivors(pids), []);
+      assertNoSurvivors(pids);
     } finally {
       reap(pidFile);
       rmrf(pidDir);
     }
   }),
 );
+
+/**
+ * MG2b (LD410): the case above races. The outer launcher's SIGTERM reaches the gate and, in the gate's group, the gate's
+ * own launcher for the hung suite; the gate dies at once (it handles no signal), and the outer launcher, seeing its
+ * command gone, SIGKILLed the group that moment, before the inner launcher had acted on its SIGTERM and killed the
+ * suite's group. Held off for 3 ms (a loaded runner), the inner launcher died with its kill undone, and the suite and
+ * its child lived on: run 46306885934 (macOS node 18) showed that much; provoked here with the inner launcher held on
+ * its SIGTERM, both ran the whole wait (ps: Rs and S), neither a zombie. The launcher now keeps the second its timeout
+ * promised between SIGTERM and SIGKILL, even once the command is gone.
+ * This case provokes the race on purpose, so it fails every time without that second: the command handles nothing and
+ * dies at once; a group-mate it started stands in for a launcher inside the group, held 300 ms on its SIGTERM (a
+ * scheduler stall, longer than the outer launcher needs to see the command gone, shorter than the second), then kills
+ * the detached grandchild it started. A SIGKILL sent the moment the command died stops the group-mate first and leaves
+ * the grandchild running.
+ */
+it('MG2b (LD410): after a timeout, the group keeps its second before the SIGKILL even once the command is gone, so a launcher inside it finishes its own kill', () => {
+  const pidDir = tmpDir();
+  const pidFile = path.join(pidDir, 'pids');
+  const mate = `const d = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { stdio: 'ignore', detached: true });
+require('fs').writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + d.pid + '\\n');
+process.on('SIGTERM', () => { const end = Date.now() + 300; while (Date.now() < end); process.kill(d.pid, 'SIGKILL'); process.exit(0); });
+setInterval(() => {}, 1e6);`;
+  const command = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(mate)}], { stdio: 'ignore' }); setInterval(() => {}, 1e6);`;
+  try {
+    const r = runNode(command, 1500);
+    assert.ok(r.timedOut, `the command ended by itself: exit ${r.status}`);
+    const pids = pidsIn(pidFile);
+    assert.strictEqual(pids.length, 2, `the group-mate and its grandchild: ${pids.join(' ')}`);
+    assertNoSurvivors(pids, ['the group-mate standing in for a launcher', 'the detached grandchild only the group-mate kills']);
+  } finally {
+    reap(pidFile);
+    rmrf(pidDir);
+  }
+});
 
 it(
   "MG3 (LD239): a suite's child that leaves the suite's group (detached: a session and group of its own, as setsid makes) is killed too, when the suite ends and when it times out",
@@ -290,7 +349,7 @@ it(
       assert.strictEqual(r.code, 0, r.lines.join('\n'));
       const pids = pidsIn(pidFile);
       assert.strictEqual(pids.length, 4, `baseline and mutant runs, suite and child each: ${pids.join(' ')}`);
-      assert.deepStrictEqual(survivors(pids), []);
+      assertNoSurvivors(pids);
     } finally {
       reap(pidFile);
       rmrf(pidDir);
@@ -330,7 +389,7 @@ function noSurvivors(root, write, layers, expected, suiteTimeoutMs) {
     assert.strictEqual(r.code, 0, r.lines.join('\n'));
     const pids = pidsIn(pidFile);
     assert.strictEqual(pids.length, expected, `pids recorded: ${pids.join(' ')}`);
-    assert.deepStrictEqual(survivors(pids), []);
+    assertNoSurvivors(pids, expected === 6 ? ['suite', 'middle', 'child'] : ['suite', 'child']);
   } finally {
     reap(pidFile);
     rmrf(pidDir);

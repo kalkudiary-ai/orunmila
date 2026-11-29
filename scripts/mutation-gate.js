@@ -2305,6 +2305,10 @@ const MUTANTS = [
   { id: 'MG2-3 the command not given a group of its own', file: 'scripts/mutation-gate.js', test: 'test/mutation-gate.js',
     from: "if (pre) env.ORUNMILA_MG_TREE = treeFile;\nconst c = spawn(cmd, argv, { detached: true,", to: "if (pre) env.ORUNMILA_MG_TREE = treeFile;\nconst c = spawn(cmd, argv, {",
     fails: ["MG2: a suite's own child", 'MG2: a gate that overruns'] },
+  // MG2b (LD410): the group SIGKILLed the moment the command dies after a timeout's SIGTERM, as it was until run 46306885934.
+  { id: "MG2-4 a timeout's second not kept once the command is gone", file: 'scripts/mutation-gate.js', test: 'test/mutation-gate.js',
+    from: '  if (hard) look();\n  else done();', to: '  done();',
+    fails: ['MG2b (LD410)'] },
   // IR1 (LD240): the intake restarted only while it holds no session.
   { id: 'IR1-1 a held session does not hold the restart back', file: 'scripts/intake-restart-idle.js', test: 'test/intake-restart.js',
     from: 'quiet = held.length === 0 ? quiet + 1 : 0;', to: 'quiet = quiet + 1;',
@@ -3020,7 +3024,12 @@ const SUITE_TIMEOUT_MS = 300000; // MG1: one suite run's limit; a mutant that ha
 
 // MG2 (LD230): the command runs in a process group of its own under this launcher. When the command ends,
 // when it times out (SIGTERM to the group, SIGKILL a second later), and when the launcher itself gets
-// SIGTERM, SIGINT or SIGHUP, the whole group is killed: no process the command started outlives it. MG3 (LD239):
+// SIGTERM, SIGINT or SIGHUP, the whole group is killed: no process the command started outlives it. MG2b (LD410): the
+// second between a timeout's SIGTERM and its SIGKILL is kept even when the command dies at once. A launcher inside the
+// group (the gate's own, when the gate runs under this one, as test/mutation-gate.js runs it) acts on that SIGTERM by
+// killing its suite's group; a SIGKILL sent the moment the command died stopped it first, held off by as little as 3 ms,
+// and the suite and its child lived on (run 46306885934, macOS node 18). The exit is reported once the second is up,
+// or at once when the command ended on its own. MG3 (LD239):
 // a process that leaves the group (spawned detached, or setsid) is reached by its environment: the command runs
 // with ORUNMILA_MG_RUN holding every enclosing launcher's tag and this one's, and after each group kill every
 // process whose ORUNMILA_MG_RUN names this tag is killed too (macOS: ps -E; Linux: /proc/<pid>/environ). MG4: a
@@ -3083,20 +3092,25 @@ const end = () => {
 };
 let timedOut = false;
 let hard = null;
+let exited = null;
+const done = () => {
+  end();
+  if (timedOut) fs.writeSync(3, 'timeout');
+  process.exit(exited.code === null ? 128 + (os.constants.signals[exited.sig] || 0) : exited.code);
+};
 const t = setTimeout(() => {
   timedOut = true;
   look();
   group('SIGTERM');
-  hard = setTimeout(() => { look(); group('SIGKILL'); }, 1000);
+  hard = setTimeout(() => { hard = null; look(); group('SIGKILL'); if (exited) done(); }, 1000);
 }, Number(ms));
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { end(); process.exit(1); });
 c.on('error', (e) => { process.stderr.write(String(e) + '\\n'); process.exit(127); });
 c.on('exit', (code, sig) => {
   clearTimeout(t);
-  clearTimeout(hard);
-  end();
-  if (timedOut) fs.writeSync(3, 'timeout');
-  process.exit(code === null ? 128 + (require('os').constants.signals[sig] || 0) : code);
+  exited = { code, sig };
+  if (hard) look();
+  else done();
 });`;
 
 // MG4, Linux: python3 makes the launcher a subreaper (prctl PR_SET_CHILD_SUBREAPER, 36, kept across exec), then

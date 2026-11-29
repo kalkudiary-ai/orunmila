@@ -98,6 +98,38 @@ it('DOC5 (LD358): every relative link in the README, the guide and CONTRIBUTING.
   assert.deepStrictEqual(bad, []);
 });
 
+/** GitHub's anchor for each heading of a markdown file: lower case, punctuation dropped, spaces to hyphens, a repeat
+ * numbered -1, -2 (as github-slugger does). Headings inside fenced code are not headings. */
+function anchorsOf(file) {
+  const out = new Set();
+  const seen = new Map();
+  let fenced = false;
+  for (const l of read(file).split('\n')) {
+    if (l.startsWith('```')) fenced = !fenced;
+    if (fenced || !/^#{1,6} /.test(l)) continue;
+    const base = l.replace(/^#+ /, '').trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+    const n = seen.get(base) || 0;
+    seen.set(base, n + 1);
+    out.add(n ? `${base}-${n}` : base);
+  }
+  return out;
+}
+
+it("SW5 (the close-out's sweep, 2026-11-29): every link's #anchor in the README, START, the guide, CONTRIBUTING.md and SECURITY.md names a heading its file has", () => {
+  // The README's "Details in the changelog" link named 1.0.0's old date after the changelog was redated (b71183a).
+  const bad = [];
+  for (const f of ['README.md', 'docs/START.md', 'docs/GUIDE.md', 'CONTRIBUTING.md', 'SECURITY.md']) {
+    for (const target of linksOf(f)) {
+      if (/^(https?:|mailto:)/.test(target) || !target.includes('#')) continue;
+      const [file, anchor] = target.split('#');
+      const into = file ? path.relative(ROOT, path.join(ROOT, path.dirname(f), decodeURI(file))) : f;
+      if (!into.endsWith('.md')) continue;
+      if (!anchorsOf(into).has(decodeURIComponent(anchor))) bad.push(`${f} -> ${target}`);
+    }
+  }
+  assert.deepStrictEqual(bad, [], `no such heading: ${bad.join('; ')}`);
+});
+
 it("DOC5 (LD358): CONTRIBUTING.md maps the system: every folder in src/ is named, and the update check is the tool's one network call", () => {
   const c = read('CONTRIBUTING.md');
   assert.ok(c.includes('## A map of the system'), 'the map');

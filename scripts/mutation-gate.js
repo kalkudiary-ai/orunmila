@@ -4803,6 +4803,12 @@ MUTANTS.push(
     from: "      return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] === 'Z';", to: '      return true;', fails: ['F46: a lock naming a zombie'] },
 );
 
+// SW5 (the close-out's sweep, 2026-11-29): a link's #anchor names a heading its file has.
+MUTANTS.push(
+  { id: "SW5-1 the README's changelog link names 1.0.0's old date", file: 'README.md', test: 'test/docs-surfaces.js',
+    from: '[changelog](CHANGELOG.md#100--2026-11-29).', to: '[changelog](CHANGELOG.md#100--2026-11-28).', fails: ['SW5'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -206,7 +206,7 @@ and CI state a `git` or `gh` command shows), a tripwire on the files outside
 the project that run code as you, and a check of the record against the agent's
 transcript, all on by default (`ORUNMILA_COMMAND_FACTS=0` and
 `ORUNMILA_VCS_MARKS=0` turn them off). Details in the
-[changelog](CHANGELOG.md#100--2026-11-28).
+[changelog](CHANGELOG.md#100--2026-11-29).
 
 **0.2.3 fixes the Closeout Gate judging stale text.** When Claude Code's Stop
 hook fired, the gate could block a turn on a sentence the agent had already

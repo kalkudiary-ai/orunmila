@@ -80,11 +80,15 @@ async function cutSession(base, sid, cut) {
     const cutAt = new Date().toISOString();
     cut(pid);
     assert.ok(await until(() => run('bin/orunmila.js', { args: ['intake', 'status'], env }).status !== 0), 'the intake is gone');
+    // The intake can still write between cutAt and its death: on Windows process.kill is TerminateProcess, which only
+    // starts the end, and the other session's end makes an overlapped mark in this one's log just after the test sees
+    // it (CI run 46266274661). goneAt, once status no longer answers, is when no later write can be the old intake's.
+    const goneAt = new Date().toISOString();
     await sleep(300); // the downtime
     start();
     await send(paths.sock, turn(p, 3) + turn(p, 4));
     assert.ok(await until(() => lines(path.join(dir, 'raw.jsonl')).filter((m) => m.says === 'ended').length === 4), 'four turns written');
-    return { dir, raw: lines(path.join(dir, 'raw.jsonl')), doneRaw: lines(path.join(doneDir, 'raw.jsonl')), sid, cutAt };
+    return { dir, raw: lines(path.join(dir, 'raw.jsonl')), doneRaw: lines(path.join(doneDir, 'raw.jsonl')), sid, cutAt, goneAt };
   } finally {
     run('bin/orunmila.js', { args: ['intake', 'stop'], env });
   }
@@ -102,7 +106,7 @@ for (const [name, test, cut, planned] of [
   it(`CR1 ${name} (LD250): the intake ${test} mid-session and started again: one gap covering the downtime, the live odù log equal to replay of the raw log, and verify reports the gap`, async () => {
     const base = tmpDir();
     try {
-      const { dir, raw, doneRaw, sid, cutAt } = await cutSession(base, `ses_${name.replace(' ', '')}`, cut);
+      const { dir, raw, doneRaw, sid, cutAt, goneAt } = await cutSession(base, `ses_${name.replace(' ', '')}`, cut);
       const gaps = downtime(raw);
       assert.strictEqual(gaps.length, 1, JSON.stringify(gaps));
       const g = gaps[0];
@@ -116,8 +120,8 @@ for (const [name, test, cut, planned] of [
       // A kill leaves no note: the gap runs from the last record before the cut. A planned stop writes its closing note at
       // the signal (LD56), so the gap runs from that note, just after the cut.
       if (planned) assert.deepStrictEqual([last.says, last.target.name], ['exited', 'intake'], 'the closing note comes first');
-      else assert.ok(g.detail.since.observed_at <= cutAt, `the gap starts before the kill: ${JSON.stringify(g.detail)}`);
-      assert.ok(g.detail.until.observed_at > cutAt, `the gap ends after the cut: ${JSON.stringify(g.detail)}`);
+      else assert.ok(g.detail.since.observed_at <= goneAt, `the gap starts before the intake was gone: ${JSON.stringify({ ...g.detail, cutAt, goneAt })}`);
+      assert.ok(g.detail.until.observed_at > goneAt, `the gap ends after the intake was gone: ${JSON.stringify({ ...g.detail, cutAt, goneAt })}`);
       // The gap starts at the intake's last write (LD56), in any session it served: never before this session's last
       // record, and at a time one of the two logs holds. Whether this session or the other got that last write is a race
       // (seen on Windows CI, run 45834849615: the other session's write 62 ms later).

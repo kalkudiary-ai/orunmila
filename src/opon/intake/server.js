@@ -210,14 +210,38 @@ async function statusOf(sock, ms = 1000) {
   return (await probe(sock, ms)).status;
 }
 
+/**
+ * F46 (LD401): a zombie, a process that has ended and whose parent has not collected it, runs nothing and holds only its
+ * pid, yet kill(pid, 0) still answers for it. An intake killed under a parent that never collects (a container's first
+ * process, or a subreaper such as the mutation gate's launcher on Linux) leaves one, and its lock would refuse every
+ * later start. Linux: the state in /proc/<pid>/stat; macOS: ps. When the state cannot be read the pid is not known to
+ * be a zombie, so it counts as alive: the start refuses, as before, and two intakes never run. Windows keeps no zombie
+ * a kill(pid, 0) would answer for.
+ */
+function zombie(pid, platform = process.platform) {
+  try {
+    if (platform === 'linux') {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+      return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] === 'Z';
+    }
+    if (platform === 'darwin') {
+      const out = require('child_process').execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 });
+      return out.trim().startsWith('Z');
+    }
+  } catch {
+    /* the state could not be read: not known to be a zombie */
+  }
+  return false;
+}
+
 function alive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
   } catch (e) {
     return e.code === 'EPERM';
   }
+  return !zombie(pid);
 }
 
 function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxLine = MAX_LINE, httpPort = null, httpRetryMs = 1000, lookups = peer, onStop = null, resumeAlso = null, version = null }) {

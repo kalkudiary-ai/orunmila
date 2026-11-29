@@ -97,7 +97,9 @@ jobs:
   # Windows: the release does not publish there, and no process table is read there (the gate's reach line says so).
   # F45 (LD400): the second 1.0.0 attempt (run 46186236382) stopped on the next suite, test/crash.js, for the same
   # kind of reason. The first step runs every suite the gate names, unmutated, inside the gate, to its end however many
-  # fail, with each failure's stderr, so every suite that fails only inside the gate shows in one run.
+  # fail, with what each failure printed (F46: its message, on stdout) and its stderr, so every suite that fails only
+  # inside the gate shows in one run. Run 46239651310 showed one: test/crash.js, a killed intake left a zombie whose
+  # lock refused the restart (F46, LD401).
   mutation-gate-self:
     name: mutation gate, every suite's baseline and its own mutants inside the gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

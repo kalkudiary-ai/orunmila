@@ -3141,7 +3141,16 @@ function runSuite(dir, suite, timeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS) {
     // eslint-disable-next-line no-control-regex -- strips the runner's ANSI colour codes
     .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ''));
   const titled = (word) => lines.filter((l) => l.startsWith(word + '  ')).map((l) => l.slice(word.length + 2));
-  return { status: r.status, passed: titled('PASS'), failed: titled('FAIL'), stderr: r.stderr };
+  // F46: under each FAIL line the runner (test/helpers.js runAll) prints the failure's message and stack, indented six
+  // spaces, on stdout: each FAIL line with the indented lines after it, kept only when it has any.
+  const said = [];
+  lines.forEach((l, i) => {
+    if (!l.startsWith('FAIL  ')) return;
+    let j = i + 1;
+    while (j < lines.length && lines[j].startsWith('      ')) j++;
+    if (j > i + 1) said.push(lines.slice(i, j).join('\n'));
+  });
+  return { status: r.status, passed: titled('PASS'), failed: titled('FAIL'), said, stderr: r.stderr };
 }
 
 /**
@@ -3152,8 +3161,10 @@ function runSuite(dir, suite, timeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS) {
  * so it is killed, and the line says it timed out.
  *
  * F45 (LD400): with `baselineOnly`, only the baseline runs, every suite to its end however many fail, each failure
- * followed by the last lines its suite wrote to stderr (where an assertion's message goes); no mutant runs. CI runs
- * this on Linux, so every suite that fails only inside the gate shows in one run, not one per release attempt.
+ * followed by what its suite printed under each FAIL line (F46: the runner writes an assertion's message there, on
+ * stdout, not to stderr, so F45's stderr alone showed nothing in run 46239651310) and the last lines it wrote to
+ * stderr; no mutant runs. CI runs this on Linux, so every suite that fails only inside the gate shows in one run, not
+ * one per release attempt.
  */
 function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS, baselineOnly = false } = {}) {
   const dir = copyRepo(root);
@@ -3174,6 +3185,7 @@ function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeo
       log(fail);
       if (!baselineOnly) return 1;
       ok = false;
+      if (base.said && base.said.length) log(`  what ${suite} printed under each failure:\n${base.said.join('\n')}`);
       const tail = (base.stderr || '').trimEnd().split('\n').slice(-40).join('\n');
       if (tail) log(`  stderr of ${suite}, its last lines:\n${tail}`);
     }
@@ -4744,6 +4756,14 @@ MUTANTS.push(
     from: '      commandFacts: commandFacts.on, //', to: '      commandFacts: false, //', fails: ['DF1 test 60:', 'DF1: with each set to 1'] },
   { id: 'DF1-5 command facts off by default again', file: 'src/opon/intake/switches.js', test: 'test/intake-defaults.js',
     from: 'const commandFactsOn = (env) => onUnlessZero(env && env.ORUNMILA_COMMAND_FACTS);', to: "const commandFactsOn = (env) => ({ on: Boolean(env) && env.ORUNMILA_COMMAND_FACTS === '1', from: env && env.ORUNMILA_COMMAND_FACTS === '1' ? 'environment' : 'default' });", fails: ['DF1 test 60:', 'DF1: vcsMarksOn and commandFactsOn'] },
+);
+
+// F46 (LD401): a zombie lock holder is dead, so a killed intake's lock does not refuse the next start.
+MUTANTS.push(
+  { id: 'F46-1 a zombie lock holder counts as alive', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
+    from: '  return !zombie(pid);', to: '  return true;', fails: ['F46: a lock naming a zombie'] },
+  { id: 'F46-2 every pid reads as a zombie', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
+    from: "      return out.trim().startsWith('Z');", to: '      return true;', fails: ['F46: a lock naming a zombie'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

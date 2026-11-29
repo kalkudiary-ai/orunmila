@@ -449,6 +449,12 @@ hook scripts by their paths in the package (`src/capture/claude-code/`),
   redacted key whose name is already taken is named `[REDACTED#2]`, `#3` and
   so on, so no value is overwritten. A log written before this fix can still
   hold such a key: `orunmila log redact` removes it.
+- **A killed intake no longer stops the next one starting.** An intake killed
+  outright (`kill -9`) under a parent that never collects ended processes, as
+  the first process of some Linux containers does, stays behind as a "zombie":
+  it runs nothing but keeps its process id, so the intake's lock looked held
+  and the intake refused to start again until the lock was removed by hand. A
+  zombie now counts as ended, on Linux and macOS.
 
 ## [0.2.4] — 2026-11-23
 

@@ -129,12 +129,15 @@ it(
 it(
   "F45: baseline only runs every suite to its end however many fail, gives each failure its stderr's last lines, and runs no mutant",
   withRepo((root) => {
-    fs.writeFileSync(path.join(root, 'test', 'red2.js'), `console.error('boom: the reason');\n${line('false', 'red two')}\nprocess.exit(1);\n`);
+    // F46: the runner (test/helpers.js runAll) prints a failure's message on stdout, indented under its FAIL line.
+    const said = "console.log('      AssertionError: what the assertion said');";
+    fs.writeFileSync(path.join(root, 'test', 'red2.js'), `console.error('boom: the reason');\n${line('false', 'red two')}\n${said}\n${line('true', 'green one')}\nprocess.exit(1);\n`);
     const mutants = [{ ...KILL, id: 'R2', test: 'test/red2.js' }, KILL, { ...KILL, id: 'R', test: 'test/red.js' }];
     const r = gate(root, mutants, { baselineOnly: true });
     assert.strictEqual(r.code, 1);
     assert.deepStrictEqual(r.lines, [
-      'baseline: FAIL (test/red2.js, unmutated: exit 1, 0 passed, 1 failed: red two)',
+      'baseline: FAIL (test/red2.js, unmutated: exit 1, 1 passed, 1 failed: red two)',
+      '  what test/red2.js printed under each failure:\nFAIL  red two\n      AssertionError: what the assertion said',
       '  stderr of test/red2.js, its last lines:\nboom: the reason',
       'baseline: FAIL (test/red.js, unmutated: exit 1, 0 passed, 1 failed: always red)',
       '\nbaseline: FAIL (3 suite(s) run)',

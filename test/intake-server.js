@@ -159,6 +159,68 @@ it(
   }),
 );
 
+/**
+ * F46: a real zombie, and its parent. `sh` starts `sleep 1` in the background, prints its pid, then becomes `sleep 30`,
+ * which never collects it: once `sleep 1` ends it is a zombie (it runs nothing and holds only its pid) until `sleep 30`
+ * ends. The child lives a second so it ends after its parent became `sleep 30`: a child that ended first was collected
+ * by the shell itself (bash, macOS's sh, seen under npm test's load; `true &` was that race).
+ * Resolves { pid, parent } once ps reports the pid in state Z.
+ */
+function makeZombie() {
+  const { spawn, execFileSync } = require('child_process');
+  const parent = spawn('sh', ['-c', 'sleep 1 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  return new Promise((resolve, reject) => {
+    let out = '';
+    parent.stdout.on('data', async (d) => {
+      out += d;
+      if (!out.includes('\n')) return;
+      const pid = Number(out.trim());
+      const state = () => {
+        try {
+          return execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+        } catch {
+          return '';
+        }
+      };
+      if (await until(() => state().startsWith('Z'), 5000)) resolve({ pid, parent });
+      else {
+        parent.kill('SIGKILL');
+        reject(new Error(`pid ${pid} never became a zombie (ps: ${JSON.stringify(state())})`));
+      }
+    });
+  });
+}
+
+it(
+  "F46: a lock naming a zombie (an intake that was killed and never collected, as under a reaper that does not reap, or a container's first process) is taken as dead; a live pid still refuses",
+  withHome(async ({ serve, p }) => {
+    if (notOnWindows('intake-server F46: a zombie lock holder (Windows keeps no zombie processes)')) return;
+    fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 });
+    const z = await makeZombie();
+    try {
+      assert.doesNotThrow(() => process.kill(z.pid, 0), 'a zombie still answers kill(pid, 0): the case this test is for');
+      fs.writeFileSync(p.lock, `${z.pid}\n`);
+      const s = serve();
+      const r = await s.start();
+      assert.strictEqual(r.ok, true, `a zombie's lock was refused: ${JSON.stringify(r)}`);
+      assert.strictEqual(fs.readFileSync(p.lock, 'utf8').trim(), String(process.pid), 'the lock is taken over');
+      await s.stop('next');
+    } finally {
+      z.parent.kill('SIGKILL');
+    }
+    const live = require('child_process').spawn('sleep', ['30'], { stdio: 'ignore' });
+    try {
+      await sleep(100);
+      fs.rmSync(p.lock, { force: true });
+      fs.writeFileSync(p.lock, `${live.pid}\n`);
+      const r = await serve().start();
+      assert.deepStrictEqual([r.ok, r.code], [false, 'running'], `a live holder's lock was taken: ${JSON.stringify(r)}`);
+    } finally {
+      live.kill('SIGKILL');
+    }
+  }),
+);
+
 it(
   'B1e: a line that is not JSON, or names no known op, goes to the error log redacted, and the connection carries on (N1, LD124)',
   withHome(async ({ home, project, serve, p }) => {

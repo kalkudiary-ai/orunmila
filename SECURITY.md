@@ -156,8 +156,8 @@ What it does not cover:
 
 Please **do not** open a public issue for a security vulnerability.
 
-Report it privately to the maintainer, **KJ**, at **kalkudiary@gmail.com**, or
-via GitHub's [private vulnerability reporting](https://github.com/kalkudiary-ai/orunmila/security/advisories/new)
+Report it privately to the maintainer, **KJ**, at **olusegun@kalku.ai**, or
+via GitHub's [private vulnerability reporting](https://github.com/RevSheggs/orunmila/security/advisories/new)
 on the repository. Include:
 
 - a description of the issue and its impact,

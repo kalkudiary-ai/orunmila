@@ -11,4 +11,4 @@ sub-agent's touch. It loads nothing from the network.
 Not shown: the judge's session verdicts, which need the intake's record.
 
 Made with `npx orunmila demo` from `n10-redo` at e551263 (1.0.0, not yet on npm).
-Regenerate it with `npx orunmila demo`. Source: https://github.com/kalkudiary-ai/orunmila
+Regenerate it with `npx orunmila demo`. Source: https://github.com/RevSheggs/orunmila

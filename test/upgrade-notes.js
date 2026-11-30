@@ -34,10 +34,13 @@ it('EU3: orunmila prune names what replaces it for the intake\'s logs (retention
   assert.ok(out.includes('`orunmila retention`') && out.includes('~/.orunmila/events.jsonl'), out);
 });
 
-it("EU3: the changelog's section for the version package.json names has upgrade notes (what changes, what to do, what still works) naming every S4.9 command", () => {
-  // Read from [Unreleased] until 1.0.0 was dated (LD395); the notes ship with the version the package says it is.
+it("EU3: the changelog has a section for the version package.json names, and the release it belongs to (x.y.0) has upgrade notes (what changes, what to do, what still works) naming every S4.9 command", () => {
+  // Read from [Unreleased] until 1.0.0 was dated (LD395); the notes ship with the version the package says it is. A
+  // patch (1.0.1, O, 2026-11-30) changes no command, so its users read the notes of the x.y.0 release it patches.
   const text = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
-  const head = `## [${require('../package.json').version}]`;
+  const version = require('../package.json').version;
+  assert.ok(text.includes(`## [${version}]`), `the changelog has a ## [${version}] section`);
+  const head = `## [${version.split('.').slice(0, 2).join('.')}.0]`;
   assert.ok(text.includes(head), `the changelog has a ${head} section`);
   const unreleased = text.slice(text.indexOf(head), text.indexOf('\n## [', text.indexOf(head) + 5));
   const notes = unreleased.slice(unreleased.indexOf('### Upgrading from 0.2.x'));

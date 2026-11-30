@@ -9,6 +9,8 @@ new major version, and named in this file first.
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-11-30
+
 ### Changed
 
 - **Orunmila's home on GitHub is now [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila).**
@@ -975,7 +977,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RevSheggs/orunmila/compare/v0.2.4...v1.0.0
 [0.2.4]: https://github.com/RevSheggs/orunmila/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/RevSheggs/orunmila/compare/v0.2.2...v0.2.3

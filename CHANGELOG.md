@@ -9,6 +9,19 @@ new major version, and named in this file first.
 
 ## [Unreleased]
 
+### Changed
+
+- **Orunmila's home on GitHub is now [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila).**
+  The repository moved from `kalkudiary-ai/orunmila`; links to the old address
+  forward to the new one. The live report is at
+  [revsheggs.github.io/orunmila](https://revsheggs.github.io/orunmila/). The
+  package's `homepage`, `repository` and `bugs` fields, the README, the guide,
+  CONTRIBUTING, SECURITY, the claims article (`docs/MEASURING_AGENT_CLAIMS.md`)
+  and the release links in this file name the new home. Nothing in the tool
+  itself changes: its one network call asks npm's registry, never GitHub.
+- **Security reports and conduct reports go to olusegun@kalku.ai** (SECURITY.md,
+  CODE_OF_CONDUCT.md).
+
 ## [1.0.0] — 2026-11-29
 
 ### Upgrading from 0.2.x
@@ -943,8 +956,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/kalkudiary-ai/orunmila/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/kalkudiary-ai/orunmila/compare/v0.2.4...v1.0.0
-[0.2.4]: https://github.com/kalkudiary-ai/orunmila/compare/v0.2.3...v0.2.4
-[0.2.3]: https://github.com/kalkudiary-ai/orunmila/compare/v0.2.2...v0.2.3
-[0.2.2]: https://github.com/kalkudiary-ai/orunmila/releases/tag/v0.2.2
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/RevSheggs/orunmila/compare/v0.2.4...v1.0.0
+[0.2.4]: https://github.com/RevSheggs/orunmila/compare/v0.2.3...v0.2.4
+[0.2.3]: https://github.com/RevSheggs/orunmila/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/RevSheggs/orunmila/releases/tag/v0.2.2

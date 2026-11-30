@@ -123,7 +123,7 @@ the same tool; the commands just run through `node bin/orunmila.js` instead of
 the `orunmila` binary.
 
 ```bash
-git clone https://github.com/kalkudiary-ai/orunmila.git
+git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 node bin/orunmila.js install --with-gate   # run from the project you want to watch
 node bin/orunmila.js trail

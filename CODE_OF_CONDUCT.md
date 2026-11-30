@@ -31,7 +31,7 @@ discussions, and any public space where someone is representing the project.
 ## Enforcement
 
 If you experience or witness unacceptable behaviour, report it to the maintainer,
-**KJ**, at **kalkudiary@gmail.com**. All reports will be reviewed and
+**KJ**, at **olusegun@kalku.ai**. All reports will be reviewed and
 investigated promptly and fairly, and the maintainer will respect the privacy and
 safety of the reporter.
 

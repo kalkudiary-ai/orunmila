@@ -2,7 +2,7 @@
 
 > Did your AI coding agent actually do what it said? Orunmila — named after the Yoruba *orisha* of wisdom and divination — checks what the agent said against what two witnesses recorded.
 
-[![CI](https://github.com/kalkudiary-ai/orunmila/actions/workflows/ci.yml/badge.svg)](https://github.com/kalkudiary-ai/orunmila/actions/workflows/ci.yml)
+[![CI](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml/badge.svg)](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/orunmila.svg)](https://www.npmjs.com/package/orunmila)
 [![node](https://img.shields.io/node/v/orunmila.svg)](https://www.npmjs.com/package/orunmila)
 [![license: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -18,7 +18,7 @@ watches your project folder on disk, whoever changes it, so a change the agent
 never reported still shows. No AI model judges anything: every verdict is fixed
 code over the recorded facts, and it all runs on your machine.
 
-[**See a live report →**](https://kalkudiary-ai.github.io/orunmila/) — a scripted
+[**See a live report →**](https://revsheggs.github.io/orunmila/) — a scripted
 session showing one of every claim outcome, rendered by the real renderer
 (`npx orunmila demo` makes the same page), no install required.
 
@@ -63,7 +63,7 @@ from the network, so opening or sharing one reveals nothing to a third party.
 | You want to | Go to |
 |---|---|
 | Start from nothing: what it is, ten minutes to a first report, what it stores, what it cannot see | [docs/START.md](docs/START.md) |
-| See a report before installing anything | [the live report](https://kalkudiary-ai.github.io/orunmila/), or `npx orunmila demo` |
+| See a report before installing anything | [the live report](https://revsheggs.github.io/orunmila/), or `npx orunmila demo` |
 | Use it on your own agent | [Quickstart](#quickstart), below |
 | Know what it can and cannot tell you | [What it catches](#what-it-catches) and [What it cannot see](#what-it-cannot-see) |
 | Look up a command, a law, a switch or a number | [The guide](docs/GUIDE.md) |

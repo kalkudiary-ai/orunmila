@@ -11,7 +11,7 @@ tool does for its users is in the [README](README.md) and the
 ## Your first hour
 
 ```bash
-git clone https://github.com/kalkudiary-ai/orunmila.git
+git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 npm test                        # every suite, each in its own process; needs nothing installed
 node bin/orunmila.js demo       # writes orunmila-demo.html: open it to see what a user sees

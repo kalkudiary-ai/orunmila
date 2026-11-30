@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 require('./helpers').buildMachineOnly('leopard-check', 'scripts/leopard-check.js, the Leopard checker'); // W3g (LD342)

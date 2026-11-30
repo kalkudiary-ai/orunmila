@@ -241,7 +241,7 @@ sharper claim reading without paid API calls, a new agent's adapter, and
 
 ## License
 
-Apache License 2.0 (`LICENSE`), copyright KALKU DIGITAL SOLUTIONS LIMITED (`NOTICE`). Free,
+Apache License 2.0 (`LICENSE`), copyright Olusegun Oluwatosin Ayoade (`NOTICE`). Free,
 forever, no catch. Versions up to 0.2.1 were released under MIT and stay MIT.
 
 The licence covers everything in this repository: the code, the agent skills,

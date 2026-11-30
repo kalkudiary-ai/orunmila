@@ -8,7 +8,7 @@ tell the real Orunmila from a changed copy.
 
 ## Who owns the marks
 
-KALKU DIGITAL SOLUTIONS LIMITED owns the Orunmila trademarks.
+Olusegun Oluwatosin Ayoade owns the Orunmila trademarks.
 
 ## Which marks this covers
 
@@ -16,7 +16,7 @@ KALKU DIGITAL SOLUTIONS LIMITED owns the Orunmila trademarks.
   for software, a service or anything connected with this project.
 - Any Orunmila logo, once one is published.
 - The project's names on package registries and code hosts: the npm package
-  `orunmila`, the repository `kalkudiary-ai/orunmila`, and the same name on
+  `orunmila`, the repository `RevSheggs/orunmila`, and the same name on
   other registries (PyPI, Docker Hub and the like), domains and social handles.
 
 The marks are unregistered trademarks (™). We will use ® only for a mark once
@@ -77,7 +77,7 @@ with another mark.
 ## Asking for permission
 
 For commercial use, partnerships, or any use this policy does not cover, write
-to kalkudiary@gmail.com and tell us what you plan to do. Permission is given in
+to olusegun@kalku.ai and tell us what you plan to do. Permission is given in
 writing, for a stated use.
 
 ## Enforcement
@@ -88,7 +88,7 @@ will.
 
 ## About this policy
 
-Contact: kalkudiary@gmail.com. Version 1.0, effective 1 December 2026. We may
+Contact: olusegun@kalku.ai. Version 1.0, effective 1 December 2026. We may
 update this policy; each version will say when it takes effect.
 
 This policy is licensed under

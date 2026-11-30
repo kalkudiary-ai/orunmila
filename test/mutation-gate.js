@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 require('./helpers').buildMachineOnly('mutation-gate', 'scripts/mutation-gate.js, the publish-time mutation gate'); // W3g (LD342)

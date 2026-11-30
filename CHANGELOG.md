@@ -21,6 +21,11 @@ new major version, and named in this file first.
   itself changes: its one network call asks npm's registry, never GitHub.
 - **Security reports and conduct reports go to olusegun@kalku.ai** (SECURITY.md,
   CODE_OF_CONDUCT.md).
+- **Orunmila's copyright and trademarks are held by Olusegun Oluwatosin Ayoade.**
+  NOTICE, TRADEMARKS.md (the owner, the repository it names and its contact,
+  olusegun@kalku.ai), the package's `author`, the README's licence line and the
+  copyright line of every source file say so. The licence is unchanged: Apache
+  License 2.0.
 
 ### Fixed
 

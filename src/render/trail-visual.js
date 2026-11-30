@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 const graph3d = require('./graph3d');

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -14,7 +14,7 @@
 const { assert, fs, path, ROOT, it, runAll } = require('./helpers');
 
 const SPDX = '// SPDX-License-Identifier: Apache-2.0';
-const COPYRIGHT = '// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED';
+const COPYRIGHT = '// Copyright 2026 Olusegun Oluwatosin Ayoade';
 const DIRS = ['bin', 'src', 'scripts', 'test', 'examples'];
 const SKIP = new Set(['node_modules', 'coverage', '.git']);
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -53,6 +53,79 @@ it('W4b (LD343): on Windows a published pipe name (the home\'s, plus 32 hex) is 
     }
     assert.strictEqual(intakePaths(home, 'darwin').sock, path.join(home, 'intake', 'intake.sock'), 'elsewhere the socket file, whatever is published');
   } finally {
+    rmrf(home);
+  }
+});
+
+/**
+ * B1f on Windows: a removed file's name stays until the last handle on it closes (Node 18's libuv 1.44 removes a file
+ * with the classic delete-on-close disposition; POSIX drops the name at once), so while one starter still reads the
+ * lock the takeover holder has just removed, every open of that name fails with EPERM (ERROR_ACCESS_DENIED in libuv's
+ * table), as does a hard link onto it. CI saw one of eight starters die in openSync in place of refusing (test (node 18
+ * / windows-latest) on 838638f: B1f (silence) round 2, exit 1 in place of 3). Here the moment is made on any OS: a
+ * preload (helpers-fs-fault.js) makes the named calls on the lock's path fail as Windows does, a bounded number of
+ * times, and the real file is reached after. What differs by OS is only the address the winner answers on (a socket
+ * file; on Windows a named pipe), read through intakeAnswers; the exit codes and the words are the same on all three.
+ */
+function startWithFaults(home, faults) {
+  const { spawn } = require('child_process');
+  const bin = path.join(__dirname, '..', 'bin', 'orunmila.js');
+  const env = { ...process.env, ORUNMILA_HOME: home, ORUNMILA_INTAKE_PORT: '0', ORUNMILA_TEST_FS_FAULT: JSON.stringify(faults) }; // never the live default port (H2b)
+  const c = spawn(process.execPath, ['-r', path.join(__dirname, 'helpers-fs-fault.js'), bin, 'intake', 'run'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const k = { c, out: '', code: undefined };
+  c.stdout.on('data', (d) => (k.out += d));
+  c.stderr.on('data', (d) => (k.out += d));
+  c.on('exit', (code) => (k.code = code));
+  return k;
+}
+
+it("B1f on Windows: a lock, or a takeover lock, whose name lingers after its removal (EPERM on its open and on a link onto it, as Windows does for a moment) is waited out: a start that loses refuses with exit 3 and its normal words, the one that wins still runs, neither crashes", async () => {
+  const fs = require('fs');
+  const { tmpDir, rmrf, sleep, intakeAnswers } = require('./helpers');
+  const { statusOf } = require('../src/opon/intake/server');
+  const home = tmpDir();
+  const p = intakePaths(home);
+  const kids = [];
+  const start = (faults) => {
+    const k = startWithFaults(home, faults);
+    kids.push(k);
+    return k;
+  };
+  const exited = async (k, ms = 10000) => {
+    for (const end = Date.now() + ms; k.code === undefined && Date.now() < end; ) await sleep(20);
+    return k.code;
+  };
+  const shown = (k) => JSON.stringify(k.out.slice(0, 600));
+  try {
+    fs.mkdirSync(p.dir, { recursive: true, mode: 0o700 });
+    // 1. A loser: the lock names a live pid (this process); its first two reads of the lock fail as on Windows.
+    fs.writeFileSync(p.lock, `${process.pid}\n`);
+    const lost = start([{ fn: 'readFileSync', path: p.lock, times: 2 }]);
+    assert.strictEqual(await exited(lost), 3, `the loser's exit: ${shown(lost)}`);
+    assert.ok(lost.out.includes(`orunmila intake: another intake holds ${p.lock} (pid ${process.pid})`), `the normal words: ${shown(lost)}`);
+    assert.ok(!lost.out.includes('EPERM'), `the moment is not in the refusal: ${shown(lost)}`);
+    assert.strictEqual(fs.readFileSync(p.lock, 'utf8'), `${process.pid}\n`, 'the live lock is untouched');
+    // 2. The takeover lock: a dead pid's lock, another starter (this process) mid-takeover; the takeover lock's first two reads fail.
+    fs.writeFileSync(p.lock, '999999999\n');
+    fs.writeFileSync(p.takeover, `${process.pid}\n`);
+    const waiting = start([{ fn: 'readFileSync', path: p.takeover, times: 2 }]);
+    assert.strictEqual(await exited(waiting), 3, `the exit under another's takeover: ${shown(waiting)}`);
+    assert.ok(waiting.out.includes(`another starter (pid ${process.pid}) is taking over a dead intake's lock (${p.takeover})`), `the normal words: ${shown(waiting)}`);
+    assert.deepStrictEqual([fs.readFileSync(p.lock, 'utf8'), fs.readFileSync(p.takeover, 'utf8')], ['999999999\n', `${process.pid}\n`], 'both locks are left for the takeover holder');
+    fs.rmSync(p.takeover);
+    // 3. The winner: a dead pid's lock; the link onto it fails once, its first two reads fail, and the takeover lock's
+    //    removal fails once; it takes the lock over, releases the takeover lock and runs.
+    const won = start([{ fn: 'linkSync', arg: 1, path: p.lock, times: 1 }, { fn: 'readFileSync', path: p.lock, times: 2 }, { fn: 'rmSync', path: p.takeover, times: 1 }]);
+    assert.ok(await intakeAnswers(home, 10000), `the winner never answered: exit ${won.code}, ${shown(won)}`);
+    assert.strictEqual(won.code, undefined, `the winner exited: ${shown(won)}`);
+    assert.strictEqual((await statusOf(p.sock)).pid, won.c.pid, 'the one answering is the winner');
+    assert.strictEqual(fs.readFileSync(p.lock, 'utf8'), `${won.c.pid}\n`, 'the lock names the winner');
+    assert.ok(!fs.existsSync(p.takeover), 'the takeover lock is released');
+    assert.ok(!won.out.includes('EPERM'), `the moment is not in the winner's words: ${shown(won)}`);
+  } finally {
+    for (const k of kids) if (k.code === undefined) k.c.kill('SIGTERM');
+    for (const k of kids) await exited(k, 5000);
+    for (const k of kids) if (k.code === undefined) k.c.kill('SIGKILL');
     rmrf(home);
   }
 });

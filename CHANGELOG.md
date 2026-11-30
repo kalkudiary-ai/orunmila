@@ -9,6 +9,8 @@ new major version, and named in this file first.
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-11-30
+
 ### Changed
 
 - **Orunmila's home on GitHub is now [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila).**
@@ -21,6 +23,25 @@ new major version, and named in this file first.
   itself changes: its one network call asks npm's registry, never GitHub.
 - **Security reports and conduct reports go to olusegun@kalku.ai** (SECURITY.md,
   CODE_OF_CONDUCT.md).
+- **Orunmila's copyright and trademarks are held by Olusegun Oluwatosin Ayoade.**
+  NOTICE, TRADEMARKS.md (the owner, the repository it names and its contact,
+  olusegun@kalku.ai), the package's `author`, the README's licence line and the
+  copyright line of every source file say so. The licence is unchanged: Apache
+  License 2.0.
+
+### Fixed
+
+- **On Windows, `orunmila intake run` could crash in place of refusing when several
+  intakes started at once on the lock a dead intake had left.** Windows keeps a
+  removed file's name until the last process reading it has closed it, so a
+  starter that opened the lock, or the takeover lock, at that moment got `EPERM`
+  and died with an uncaught error in `openSync` (exit 1; seen once in CI on Node
+  18, whose libuv removes a file with the classic delete-on-close). The start now
+  waits such a moment out and tries the step again, for up to a second, then
+  refuses with the error's words; the one that wins still runs and the rest
+  refuse with exit 3 as before. Linux and macOS, which drop the name at once, are
+  unchanged. Tested on every OS by making the moment with a preloaded fault
+  (`test/intake-windows.js`); the real race stays the eight-starter test.
 
 ## [1.0.0] — 2026-11-29
 
@@ -956,7 +977,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RevSheggs/orunmila/compare/v0.2.4...v1.0.0
 [0.2.4]: https://github.com/RevSheggs/orunmila/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/RevSheggs/orunmila/compare/v0.2.2...v0.2.3

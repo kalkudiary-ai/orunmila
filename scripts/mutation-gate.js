@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -4821,6 +4821,16 @@ MUTANTS.push(
 MUTANTS.push(
   { id: "SW5-1 the README's changelog link names 1.0.0's old date", file: 'README.md', test: 'test/docs-surfaces.js',
     from: '[changelog](CHANGELOG.md#100--2026-11-29).', to: '[changelog](CHANGELOG.md#100--2026-11-28).', fails: ['SW5'] },
+);
+
+// B1f on Windows (CI test (node 18 / windows-latest) on 838638f): a moment's failure on the lock path (EPERM on an open
+// or a link while a removed name lingers, Windows only) is waited out, never a crash of the start. The moment is made on
+// any OS by test/helpers-fs-fault.js, so both mutants die here; the real race stays the eight-starter silence test.
+MUTANTS.push(
+  { id: 'B1f-4 a moment on the lock crashes the start', file: 'src/opon/intake/server.js', test: 'test/intake-windows.js',
+    from: '        if (!fsError(e)) throw e;', to: '        throw e;', fails: ['B1f on Windows'] },
+  { id: "B1f-5 a moment on the takeover lock's removal is a crash, or a refusal of the winner", file: 'src/opon/intake/server.js', test: 'test/intake-windows.js',
+    from: '        if (!fsError(e) || i >= FLUX_TRIES) throw e;', to: '        throw e;', fails: ['B1f on Windows'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

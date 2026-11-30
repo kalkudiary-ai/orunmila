@@ -182,6 +182,10 @@ Orunmila itself, and how each figure was made:
 
 ## What's new
 
+**1.0.1 moves Orunmila's home to [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila)**
+(old links forward), fixes a crash when intakes start at once on Windows, and
+names Olusegun Oluwatosin Ayoade as the holder. [Changelog](CHANGELOG.md#101--2026-11-30).
+
 **1.0.0 records each session in a log anyone can check.** The record formats
 are published as an open v1 specification ([`spec/`](spec/README.md)), and
 `orunmila verify <session-folder>` checks a record end to end with no setup and
@@ -241,7 +245,7 @@ sharper claim reading without paid API calls, a new agent's adapter, and
 
 ## License
 
-Apache License 2.0 (`LICENSE`), copyright KALKU DIGITAL SOLUTIONS LIMITED (`NOTICE`). Free,
+Apache License 2.0 (`LICENSE`), copyright Olusegun Oluwatosin Ayoade (`NOTICE`). Free,
 forever, no catch. Versions up to 0.2.1 were released under MIT and stay MIT.
 
 The licence covers everything in this repository: the code, the agent skills,

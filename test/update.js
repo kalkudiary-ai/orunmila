@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -248,12 +248,14 @@ it('VB1: the version is above the last published release (0.2.4), and package-lo
 });
 
 // R1 (Phase 7; O, 2026-11-27, LD361: "1.0.0"): output 1's release, the one strangers are asked to trust, ships as 1.0.0,
-// the record formats becoming v1 with it; the README's newest "What's new" entry names it.
-it('R1: the version is 1.0.0, and the README leads its What\'s new with 1.0.0', () => {
-  assert.strictEqual(VERSION, '1.0.0');
+// the record formats becoming v1 with it; the README's newest "What's new" entry names it. From 1.0.1 (O, 2026-11-30:
+// the move to RevSheggs, the Windows lock fix and the owner's name), patches stay on the 1.x line, and the README's
+// newest entry names the version the package says it is.
+it('R1: the version is on the 1.x line, and the README leads its What\'s new with the version package.json names', () => {
+  assert.ok(/^1\.\d+\.\d+$/.test(VERSION), `package.json says ${VERSION}, not a 1.x release`);
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const news = readme.slice(readme.indexOf("## What's new"));
-  assert.ok(news.split('\n').find((l) => l.startsWith('**')).startsWith('**1.0.0 '), "the first What's new entry");
+  assert.ok(news.split('\n').find((l) => l.startsWith('**')).startsWith(`**${VERSION} `), "the first What's new entry");
 });
 
 it('cleanup', () => rmrf(keep));

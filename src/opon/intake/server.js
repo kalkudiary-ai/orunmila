@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -31,7 +31,9 @@
  *     .start()  -> { ok: true, squat, resumed, sock } or { ok: false, code, reason }
  *               In order: the lock (<home>/intake/intake.lock holds the pid,
  *               placed whole; a live pid refuses, code `running`; a dead one is
- *               taken under the takeover lock; no pid refuses, code `error`); the
+ *               taken under the takeover lock; no pid refuses, code `error`; a
+ *               lock whose name lingers for a moment after its removal, as on
+ *               Windows, is waited out, never a crash: B1f on Windows); the
  *               socket (an intake already answering refuses; any other listener
  *               is a squat (test 83): written to the error log, the path removed
  *               and the address taken back (on Windows, W4b: a named pipe cannot be
@@ -138,9 +140,28 @@ function placeWhole(target, content) {
     if (e.code === 'EEXIST') return false;
     throw e;
   } finally {
-    fs.rmSync(tmp, { force: true });
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      /* B1f on Windows: the link above is the placement's truth; the temp file is this process's alone, named by its pid, and left behind it holds nothing another start reads */
+    }
   }
 }
+
+/**
+ * B1f on Windows: a removed file's name stays until the last handle on it closes (Node 18's libuv 1.44 removes a file
+ * with the classic delete-on-close disposition; POSIX drops the name at once). While one starter still reads a lock the
+ * takeover holder has just removed, every open of that name fails with EPERM (ERROR_ACCESS_DENIED in libuv's table),
+ * and a hard link onto it fails too. That is a moment, not a state: each such failure on the lock path is waited out
+ * and the step tried again, up to FLUX_TRIES times, FLUX_WAIT_MS apart; past that the start refuses with the error's
+ * words. Before this, lockPid rethrew it and `intake run` died in openSync (CI, test (node 18 / windows-latest) on
+ * 838638f: B1f (silence) round 2, one of eight starters exited 1 in place of 3). A moment is any error an fs call
+ * reports (a code and a syscall); anything else is a fault in this code and is thrown as before.
+ */
+const FLUX_TRIES = 50;
+const FLUX_WAIT_MS = 20;
+const fsError = (e) => Boolean(e && typeof e.code === 'string' && typeof e.syscall === 'string');
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function readInstallKey(home) {
   const p = intakePaths(home);
@@ -362,28 +383,43 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   // 1 round of 8). A lock or takeover lock that names no pid, or a takeover lock
   // whose holder died, is never cleared here: the start refuses and a person
   // removes it. That costs a manual step after a rare crash; it never costs two
-  // intakes.
+  // intakes. B1f on Windows: a moment's failure on any of these files (above: the
+  // name of a removed lock lingering) is waited out and the try made again; the
+  // five tries below count the lock's own changes of hands, not those moments.
   const mine = `${process.pid}\n`;
-  function acquire() {
-    for (let i = 0; i < 5; i++) {
-      if (placeWhole(p.lock, mine)) {
-        lockHeld = true;
-        return { ok: true };
+  async function acquire() {
+    let moments = 0;
+    let last = null;
+    for (let tries = 5; tries > 0; ) {
+      try {
+        if (placeWhole(p.lock, mine)) {
+          lockHeld = true;
+          return { ok: true };
+        }
+        const pid = lockPid(p.lock);
+        if (pid === undefined) {
+          tries--;
+          continue; // removed meanwhile: try again
+        }
+        if (pid === null) return { ok: false, code: 'error', reason: `${p.lock} holds no pid, so its holder is unknown; it is never taken as dead: remove it by hand if no intake runs` };
+        if (alive(pid)) {
+          return { ok: false, code: 'running', reason: `another intake holds ${p.lock} (pid ${pid}); if that pid is not an intake (a reused pid), remove the lock by hand` };
+        }
+        const t = await takeOver(pid);
+        if (t) return t;
+        tries--;
+      } catch (e) {
+        if (!fsError(e)) throw e;
+        last = e;
+        if (++moments > FLUX_TRIES) break;
+        await wait(FLUX_WAIT_MS);
       }
-      const pid = lockPid(p.lock);
-      if (pid === undefined) continue; // removed meanwhile: try again
-      if (pid === null) return { ok: false, code: 'error', reason: `${p.lock} holds no pid, so its holder is unknown; it is never taken as dead: remove it by hand if no intake runs` };
-      if (alive(pid)) {
-        return { ok: false, code: 'running', reason: `another intake holds ${p.lock} (pid ${pid}); if that pid is not an intake (a reused pid), remove the lock by hand` };
-      }
-      const t = takeOver(pid);
-      if (t) return t;
     }
-    return { ok: false, code: 'error', reason: `${p.lock} could not be taken` };
+    return { ok: false, code: 'error', reason: `${p.lock} could not be taken${last ? ` (${last.message}, ${moments} times over ${FLUX_TRIES * FLUX_WAIT_MS} ms)` : ''}` };
   }
 
   /** Remove a dead holder's lock under the takeover lock; a refusal, or null to try again. */
-  function takeOver(deadPid) {
+  async function takeOver(deadPid) {
     if (!placeWhole(p.takeover, mine)) {
       const holder = lockPid(p.takeover);
       if (holder === undefined) return null;
@@ -391,11 +427,24 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
       return { ok: false, code: 'error', reason: `${p.takeover} is left by a starter that died taking over a dead intake's lock (or names no pid); remove it by hand if no intake runs` };
     }
     try {
-      if (lockPid(p.lock) === deadPid) fs.rmSync(p.lock, { force: true });
+      if (lockPid(p.lock) === deadPid) await remove(p.lock);
     } finally {
-      fs.rmSync(p.takeover, { force: true });
+      await remove(p.takeover);
     }
     return null;
+  }
+
+  /** fs.rmSync with force, a moment's failure (B1f on Windows) waited out: tried again up to FLUX_TRIES times, then the last error thrown. */
+  async function remove(file) {
+    for (let i = 0; ; i++) {
+      try {
+        fs.rmSync(file, { force: true });
+        return;
+      } catch (e) {
+        if (!fsError(e) || i >= FLUX_TRIES) throw e;
+        await wait(FLUX_WAIT_MS);
+      }
+    }
   }
 
   function releaseLock() {
@@ -470,10 +519,12 @@ function createServer({ home, router, pollMs = 100, statusTimeoutMs = 1000, maxL
   async function start() {
     if (server) return { ok: false, code: 'running', reason: 'this server has already started' };
     if (!p.pipe && Buffer.byteLength(p.sock) > SOCK_MAX) return { ok: false, code: 'error', reason: `the socket path ${p.sock} is over ${SOCK_MAX} bytes, longer than a Unix socket's address allows` };
-    ensureDir(p.dir);
-    const l = acquire();
-    if (!l.ok) return l;
     try {
+      ensureDir(p.dir);
+      // B1f on Windows: a moment on the lock is waited out inside acquire; anything else that breaks here is a refusal
+      // with its words (the catch below), never a crash of the start.
+      const l = await acquire();
+      if (!l.ok) return l;
       const pr = await probe(p.sock, statusTimeoutMs);
       if (pr.status) {
         releaseLock();

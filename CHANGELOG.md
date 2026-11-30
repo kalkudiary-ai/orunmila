@@ -22,6 +22,20 @@ new major version, and named in this file first.
 - **Security reports and conduct reports go to olusegun@kalku.ai** (SECURITY.md,
   CODE_OF_CONDUCT.md).
 
+### Fixed
+
+- **On Windows, `orunmila intake run` could crash in place of refusing when several
+  intakes started at once on the lock a dead intake had left.** Windows keeps a
+  removed file's name until the last process reading it has closed it, so a
+  starter that opened the lock, or the takeover lock, at that moment got `EPERM`
+  and died with an uncaught error in `openSync` (exit 1; seen once in CI on Node
+  18, whose libuv removes a file with the classic delete-on-close). The start now
+  waits such a moment out and tries the step again, for up to a second, then
+  refuses with the error's words; the one that wins still runs and the rest
+  refuse with exit 3 as before. Linux and macOS, which drop the name at once, are
+  unchanged. Tested on every OS by making the moment with a preloaded fault
+  (`test/intake-windows.js`); the real race stays the eight-starter test.
+
 ## [1.0.0] — 2026-11-29
 
 ### Upgrading from 0.2.x

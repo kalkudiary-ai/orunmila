@@ -369,7 +369,8 @@ it(
       try {
         assert.strictEqual(alive.length, 1, `round ${round}: ${alive.length} intakes running; exits ${JSON.stringify(kids.map((k) => k.code))}`);
         const others = kids.filter((k) => k.code !== undefined);
-        assert.deepStrictEqual(others.map((k) => k.code), Array(7).fill(3), `round ${round}: ${others.filter((k) => k.code !== 3).map((k) => k.out.slice(0, 300)).join(' | ')}`);
+        // A crashed starter's output on one line, so the runner's four stack lines show its error, not only its first line (B1f on Windows: CI showed `node:fs:596` and no errno).
+        assert.deepStrictEqual(others.map((k) => k.code), Array(7).fill(3), `round ${round}: ${others.filter((k) => k.code !== 3).map((k) => `exit ${k.code}: ${JSON.stringify(k.out.slice(0, 600))}`).join(' | ')}`);
         const st = await statusOf(p.sock);
         assert.strictEqual(st && st.pid, alive[0].c.pid, 'the one running intake is the one answering');
       } finally {

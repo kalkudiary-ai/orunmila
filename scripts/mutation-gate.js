@@ -4868,6 +4868,13 @@ MUTANTS.push(
     from: "    const gone = held.filter((id) => typeof id !== 'string' || !sessionLogDir(id));", to: '    const gone = [];', fails: ['SEC2 (LD415): status names each session the intake holds'] },
 );
 
+// SEC3 (LD415; the red team's A3): verify cross-checks each odù's witness slots against the raw marks they name, so a
+// raw mark edited after the odù sealed (the raw chain re-sealed) no longer verifies.
+MUTANTS.push(
+  { id: "SEC3-1 verify never cross-checks an odù slot against its raw mark", file: 'src/verify/session.js', test: 'test/verify-odu.js',
+    from: 'if (k in slot && (!d || d[k] !== slot[k])) return broken(i + 1,', to: 'if (false) return broken(i + 1,', fails: ["SEC3 (LD415; the red team's A3): an odù whose witness slot"] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

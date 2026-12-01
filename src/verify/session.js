@@ -119,6 +119,8 @@ const ODU_KINDS = {
   odu_header: [load('odu-header.schema.json'), 'odù log header'],
   odu: [load('odu.schema.json'), 'odù'],
 };
+// SEC3 (LD415): each witness slot is a verbatim subset of the raw mark it names (src/opon/settle/engine.js slotsOf).
+const SLOT_FIELDS = ['exit_status', 'read_kind', 'result', 'fingerprint_before', 'fingerprint'];
 
 /**
  * V1 (test 29): the odù log, whenever the folder holds one (not only when a footer names it). Its chain, read a line
@@ -135,6 +137,7 @@ function odusOf(dir, raw) {
   if (!chain.ok && !chain.cut) return broken(chain.line, chainWords(chain.reason, chain.line, 'odù log', 1));
   const head = raw.records.length && raw.records[0].part === 1 && raw.records[0].line === 1 ? raw.records[0].rec : null;
   const seqs = new Set(raw.records.filter((r) => !isContinuation(r) && r.rec && Number.isInteger(r.rec.seq)).map((r) => r.rec.seq));
+  const bySeq = new Map(raw.records.filter((r) => !isContinuation(r) && r.rec && Number.isInteger(r.rec.seq)).map((r) => [r.rec.seq, r.rec]));
   let odus = 0;
   for (let i = 0; i < chain.records.length; i++) {
     const r = chain.records[i];
@@ -149,6 +152,23 @@ function odusOf(dir, raw) {
     odus++;
     const missing = r.mark_seqs.find((s) => !seqs.has(s));
     if (missing !== undefined) return broken(i + 1, `this odù points to evidence that does not exist (mark ${missing})`);
+    // SEC3 (LD415; the red team's A3): each witness slot carries, verbatim, the key detail of the raw mark it names, so
+    // a raw mark edited after the odù sealed (a lazy rewrite: raw re-chained, the odù log left as it was) leaves the slot
+    // disagreeing with the raw log, which the chain and mark_seqs never notice. A full, consistent rewrite that
+    // regenerates the odù log too is not caught here (only an off-machine anchor can; not built).
+    const ws = r.witness_status && typeof r.witness_status === 'object' ? r.witness_status : {};
+    for (const wname of ['glove', 'sentinel', 'git', 'law_gate']) {
+      const w = ws[wname];
+      if (!w || w.status !== 'saw' || !Array.isArray(w.slots)) continue;
+      for (const slot of w.slots) {
+        if (!slot || typeof slot !== 'object') continue;
+        const m = bySeq.get(slot.seq);
+        const d = m && m.detail && typeof m.detail === 'object' ? m.detail : null;
+        for (const k of SLOT_FIELDS) {
+          if (k in slot && (!d || d[k] !== slot[k])) return broken(i + 1, `its ${wname} record of mark ${slot.seq} disagrees with the raw log (${k})`);
+        }
+      }
+    }
   }
   return { present: true, ok: true, odus, ...(chain.ok ? {} : { cut: chain.line }) };
 }

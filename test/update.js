@@ -258,5 +258,27 @@ it('R1: the version is on the 1.x line, and the README leads its What\'s new wit
   assert.ok(news.split('\n').find((l) => l.startsWith('**')).startsWith(`**${VERSION} `), "the first What's new entry");
 });
 
+// SEC6 (LD415; the red team's A14): an update comes over https. http is allowed only to a local mirror on loopback
+// (127.0.0.1, ::1 or localhost); any other http host, and so an https->http redirect to one, is refused before a byte.
+// 127.9.9.9 stands for a host not on that list: it is in the loopback range, so nothing leaves this machine in either
+// run (unpatched, the connection is refused by the port, which is not the https refusal).
+it("SEC6 (LD415; the red team's A14): an update over http is refused for any host but a loopback mirror, and a redirect to a remote http host is refused at the hop, each before a byte is read", async () => {
+  const reg = require('../src/runtime/registry');
+  const refused = (e) => /an update must come over https/.test(e.message);
+  await assert.rejects(reg.getJson('http://127.9.9.9:9/orunmila'), refused, 'a remote http registry');
+  await assert.rejects(reg.getBuffer('http://127.0.0.1:1/x'), (e) => !refused(e), 'a loopback mirror may be asked (the port refuses, not the rule)');
+  const server = http.createServer((req, res) => {
+    res.statusCode = 302;
+    res.setHeader('location', 'http://127.9.9.9:9/orunmila/-/orunmila-9.9.9.tgz');
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    await assert.rejects(reg.getBuffer(`http://127.0.0.1:${server.address().port}/orunmila/-/x.tgz`), refused, 'a redirect to a remote http host');
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 it('cleanup', () => rmrf(keep));
 runAll('update');

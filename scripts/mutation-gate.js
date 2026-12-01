@@ -4875,6 +4875,13 @@ MUTANTS.push(
     from: 'if (k in slot && (!d || d[k] !== slot[k])) return broken(i + 1,', to: 'if (false) return broken(i + 1,', fails: ["SEC3 (LD415; the red team's A3): an odù whose witness slot"] },
 );
 
+// SEC6 (LD415; the red team's A14): the updater fetches over http only from a local mirror on loopback; any other http
+// host, and a redirect onto one, is refused before a byte.
+MUTANTS.push(
+  { id: 'SEC6-1 the updater fetches over http from any host', file: 'src/runtime/registry.js', test: 'test/update.js',
+    from: 'if (lib === http && !LOOPBACK.has(u.hostname)) return reject(', to: 'if (false) return reject(', fails: ["SEC6 (LD415; the red team's A14): an update over http"] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

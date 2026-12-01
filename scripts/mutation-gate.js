@@ -2125,7 +2125,7 @@ const MUTANTS = [
     from: 'return r.hash === line.hash ? null :', to: 'return true ? null :',
     fails: ['K4 line 454'] },
   { id: 'K4-3 a broken footer still verifies', file: 'src/verify/session.js', test: 'test/opon-live.js',
-    from: ' && (!footer || footer.ok), words,', to: ', words,',
+    from: ' && (!footer || footer.ok) && !(!footer && closedOut),', to: ',', // SEC2 (LD415): the ok line gained the closedOut guard and moved onto its own line
     fails: ['K4 line 454'] },
   { id: "K4-4 verify never checks the footer's odù line", file: 'src/verify/session.js', test: 'test/opon-live.js',
     from: '  if (f.odu) {\n', to: '  if (false) {\n',
@@ -2146,7 +2146,7 @@ const MUTANTS = [
     from: 'if (recs[0] && f.session_id !== recs[0].session_id) return', to: 'if (false) return',
     fails: ['K4b'] },
   { id: "K4b-2 a footer naming another line than the closeout's end verifies", file: 'src/verify/session.js', test: 'test/opon-live.js',
-    from: "if (!(end.says === 'exited' && end.source === 'process'", to: "if (false && !(end.says === 'exited' && end.source === 'process'",
+    from: "const closes = end.says === 'exited'", to: "const closes = true || end.says === 'exited'", // SEC2 (LD415): the closeout-end check is now a named `closes` (closeout or intake)
     fails: ['K4b'] },
   { id: 'K4b-3 the odù log the footer names is not chain-checked', file: 'src/verify/session.js', test: 'test/opon-live.js',
     from: 'if (!chain.ok && (!chain.cut || chain.line <= f.odu.seq + 1)) return', to: 'if (false) return',
@@ -2382,7 +2382,7 @@ const MUTANTS = [
     from: "r.target.kind === 'session') > lastPrompt;", to: "r.target.kind === 'session') > -1;",
     fails: ['LD211 (5) (7) (LD249)'] },
   { id: 'LD249-5 the footer is written once', file: 'src/opon/intake/live.js', test: 'test/opon-live.js',
-    from: '  function writeFooter(st, rec) {\n    const dir', to: '  function writeFooter(st, rec) {\n    if (st.footed) return;\n    st.footed = true;\n    const dir',
+    from: '  function writeFooter(st, rec) {\n    const verdict = writeVerdicts(st);', to: '  function writeFooter(st, rec) {\n    if (st.footed) return;\n    const verdict = writeVerdicts(st);', // SEC2 (LD415): writeFooter now calls place(); the write-once guard would stop a resumed session's re-foot
     fails: ['LD211 (5) (7) (LD249)'] },
   { id: "LD249-6 verify says nothing of what follows the footer", file: 'src/verify/session.js', test: 'test/opon-live.js',
     from: ", ...after(footer.after.raw, 'raw log'), ...after(footer.after.odu, 'odù log'), ...after(footer.after.verdict, 'verdict log')]", to: ']',
@@ -2556,7 +2556,7 @@ const MUTANTS = [
     fails: ['Q35, line 672'] },
   // BB6: the verdict log in the closeout, behind ORUNMILA_JUDGE_LIVE=1.
   { id: 'BB6-1 the footer names no verdict line', file: 'src/opon/intake/live.js', test: 'test/judge-live.js',
-    from: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict };', to: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict: null };',
+    from: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict });', to: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict: null });', // SEC2 (LD415): the footer is now built inside the place(st, {...}) call
     fails: ['BB6: with the judge on'] },
   { id: "BB6-2 the rules file's text is not copied into the header", file: 'src/opon/intake/header.js', test: 'test/judge-live.js',
     from: "  if (o.rules && rules !== null) config.rules = rules.toString('utf8');\n", to: '',
@@ -4853,6 +4853,19 @@ MUTANTS.push(
     from: 'if (gone && held) console.log(', to: 'if (false) console.log(', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
   { id: 'SEC1-8 intake run stops without saying the socket asked', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
     from: 'await server.stop(`stopped as asked: ${reason}`, { socket: true });', to: 'await server.stop(`stopped as asked: ${reason}`);', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+);
+
+// SEC2 (LD415; the red team's A1): a closeout with no footer is incomplete; the footer is written again at the intake's
+// closing note and verify accepts it there; status names a held session whose log is gone.
+MUTANTS.push(
+  { id: 'SEC2-1 verify reads a closeout with no footer as intact', file: 'src/verify/session.js', test: 'test/verify.js',
+    from: '} else if (!footer && closedOut) {', to: '} else if (false) {', fails: ["SEC2: a raw log holding a closeout's end"] },
+  { id: "SEC2-2 verify refuses a footer naming the intake's closing note", file: 'src/verify/session.js', test: 'test/verify.js',
+    from: "(end.target.name === 'closeout' || end.target.name === 'intake');", to: "end.target.name === 'closeout';", fails: ["SEC2: a footer naming the intake's closing note"] },
+  { id: 'SEC2-3 the footer is never written again at the closing note', file: 'src/opon/intake/live.js', test: 'test/judge-live.js',
+    from: "      else if (rec.target.name === 'intake' && st.footed) refoot(st, rec); // SEC2 (LD415): the intake let the session go\n", to: '', fails: ['SEC2: a session resumed after its closeout and released'] },
+  { id: 'SEC2-4 status never names a held session with no log', file: 'bin/orunmila.js', test: 'test/status-hooks.js',
+    from: "    const gone = held.filter((id) => typeof id !== 'string' || !sessionLogDir(id));", to: '    const gone = [];', fails: ['SEC2 (LD415): status names each session the intake holds'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

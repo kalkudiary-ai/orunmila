@@ -453,7 +453,7 @@ footer.json beside a session's logs, written at the closeout's end: the final li
 | `schema_version` | `1` | yes | All carry a schema_version. | brief v4 line 209 |
 | `record` | `"session_footer"` | yes | Marks this file as a session footer. | agent's choice, LD209 |
 | `session_id` | string | yes | The session. | brief v4 line 293 |
-| `raw` | shape `line` | yes | The raw log's last line at the closeout's end (the sweep's exited mark). | brief v4 line 454; agent's proposal (LD209) |
+| `raw` | shape `line` | yes | The raw log's last line at the closeout's end (the sweep's exited mark); or, when the footer was written again as the intake let the session go, the intake's closing note (its exited mark on the process `intake`), so the footer names the last line Orunmila wrote. | brief v4 line 454; agent's proposal (LD209); written again at the closing note since SEC2 (LD415, 2026-12-01) |
 | `odu` | shape `line` or null | yes | The odù log's last line at the closeout's end, or null when no live odù log was written. | brief v4 line 454; agent's proposal (LD209) |
 | `verdict` | shape `line` or null | yes | The verdict log's last line at the closeout's end, or null when no verdict log was written (the judge is off, or it failed, which the error log says). | brief v4 lines 453-454; agent's proposal (LD209), the line's shape since Phase 6 (Q34, LD262) |
 

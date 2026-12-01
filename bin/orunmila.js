@@ -799,6 +799,22 @@ function cmdStatus() {
   // F32: the intake's session logs, counted beside the old log, so a home that has only them never reads as empty.
   const logged = loggedSessions();
   console.log(`Session logs (the intake's): ${logged.length} in ${path.join(orunmilaHome(), 'sessions')}${logged.length ? `, latest ${latestLoggedSession()}` : ''}`);
+  // SEC2 (LD415): the sessions the intake holds (intake/held.json) each owe a log on disk; one with none was removed
+  // while the intake held it, which no count of the folders present could show. Named, and exit 1, as a missing hook script is.
+  let held;
+  try {
+    held = JSON.parse(fs.readFileSync(path.join(orunmilaHome(), 'intake', 'held.json'), 'utf8'));
+  } catch {
+    held = null; // no held list: no intake has run here, or it holds nothing it wrote down
+  }
+  if (Array.isArray(held)) {
+    const gone = held.filter((id) => typeof id !== 'string' || !sessionLogDir(id));
+    console.log(`Sessions the intake holds: ${held.length}${gone.length ? `; ${gone.length} of them ${gone.length === 1 ? 'has' : 'have'} no log on disk: ${gone.join(', ')}` : ''}`);
+    if (gone.length) {
+      console.log('  \x1b[31mA held session\'s log was removed while the intake held it: its record is gone, and nothing can verify it.\x1b[0m');
+      process.exitCode = 1;
+    }
+  }
   if (sessions.size > 50) {
     console.log(`\nThe log holds ${sessions.size} sessions. To cap it: orunmila prune [--keep N] (default 20).`);
   }

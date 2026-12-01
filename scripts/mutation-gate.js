@@ -4906,6 +4906,12 @@ MUTANTS.push(
     from: "...(o.lawsLock === true ? { user: path.join(home, 'laws.json') } : {})", to: "...(false ? { user: path.join(home, 'laws.json') } : {})", fails: ['SEC5 (LD415): with lawsLock the header names'] },
 );
 
+// SEC5b (LD415; the cold verifier's r5): the lock refuses any `enabled` that is not exactly true, not only false.
+MUTANTS.push(
+  { id: 'SEC5b-1 the lock refuses enabled:false alone, so 0, null and "" switch a blocking law off', file: 'src/laws/load.js', test: 'test/laws.js',
+    from: "(has('enabled') && entry.enabled !== true)", to: 'entry.enabled === false', fails: ['SEC5b (LD415): with ORUNMILA_LAWS_LOCK=1 a project file'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

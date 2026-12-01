@@ -119,8 +119,11 @@ function loadLaws({ root, includeCanon = true } = {}) {
       const isPatch = id && byId.has(id) && !entry.detect;
 
       if (lock && key === 'project' && locked && locked.has(id)) {
-        // SEC5: refused loud, the law left as it was; a patch to its wording still applies.
-        const downgrade = !entry.detect && (entry.enabled === false || (Object.prototype.hasOwnProperty.call(entry, 'severity') && entry.severity !== 'block'));
+        // SEC5: refused loud, the law left as it was; a patch to its wording still applies. SEC5b (the cold verifier's
+        // r5): activeLaws keeps a law by truthiness, so any `enabled` that is not exactly true (false, 0, null, "") is a
+        // switch-off and is refused, as is any severity but `block`.
+        const has = (k) => Object.prototype.hasOwnProperty.call(entry, k);
+        const downgrade = !entry.detect && ((has('enabled') && entry.enabled !== true) || (has('severity') && entry.severity !== 'block'));
         if (entry.detect || downgrade) {
           errors.push(`${file}: law "${id}" blocks in the canon and a project file cannot ${entry.detect ? 'redefine it' : 'switch it off or downgrade it'} (ORUNMILA_LAWS_LOCK=1); only ${paths.user} can; the law stays as it was`);
           continue;

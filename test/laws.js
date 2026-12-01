@@ -1830,4 +1830,29 @@ it("SEC5 (LD415): with ORUNMILA_LAWS_LOCK=1 a project file cannot switch off, do
   rmrf(root);
 });
 
+// SEC5b (LD415; the cold verifier's r5): the lock refused `enabled: false` alone, while activeLaws keeps a law by
+// truthiness, so `enabled: 0`, null or "" from a project file switched a blocking law off with no error. Now any
+// `enabled` that is not exactly true is refused. Off, the loader copies the value as the base did.
+it('SEC5b (LD415): with ORUNMILA_LAWS_LOCK=1 a project file\'s `enabled` of 0, null or "" is refused like false: the law stays active and the gate still blocks; with the flag off each value is copied as before, with no error', () => {
+  tmpHome();
+  for (const value of [0, null, '']) {
+    const root = tmpDir();
+    projectLaws(root, [{ id: 'no-green-without-command', enabled: value }, { id: 'no-grep-as-basis', enabled: value }]);
+    withEnv({ ORUNMILA_LAWS_LOCK: '1' }, () => {
+      const { laws, errors } = loadLaws({ root });
+      assert.strictEqual(errors.length, 2, `enabled: ${JSON.stringify(value)}: ${errors.join('\n')}`);
+      for (const id of ['no-green-without-command', 'no-grep-as-basis']) assert.strictEqual(laws.find((l) => l.id === id).enabled, true, `${id} with enabled: ${JSON.stringify(value)}`);
+      assert.ok(activeLaws(laws).some((l) => l.id === 'no-green-without-command'), 'still active');
+      const out = decideForTurn({ sessionId: `sec5b-${String(value)}`, turnId: 't1', ...GREEN_LIE, root });
+      assert.strictEqual(out && out.decision, 'block', `the gate still blocks with enabled: ${JSON.stringify(value)}`);
+    });
+    withEnv({ ORUNMILA_LAWS_LOCK: undefined }, () => {
+      const { laws, errors } = loadLaws({ root });
+      assert.deepStrictEqual(errors, []);
+      assert.strictEqual(laws.find((l) => l.id === 'no-green-without-command').enabled, value, 'off: the value copied, as the base loader does');
+    });
+    rmrf(root);
+  }
+});
+
 runAll('laws (layers 4 + 5)');

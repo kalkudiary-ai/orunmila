@@ -4888,6 +4888,15 @@ MUTANTS.push(
     from: 'if (!r.restored && !markUnrestored) continue;', to: 'if (!r.restored) continue;', fails: ['SEC3b (LD415): with markUnrestored', 'SEC3b (LD415) in the intake'] },
 );
 
+// SEC4 (LD415; the red team's A4): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses a runtime copy whose bytes do not
+// match its folder's fingerprint; with ORUNMILA_TRIPWIRE_RUNTIME=1 the tripwire fingerprints the runtime copy and `current`.
+MUTANTS.push(
+  { id: 'SEC4-1 the starter never fingerprints the runtime copy, flag or no flag', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "if (process.env.ORUNMILA_VERIFY_RUNTIME === '1') {", to: 'if (false) {', fails: ['SEC4 (LD415): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses'] },
+  { id: 'SEC4-2 the tripwire never lists the runtime copy, flag or no flag', file: 'src/capture/outside-tripwire.js', test: 'test/outside-tripwire.js',
+    from: "if (env.ORUNMILA_TRIPWIRE_RUNTIME === '1') {", to: 'if (false) {', fails: ['SEC4 (LD415): with ORUNMILA_TRIPWIRE_RUNTIME=1 the list adds', 'SEC4 (LD415) at the router: with the flag'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

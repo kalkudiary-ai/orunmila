@@ -205,4 +205,52 @@ it('F19 (LD336): an install refused because another copy\'s hooks are registered
   }
 });
 
+// SEC4 (LD415; the red team's A4): with ORUNMILA_VERIFY_RUNTIME=1 (off by default) the starter fingerprints the version
+// folder as install names it and refuses a copy whose bytes differ from the fingerprint its name carries, or a folder
+// whose name carries none; off, the start is as before, byte for byte.
+it('SEC4 (LD415): the starter fingerprints a version folder exactly as install names it, in Node\'s own modules', () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime, shippedFiles, fingerprintFolder } = require('../src/runtime/install');
+    const home = path.join(base, 'h');
+    const { folder, dir } = installRuntime({ home, from: ROOT });
+    const { fingerprintOf } = require('../src/runtime/orunmila-start');
+    assert.strictEqual(typeof fingerprintOf, 'function', 'the starter exports its fingerprint, so this test can hold it equal to install.js');
+    assert.strictEqual(fingerprintOf(dir), fingerprintFolder(dir, shippedFiles(dir)));
+    assert.strictEqual(folder, `${JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version}_${fingerprintOf(dir)}`);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('SEC4 (LD415): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses a version folder whose files differ from the fingerprint its name carries, and one whose name carries none; the copy as installed runs; with the flag off (the default) all three run as before', () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime } = require('../src/runtime/install');
+    const home = path.join(base, 'h');
+    const { folder, dir, starter } = installRuntime({ home, from: ROOT });
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    const via = (e) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ...e } });
+    const on = { ORUNMILA_VERIFY_RUNTIME: '1' };
+    const off = { ORUNMILA_VERIFY_RUNTIME: '' };
+    let r = via(on);
+    assert.deepStrictEqual([r.status, r.stdout.trim()], [0, version], 'the copy as installed runs with the flag on: ' + r.stderr);
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n<!-- a byte the agent added -->\n'); // a shipped file in the copy changed
+    r = via(on);
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stderr.includes(`version ${folder}'s files do not match the fingerprint its name carries`) && r.stderr.includes('run orunmila install again'), r.stderr);
+    r = via(off);
+    assert.deepStrictEqual([r.status, r.stdout.trim()], [0, version], 'off (the default): the changed copy still runs, as before');
+    // A folder whose name carries no fingerprint (not one install made): refused with the flag on, run with it off, as before.
+    fs.cpSync(dir, path.join(home, 'runtime', 'v1'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'runtime', 'current'), 'v1\n');
+    r = via(on);
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stderr.includes("version v1's files do not match the fingerprint its name carries (none;"), r.stderr);
+    assert.deepStrictEqual([via(off).status, via(off).stdout.trim()], [0, version], 'off: a plain name runs, as before');
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('starter');

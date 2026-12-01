@@ -20,10 +20,18 @@
  * one line on stderr naming what to do, and exit 1. It loads Node's own modules only, so a damaged version folder
  * cannot stop it from saying so. The home is the folder above its own, never the environment, so a hook run with
  * another ORUNMILA_HOME still runs the version this install named.
+ *
+ * SEC4 (LD415; the red team's A4), with ORUNMILA_VERIFY_RUNTIME=1 only (off by default): before running anything, the
+ * version folder's files are fingerprinted as `install` fingerprints them (src/runtime/install.js: package.json and
+ * every file under each entry of its `files` list, sorted, each as its path, length and bytes under SHA-256), and the
+ * first 12 hex must be what the folder's name carries after its version. A copy whose bytes were changed, or a folder
+ * whose name carries no fingerprint, is refused with exit 1, naming what to do: the hooks never run a copy that is not
+ * the one `install` made. With the flag off, nothing is fingerprinted and the start is as before, byte for byte.
  */
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const SCRIPTS = new Set([
@@ -42,6 +50,35 @@ const NAME = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/; // a folder name: no separator, ne
 function fail(words) {
   process.stderr.write(`orunmila: ${words}\n`);
   process.exit(1);
+}
+
+/**
+ * SEC4 (LD415): the first 12 hex of a version folder's fingerprint, exactly as src/runtime/install.js names the folder
+ * (shippedFiles, then fingerprintOf): package.json and every regular file under each of its `files` entries, `/`-separated
+ * and sorted, each hashed as its path, a NUL, its length, a NUL, then its bytes, all under one SHA-256. Kept here in
+ * Node's own modules only, as the rest of this file, so install.js is never loaded by a hook; test/starter.js holds the
+ * two equal.
+ */
+function fingerprintOf(dir) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  const files = new Set(['package.json']);
+  const walk = (rel) => {
+    const abs = path.join(dir, ...rel.split('/'));
+    const st = fs.lstatSync(abs);
+    if (st.isDirectory()) for (const name of fs.readdirSync(abs)) walk(`${rel}/${name}`);
+    else if (st.isFile()) files.add(rel);
+  };
+  for (const entry of Array.isArray(pkg.files) ? pkg.files : []) {
+    const rel = String(entry).replace(/\\/g, '/').replace(/\/+$/, '');
+    if (fs.existsSync(path.join(dir, ...rel.split('/')))) walk(rel);
+  }
+  const h = crypto.createHash('sha256');
+  for (const rel of [...files].sort()) {
+    const buf = fs.readFileSync(path.join(dir, ...rel.split('/')));
+    h.update(`${rel}\0${buf.length}\0`);
+    h.update(buf);
+  }
+  return h.digest('hex').slice(0, 12);
 }
 
 /**
@@ -86,6 +123,20 @@ function main() {
   if (!NAME.test(version)) fail(`${file} says "${version}", which is not a version folder's name; run orunmila install again`);
   const script = path.join(home, 'runtime', version, ...rel.split('/'));
   if (!fs.existsSync(script)) fail(`version ${version} has no ${rel} (${script}); run orunmila install again`);
+  if (process.env.ORUNMILA_VERIFY_RUNTIME === '1') {
+    // SEC4 (LD415): the copy's bytes against the fingerprint its folder's name carries, before anything in it runs.
+    const at = version.indexOf('_');
+    const named = at === -1 ? null : version.slice(at + 1);
+    let actual = null;
+    try {
+      actual = fingerprintOf(path.join(home, 'runtime', version));
+    } catch (e) {
+      fail(`version ${version} could not be fingerprinted (${e.code || e.message}), so its files are not known to be the ones orunmila install made (ORUNMILA_VERIFY_RUNTIME=1); run orunmila install again`);
+    }
+    if (named === null || actual !== named) {
+      fail(`version ${version}'s files do not match the fingerprint its name carries (${named === null ? 'none' : named}; the files give ${actual}): the copy was changed, or is not one orunmila install made (ORUNMILA_VERIFY_RUNTIME=1); run orunmila install again`);
+    }
+  }
   if (rel.startsWith('src/capture/')) dailyCheck(home); // a hook: the place to check where no intake runs
   const r = spawnSync(process.execPath, [script, ...process.argv.slice(3)], { stdio: 'inherit' });
   if (r.error) fail(`${rel} could not be run (${r.error.code || r.error.message})`);
@@ -93,4 +144,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { SCRIPTS }; // the one list: install.js and the updater's self-check read it from here
+module.exports = { SCRIPTS, fingerprintOf }; // the one list: install.js and the updater's self-check read it from here; SEC4's fingerprint, for the test that holds it equal to install.js's

@@ -21,6 +21,12 @@
  *
  * Limits: only these paths, only twice (a change made and put back between the two reads is not seen), and not who
  * made the change: the agent, you, or another program.
+ *
+ * SEC4 (LD415; the red team's A4), with ORUNMILA_TRIPWIRE_RUNTIME=1 only (off by default): Orunmila's own runtime copy,
+ * the code every hook runs (src/runtime/orunmila-start.js), joins the list: `<orunmila home>/runtime/current`, the file
+ * naming the version in use, and the version folder it names, walked four levels deep, within which every file a hook
+ * loads sits (scripts/hook-reach.expected.txt). A swap of either is then named at the closeout, by path. Orunmila's home
+ * is ORUNMILA_HOME, else `<home>/.orunmila`. Off, the list is exactly as before.
  */
 
 const fs = require('fs');
@@ -45,6 +51,25 @@ function tripwirePaths(home, platform = process.platform, env = process.env) {
     const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming');
     out.push({ path: path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), kind: 'dir' });
     for (const d of ['PowerShell', 'WindowsPowerShell']) out.push({ path: path.join(home, 'Documents', d, 'Microsoft.PowerShell_profile.ps1'), kind: 'file' });
+  }
+  if (env.ORUNMILA_TRIPWIRE_RUNTIME === '1') {
+    // SEC4 (LD415): the hooks' own code, by its real path (as the intake names the home), so a session's start and its
+    // closeout name the same folder; with no version named, `current` alone, which fingerprints as absent.
+    let own = env.ORUNMILA_HOME || path.join(home, '.orunmila');
+    try {
+      own = fs.realpathSync(own);
+    } catch {
+      /* not there: its paths read as absent */
+    }
+    const current = path.join(own, 'runtime', 'current');
+    out.push({ path: current, kind: 'file' });
+    let named;
+    try {
+      named = fs.readFileSync(current, 'utf8').trim();
+    } catch {
+      named = null;
+    }
+    if (named && /^[0-9A-Za-z][0-9A-Za-z._+-]*$/.test(named)) out.push({ path: path.join(own, 'runtime', named), kind: 'dir' });
   }
   return out;
 }

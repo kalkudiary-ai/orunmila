@@ -4879,7 +4879,7 @@ MUTANTS.push(
 // host, and a redirect onto one, is refused before a byte.
 MUTANTS.push(
   { id: 'SEC6-1 the updater fetches over http from any host', file: 'src/runtime/registry.js', test: 'test/update.js',
-    from: 'if (lib === http && !LOOPBACK.has(u.hostname)) return reject(', to: 'if (false) return reject(', fails: ["SEC6 (LD415; the red team's A14): an update over http"] },
+    from: 'if (lib === http && !LOOPBACK.has(host)) return reject(', to: 'if (false) return reject(', fails: ["SEC6 (LD415; the red team's A14): an update over http"] }, // SEC6b: the host is unbracketed first
 );
 
 // SEC3b (LD415; the red team's A3, second half): with markUnrestored, a log whose copy was changed too is still marked.
@@ -4910,6 +4910,12 @@ MUTANTS.push(
 MUTANTS.push(
   { id: 'SEC5b-1 the lock refuses enabled:false alone, so 0, null and "" switch a blocking law off', file: 'src/laws/load.js', test: 'test/laws.js',
     from: "(has('enabled') && entry.enabled !== true)", to: 'entry.enabled === false', fails: ['SEC5b (LD415): with ORUNMILA_LAWS_LOCK=1 a project file'] },
+);
+
+// SEC6b (LD415; the cold verifier's r4): an IPv6 loopback literal keeps its brackets in URL.hostname; they are stripped first.
+MUTANTS.push(
+  { id: 'SEC6b-1 the loopback set is asked with the brackets on, so [::1] is refused', file: 'src/runtime/registry.js', test: 'test/update.js',
+    from: "const host = u.hostname.replace(/^\\[|\\]$/g, '');", to: 'const host = u.hostname;', fails: ["SEC6 (LD415; the red team's A14): an update over http"] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

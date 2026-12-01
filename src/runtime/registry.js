@@ -38,7 +38,9 @@ function get(url, hops = 0) {
     const lib = u.protocol === 'https:' ? https : u.protocol === 'http:' ? http : null;
     if (!lib) return reject(new Error(`not an http or https address: ${url}`));
     // SEC6 (LD415; the red team's A14): a redirect re-enters here, so an https->http hop onto a remote host is refused too.
-    if (lib === http && !LOOPBACK.has(u.hostname)) return reject(new Error(`refusing to fetch an update over http from ${u.host}: an update must come over https (only a local mirror on 127.0.0.1, ::1 or localhost may use http)`));
+    // SEC6b: URL.hostname keeps an IPv6 literal's brackets (`[::1]`), which the set holds without them.
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    if (lib === http && !LOOPBACK.has(host)) return reject(new Error(`refusing to fetch an update over http from ${u.host}: an update must come over https (only a local mirror on 127.0.0.1, ::1 or localhost may use http)`));
     const req = lib.get(u, { headers: { accept: 'application/json, application/octet-stream', 'user-agent': 'orunmila-update' }, timeout: TIMEOUT_MS }, (res) => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && hops < 3) {
         res.resume();

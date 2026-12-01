@@ -267,6 +267,8 @@ it("SEC6 (LD415; the red team's A14): an update over http is refused for any hos
   const refused = (e) => /an update must come over https/.test(e.message);
   await assert.rejects(reg.getJson('http://127.9.9.9:9/orunmila'), refused, 'a remote http registry');
   await assert.rejects(reg.getBuffer('http://127.0.0.1:1/x'), (e) => !refused(e), 'a loopback mirror may be asked (the port refuses, not the rule)');
+  // SEC6b (the cold verifier's r4): Node's URL.hostname keeps an IPv6 literal's brackets, so ::1 must match as `[::1]`.
+  await assert.rejects(reg.getBuffer('http://[::1]:1/x'), (e) => !refused(e), 'a loopback mirror written [::1] may be asked too (the port refuses, not the rule)');
   const server = http.createServer((req, res) => {
     res.statusCode = 302;
     res.setHeader('location', 'http://127.9.9.9:9/orunmila/-/orunmila-9.9.9.tgz');

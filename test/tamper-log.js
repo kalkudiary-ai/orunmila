@@ -19,10 +19,10 @@ const { replayFolder } = require('../src/opon/replay');
 const raw = (dir) => fs.readFileSync(path.join(dir, 'raw.jsonl'), 'utf8');
 const lines = (dir) => raw(dir).split('\n').slice(0, -1).map((l) => JSON.parse(l));
 
-/** A guarded log with three marks; `change` tampers with it as the agent could; then the guard looks. */
-function tampered(change) {
+/** A guarded log with three marks; `change` tampers with it as the agent could; then the guard looks. `guardOpts` (SEC3b): markUnrestored. */
+function tampered(change, guardOpts = {}) {
   const base = tmpDir();
-  const s = makeLog(base, {}, { guard: { shadowDir: path.join(base, 'keep') } });
+  const s = makeLog(base, {}, { guard: { shadowDir: path.join(base, 'keep'), ...guardOpts } });
   s.append(M.prompted(0));
   s.append(M.read(100, 'r1', 'src/a.ts'));
   s.append(M.turnEnded(200));
@@ -121,8 +121,77 @@ it("TE1: when Orunmila's own copy was changed too, the log is not put back from 
     const found = t.s.log.guard();
     assert.strictEqual(found.length, 1);
     assert.strictEqual(found[0].restored, false);
+    // SEC3b (LD415), the flag off (the default): today's behaviour, byte for byte: a log not put back is never written to.
+    assert.strictEqual(fs.readFileSync(t.file, 'utf8'), t.before + 'x\n', 'off by default: nothing is written to a log that was not put back');
   } finally {
     rmrf(t.base);
+  }
+});
+
+// SEC3b (LD415; the red team's A3, its second half): a rewrite of the log AND of Orunmila's own copy left the guard
+// silent (restored false, no mark). With markUnrestored (ORUNMILA_GUARD_UNRESTORED=1 on the intake; off by default) the
+// change is still marked: a tampered mark with restored false, naming both changes, sealed on Orunmila's own chain, so
+// the record shows the rewrite where it happened and never reads as Orunmila's.
+const MARK_SCHEMA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'spec', 'mark.schema.json'), 'utf8'));
+it("SEC3b (LD415): with markUnrestored, a log whose copy was changed too is still marked: a tampered mark with restored false, naming the copy's change, lands in the record, a valid mark; verify then shows the record broken at the rewrite", () => {
+  const t = tampered(() => {}, { markUnrestored: true });
+  try {
+    const keep = fs.readdirSync(path.join(t.base, 'keep'), { recursive: true }).map(String).find((f) => f.endsWith('raw.jsonl'));
+    fs.appendFileSync(path.join(t.base, 'keep', keep), '{"forged":"the copy too"}\n');
+    fs.appendFileSync(t.file, '{"forged":"the log"}\n');
+    const found = t.s.log.guard();
+    assert.deepStrictEqual(found.map((f) => f.restored), [false]);
+    const text = fs.readFileSync(t.file, 'utf8');
+    assert.ok(text.startsWith(t.before + '{"forged":"the log"}\n'), 'nothing is put back: the copy is not trusted');
+    const recs = text.split('\n').filter(Boolean);
+    assert.strictEqual(recs.length, 6, 'the header, three marks, the forged line, then the tamper mark');
+    const last = JSON.parse(recs[recs.length - 1]);
+    assert.deepStrictEqual([last.says, last.source, last.detail.what, last.detail.restored, last.detail.change, last.target.path], ['tampered', 'process', 'log_location', false, 'appended', t.file]);
+    assert.ok(last.detail.reason.includes("Orunmila's own copy of it was changed too, so nothing was put back"), last.detail.reason);
+    // With the copy untrusted the guard has no base to diff against (guard.js), so `added` is the whole file as found, cut to 2,000 characters, and nothing was removed (the slot is left out when empty).
+    assert.ok(typeof last.detail.added === 'string' && last.detail.added.startsWith(text.slice(0, 50)) && !('removed' in last.detail), JSON.stringify(last.detail).slice(0, 200));
+    assert.strictEqual(last.detail.fingerprint_before, null, 'no trusted copy: no fingerprint of what Orunmila wrote');
+    const { compile } = require('../src/verify/schema');
+    assert.deepStrictEqual(compile(MARK_SCHEMA)(last), [], 'a valid mark, naming only fields the spec declares');
+    const v = verifySession(t.s.dir);
+    assert.strictEqual(v.ok, false);
+    assert.ok(v.words.startsWith('Record broken at line 5 of the raw log'), v.words);
+  } finally {
+    rmrf(t.base);
+  }
+});
+
+it('SEC3b (LD415) in the intake: with guardUnrestored the heartbeat marks a held session\'s raw log that was rewritten with its copy; without it (the default), as before, nothing is written', () => {
+  const { createRouter } = require('../src/opon/intake/router');
+  const ROOT = path.join(__dirname, '..');
+  for (const on of [true, false]) {
+    const home = tmpDir();
+    const project = tmpDir();
+    try {
+      let mono = 5000n * 1000000n;
+      const clock = () => ({ mono: mono.toString(), wall: new Date(Date.UTC(2026, 10, 24) + Number(mono / 1000000n)).toISOString() });
+      const router = createRouter({ home, clock, checkSender: () => true, codeRoot: path.join(ROOT, 'src'), orunmilaVersion: '0.0.0-test', installKey: Buffer.alloc(32, 7), hookSettingsFor: () => [], guard: true, ...(on ? { guardUnrestored: true } : {}) });
+      router.payload({ session_id: 'ses_u', transcript_path: '/tmp/t.jsonl', cwd: project, hook_event_name: 'UserPromptSubmit', prompt: 'go' }, { channel: 'command' });
+      router.payload({ session_id: 'ses_u', transcript_path: '/tmp/t.jsonl', cwd: project, hook_event_name: 'SessionEnd', reason: 'exit' }, { channel: 'command' });
+      const file = path.join(home, 'sessions', 'ses_u', 'raw.jsonl');
+      const copy = path.join(home, 'intake', 'keep', 'ses_u', 'raw.jsonl');
+      assert.ok(fs.existsSync(copy), "Orunmila's own copy is there");
+      fs.appendFileSync(copy, '{"forged":true}\n');
+      fs.appendFileSync(file, '{"forged":true}\n');
+      mono += 600n * 1000000n;
+      router.poll();
+      const recs = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+      const last = recs[recs.length - 1];
+      if (on) {
+        const m = JSON.parse(last);
+        assert.deepStrictEqual([m.says, m.detail.what, m.detail.restored], ['tampered', 'log_location', false], last);
+        assert.strictEqual(recs[recs.length - 2], '{"forged":true}', 'the forged line stays: nothing put back');
+      } else assert.strictEqual(last, '{"forged":true}', 'off: nothing written to a log not put back');
+      router.stop('over');
+    } finally {
+      rmrf(home);
+      rmrf(project);
+    }
   }
 });
 

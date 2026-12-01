@@ -298,7 +298,8 @@ function createRouter(o) {
   }
   // TE1 (LD279): with `guard` (ORUNMILA_LOG_GUARD=1, off by default), each session's raw and quarantine logs are watched
   // against Orunmila's own copy in <home>/intake/keep/<session>/, at every write and every heartbeat.
-  const guardFor = (id) => (o.guard ? { shadowDir: path.join(intakeDir, 'keep', sessionFolderName(id)) } : null);
+  // SEC3b (LD415): with `guardUnrestored` (ORUNMILA_GUARD_UNRESTORED=1, off by default), a log whose copy was changed too is still marked.
+  const guardFor = (id) => (o.guard ? { shadowDir: path.join(intakeDir, 'keep', sessionFolderName(id)), markUnrestored: o.guardUnrestored === true } : null);
 
   function writeHeld() {
     const text = JSON.stringify(engine.held());

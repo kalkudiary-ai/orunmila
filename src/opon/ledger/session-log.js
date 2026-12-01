@@ -200,6 +200,9 @@ function writer(dir, { rawFile, qFile, header, last, timed, qLast, counts, ended
   // Orunmila did not make, against Orunmila's own copy in shadowDir; a change is recorded as a tampered mark and put back.
   const guards = guard ? [['raw', rawFile], ['quarantine', qFile]].map(([log, file]) => ({ log, g: createGuard(file, path.join(guard.shadowDir, path.basename(file))) })) : [];
   const guardOf = (log) => (guards.find((x) => x.log === log) || {}).g;
+  // SEC3b (LD415; the red team's A3): with guard.markUnrestored (ORUNMILA_GUARD_UNRESTORED=1 on the intake; off by
+  // default), a log whose copy was changed too, so nothing was put back, is still marked; off, as before, it is not.
+  const markUnrestored = Boolean(guard && guard.markUnrestored === true);
   let guarding = false;
   // TE1's rest (LD285): the session's other logs, which the live Ọpọ́n writes (odu.jsonl, verdict.jsonl). watch() starts
   // from the file as it stands, right after Orunmila wrote it; wrote() follows each of Orunmila's own appends. Every
@@ -222,8 +225,12 @@ function writer(dir, { rawFile, qFile, header, last, timed, qLast, counts, ended
         const r = g.check();
         if (!r) continue;
         found.push({ log, ...r });
-        if (!r.restored) continue; // a log not put back is never written to: verify names where its chain breaks
-        const detail = { what: 'log_location', change: r.change, fingerprint_before: r.fingerprint_before, fingerprint: r.fingerprint, restored: true, reason: `the ${log} log was ${r.change} by something other than Orunmila and put back from Orunmila's own copy` };
+        if (!r.restored && !markUnrestored) continue; // a log not put back is never written to: verify names where its chain breaks
+        // SEC3b: not put back (the copy was changed too), yet marked, on Orunmila's own chain: the record shows the rewrite.
+        const reason = r.restored
+          ? `the ${log} log was ${r.change} by something other than Orunmila and put back from Orunmila's own copy`
+          : `the ${log} log was ${r.change} by something other than Orunmila, and Orunmila's own copy of it was changed too, so nothing was put back: the record from here on is not Orunmila's`;
+        const detail = { what: 'log_location', change: r.change, fingerprint_before: r.fingerprint_before, fingerprint: r.fingerprint, restored: r.restored, reason };
         if (r.removed) detail.removed = r.removed;
         if (r.added) detail.added = r.added;
         append({ schema_version: 1, session_id: header.session_id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: new Date().toISOString(), target: { kind: 'file', path: g.file, outside: true }, says: 'tampered', detail, cause_hint: null });

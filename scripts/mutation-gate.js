@@ -4882,6 +4882,12 @@ MUTANTS.push(
     from: 'if (lib === http && !LOOPBACK.has(u.hostname)) return reject(', to: 'if (false) return reject(', fails: ["SEC6 (LD415; the red team's A14): an update over http"] },
 );
 
+// SEC3b (LD415; the red team's A3, second half): with markUnrestored, a log whose copy was changed too is still marked.
+MUTANTS.push(
+  { id: 'SEC3b-1 a log not put back is never marked, flag or no flag', file: 'src/opon/ledger/session-log.js', test: 'test/tamper-log.js',
+    from: 'if (!r.restored && !markUnrestored) continue;', to: 'if (!r.restored) continue;', fails: ['SEC3b (LD415): with markUnrestored', 'SEC3b (LD415) in the intake'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

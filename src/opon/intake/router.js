@@ -231,7 +231,8 @@ function createRouter(o) {
   const clock = o.clock;
   const releaseNs = BigInt(o.releaseMs === undefined ? RELEASE_MS : o.releaseMs) * NS_PER_MS;
   const hookSettingsFor = o.hookSettingsFor || defaultHookSettings;
-  const lawPacksFor = o.lawPacksFor || ((root) => ({ canon: path.join(o.codeRoot, 'laws', 'packs', 'canon.json'), project: path.join(root, '.orunmila', 'laws.json') }));
+  // SEC5 (LD415): with `lawsLock` (ORUNMILA_LAWS_LOCK=1, off by default) the user's own law file is named in the header too.
+  const lawPacksFor = o.lawPacksFor || ((root) => ({ canon: path.join(o.codeRoot, 'laws', 'packs', 'canon.json'), project: path.join(root, '.orunmila', 'laws.json'), ...(o.lawsLock === true ? { user: path.join(home, 'laws.json') } : {}) }));
   const diffOf = o.diff || unifiedDiff;
   const sessionsDir = path.join(home, 'sessions');
   const intakeDir = path.join(home, 'intake');

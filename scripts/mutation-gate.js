@@ -4897,6 +4897,15 @@ MUTANTS.push(
     from: "if (env.ORUNMILA_TRIPWIRE_RUNTIME === '1') {", to: 'if (false) {', fails: ['SEC4 (LD415): with ORUNMILA_TRIPWIRE_RUNTIME=1 the list adds', 'SEC4 (LD415) at the router: with the flag'] },
 );
 
+// SEC5 (LD415; the red team's A5): with ORUNMILA_LAWS_LOCK=1 a project law file cannot switch off, downgrade or redefine a
+// canon blocking law, and the intake names the user's own law file in each session's header.
+MUTANTS.push(
+  { id: 'SEC5-1 the loader never locks the blocking laws, flag or no flag', file: 'src/laws/load.js', test: 'test/laws.js',
+    from: "const lock = process.env.ORUNMILA_LAWS_LOCK === '1';", to: 'const lock = false;', fails: ['SEC5 (LD415): with ORUNMILA_LAWS_LOCK=1 a project file cannot'] },
+  { id: "SEC5-2 the header never names the user's law file, flag or no flag", file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
+    from: "...(o.lawsLock === true ? { user: path.join(home, 'laws.json') } : {})", to: "...(false ? { user: path.join(home, 'laws.json') } : {})", fails: ['SEC5 (LD415): with lawsLock the header names'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

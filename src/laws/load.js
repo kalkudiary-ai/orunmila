@@ -103,6 +103,11 @@ function loadLaws({ root, includeCanon = true } = {}) {
   const byId = new Map();
   const errors = [];
   const layers = [];
+  // SEC5 (LD415; the red team's A5), with ORUNMILA_LAWS_LOCK=1 only (off by default): the ids that block in the canon,
+  // which a project file may then not switch off, downgrade or redefine; only the user's own file may, as the judge's
+  // locked rules. Off, every layer may, as before.
+  const lock = process.env.ORUNMILA_LAWS_LOCK === '1';
+  let locked = null;
 
   for (const { key, layer, file } of files) {
     const { entries, errors: readErrors, present } = readLawFile(file);
@@ -112,6 +117,15 @@ function loadLaws({ root, includeCanon = true } = {}) {
     for (const entry of entries) {
       const id = entry && typeof entry.id === 'string' ? entry.id.trim() : '';
       const isPatch = id && byId.has(id) && !entry.detect;
+
+      if (lock && key === 'project' && locked && locked.has(id)) {
+        // SEC5: refused loud, the law left as it was; a patch to its wording still applies.
+        const downgrade = !entry.detect && (entry.enabled === false || (Object.prototype.hasOwnProperty.call(entry, 'severity') && entry.severity !== 'block'));
+        if (entry.detect || downgrade) {
+          errors.push(`${file}: law "${id}" blocks in the canon and a project file cannot ${entry.detect ? 'redefine it' : 'switch it off or downgrade it'} (ORUNMILA_LAWS_LOCK=1); only ${paths.user} can; the law stays as it was`);
+          continue;
+        }
+      }
 
       if (isPatch) {
         byId.set(id, applyPatch(byId.get(id), entry, file));
@@ -137,6 +151,7 @@ function loadLaws({ root, includeCanon = true } = {}) {
     }
 
     layers.push({ key, layer, file, present, contributed });
+    if (lock && key === 'canon') locked = new Set([...byId.values()].filter((l) => l.severity === 'block').map((l) => l.id)); // SEC5
   }
 
   return { laws: [...byId.values()], errors, layers };

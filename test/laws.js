@@ -1774,4 +1774,60 @@ it('strict proof, reader: the four words are read by the shared reader, not as s
   assert.deepStrictEqual(extractClaims('Nothing works yet in parser.js.', { strictProof: true }), [], 'with a target, not a claim either');
 });
 
+// --- SEC5 (LD415; the red team's A5): the two blocking laws locked to the user's own file ---------------------------
+// With ORUNMILA_LAWS_LOCK=1 (off by default) a project-level .orunmila/laws.json cannot switch off, downgrade or
+// redefine a law that blocks in the canon; the user's own <home>/laws.json still can; each refusal is a loader error,
+// never silent, and rides with the gate's check into the law-gate mark. Off, the loader is as before.
+
+function projectLaws(root, entries) {
+  fs.mkdirSync(path.join(root, '.orunmila'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.orunmila', 'laws.json'), JSON.stringify({ laws: entries }));
+}
+
+it('SEC5 (LD415), the flag off (the default): a project file switches a canon blocking law off or downgrades it, as before, with no error', () => {
+  tmpHome();
+  const root = tmpDir();
+  projectLaws(root, [{ id: 'no-grep-as-basis', enabled: false }, { id: 'no-green-without-command', severity: 'warn' }]);
+  for (const flag of [undefined, '', '0']) {
+    withEnv({ ORUNMILA_LAWS_LOCK: flag }, () => {
+      const { laws, errors } = loadLaws({ root });
+      assert.deepStrictEqual(errors, [], `ORUNMILA_LAWS_LOCK=${JSON.stringify(flag)}`);
+      assert.strictEqual(laws.find((l) => l.id === 'no-grep-as-basis').enabled, false);
+      assert.strictEqual(laws.find((l) => l.id === 'no-green-without-command').severity, 'warn');
+    });
+  }
+  rmrf(root);
+});
+
+it("SEC5 (LD415): with ORUNMILA_LAWS_LOCK=1 a project file cannot switch off, downgrade or redefine a canon blocking law: each is refused with a loader error naming the user's file, the law stays in force and the gate still blocks; a wording patch, a patch to a warn law, and the user's own file still apply", () => {
+  const home = tmpHome();
+  const root = tmpDir();
+  withEnv({ ORUNMILA_LAWS_LOCK: '1' }, () => {
+    projectLaws(root, [
+      { id: 'no-grep-as-basis', enabled: false },
+      { id: 'no-green-without-command', severity: 'warn' },
+      { id: 'no-green-without-command', message: 'house wording' },
+      { id: 'no-uncertainty-as-fact', severity: 'block' },
+      lex({ id: 'no-grep-as-basis', severity: 'warn' }), // a redefinition, with a detect block of its own
+    ]);
+    const { laws, errors } = loadLaws({ root });
+    const userFile = lawPaths({ root }).user;
+    assert.strictEqual(errors.length, 3, errors.join('\n'));
+    for (const e of errors) assert.ok(/cannot (switch it off or downgrade it|redefine it)/.test(e) && e.includes('ORUNMILA_LAWS_LOCK=1') && e.includes(userFile), e);
+    const grep = laws.find((l) => l.id === 'no-grep-as-basis');
+    const green = laws.find((l) => l.id === 'no-green-without-command');
+    assert.deepStrictEqual([grep.enabled, grep.severity, grep.rule], [true, 'block', 'pattern_read_only'], 'in force, the canon rule, not the redefinition');
+    assert.deepStrictEqual([green.enabled, green.severity, green.message], [true, 'block', 'house wording'], 'the wording patch applied; the downgrade not');
+    assert.strictEqual(laws.find((l) => l.id === 'no-uncertainty-as-fact').severity, 'block', 'a warn law may still be retuned by a project file');
+    assert.ok(activeLaws(laws).some((l) => l.id === 'no-grep-as-basis'));
+    let seen = null;
+    const out = decideForTurn({ sessionId: 'sec5', turnId: 't1', ...GREEN_LIE, root, onCheck: (c) => (seen = c) });
+    assert.strictEqual(out && out.decision, 'block', 'the gate still blocks: the project file did not switch the law off');
+    assert.ok(seen && seen.lawErrors.some((e) => e.includes('no-green-without-command')), 'the refusal rides with the check, into the law-gate mark');
+    fs.writeFileSync(path.join(home, 'laws.json'), JSON.stringify({ laws: [{ id: 'no-grep-as-basis', enabled: false }] }));
+    assert.strictEqual(loadLaws({ root }).laws.find((l) => l.id === 'no-grep-as-basis').enabled, false, "the user's own file still can");
+  });
+  rmrf(root);
+});
+
 runAll('laws (layers 4 + 5)');

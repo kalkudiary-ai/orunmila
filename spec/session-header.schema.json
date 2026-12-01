@@ -131,7 +131,7 @@
         "byproducts": { "description": "`.orunmila/byproducts`.", "$comment": "brief v3 line 342", "$ref": "#/definitions/fingerprint" },
         "ignore": { "description": "`.orunmila/ignore`.", "$comment": "brief v3 line 342", "$ref": "#/definitions/fingerprint" },
         "law_packs": {
-          "description": "Every law pack in use (Orunmila's canon and any project law pack), by name. Orunmila names them `canon` (its own pack) and `project` (`.orunmila/laws.json`), each null when its file is not there.",
+          "description": "Every law pack in use (Orunmila's canon and any project law pack), by name. Orunmila names them `canon` (its own pack) and `project` (`.orunmila/laws.json`), each null when its file is not there; with ORUNMILA_LAWS_LOCK=1 (SEC5, LD415; off by default) a third, `user` (the user's own `<home>/laws.json`), so the record names every layer-5 law file in effect at session start.",
           "$comment": "brief v3 line 343",
           "type": "object",
           "additionalProperties": { "$ref": "#/definitions/fingerprint" }

@@ -1868,6 +1868,7 @@ async function cmdIntake() {
       baseline: livePath.on, // the Ọpọ́n's live path: the baseline at session start (N1b, LD170), stations 2-6 and odu.jsonl (L1c, LD200); ORUNMILA_OPON_LIVE where set, else on with the judge (F38)
       guard: logGuard.on, // TE1 (LD279): every session's logs watched for a change Orunmila did not make, and put back; on by default since MR7
       guardUnrestored: process.env.ORUNMILA_GUARD_UNRESTORED === '1', // SEC3b (LD415): a log whose copy was changed too is still marked; off by default
+      lawsLock: process.env.ORUNMILA_LAWS_LOCK === '1', // SEC5 (LD415): the user's own law file named in each header; off by default
       judge: judge.on, // the judge at each closeout (BB6), only when switched on (BJ1: install --with-judge, or ORUNMILA_JUDGE_LIVE=1; Q38)
       // Q12 (a) (LD289): extra folders the Sentinel watches, absolute paths joined by the path delimiter (none by default)
       watchExtra: (process.env.ORUNMILA_WATCH_EXTRA || '').split(path.delimiter).filter((x) => x && path.isAbsolute(x)),
@@ -1937,6 +1938,7 @@ async function cmdIntake() {
     const dflt = (name, sw) => (sw.from === 'environment' ? `${name}=${sw.on ? 1 : 0}` : `on by default; ${name}=0 turns it off`);
     console.log(logGuard.on ? `orunmila intake: every session's logs are guarded: a change Orunmila did not make is recorded and put back (${dflt('ORUNMILA_LOG_GUARD', logGuard)})` : 'orunmila intake: the logs are not guarded (ORUNMILA_LOG_GUARD=0)');
     if (logGuard.on && process.env.ORUNMILA_GUARD_UNRESTORED === '1') console.log("orunmila intake: a log whose copy was changed too is still marked, though not put back (ORUNMILA_GUARD_UNRESTORED=1)"); // SEC3b (LD415)
+    if (process.env.ORUNMILA_LAWS_LOCK === '1') console.log("orunmila intake: the laws that block cannot be switched off or downgraded by a project file, and each session's header names your own law file (ORUNMILA_LAWS_LOCK=1)"); // SEC5 (LD415)
     console.log(peerBusy.on ? `orunmila intake: each session's log notes when a peer sharing its folder is working (${dflt('ORUNMILA_PEER_BUSY', peerBusy)})` : "orunmila intake: a peer's busy time is not noted (ORUNMILA_PEER_BUSY=0)");
     // DF1 (LD395): the two switches on by default for 1.0.0, each with where its state came from.
     console.log(vcsMarks.on ? `orunmila intake: a git or gh command's mark carries the git, pull-request and CI state its output shows (${dflt('ORUNMILA_VCS_MARKS', vcsMarks)})` : "orunmila intake: git, pull-request and CI state is not put on a command's mark (ORUNMILA_VCS_MARKS=0)");

@@ -4833,6 +4833,28 @@ MUTANTS.push(
     from: '        if (!fsError(e) || i >= FLUX_TRIES) throw e;', to: '        throw e;', fails: ['B1f on Windows'] },
 );
 
+// SEC1 (LD415; the red team's A2): a stop asked over the intake's socket is a mark in every held session, a note the
+// next start names, a sentence in verify and in the report; and `intake stop` reads the intake's answer, so it waits.
+MUTANTS.push(
+  { id: 'SEC1-1 the router writes no mark for a socket stop', file: 'src/opon/intake/router.js', test: 'test/intake-stop.js',
+    from: ": socket ? { what: 'intake_stop', asked: 'socket' } : null;", to: ': null;', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-2 intake run keeps no note of a socket stop', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: "fs.writeFileSync(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\\n', { mode: 0o600 });", to: 'void held;', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-3 the next start never names a socket stop', file: 'src/opon/intake/prior-end.js', test: 'test/intake-stop.js',
+    from: 'if (lastStop && lastStop.socket === true) {', to: 'if (false) {', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-4 verify never names a socket stop', file: 'src/verify/session.js', test: 'test/intake-stop.js',
+    from: "if (d && d.what === 'intake_stop' && d.asked === 'socket') {", to: 'if (false) {', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-5 the report calls a socket stop a signal', file: 'src/babalawo/report/index.js', test: 'test/intake-stop.js',
+    from: "if (stop.detail && stop.detail.asked === 'socket') {", to: 'if (false) {', fails: ['TE2: the judge reads a stop no one asked for'] },
+  { id: "SEC1-6 intake stop never reads the intake's answer, so it ends silent before the intake has stopped", file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: "      c.resume();\n      c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop' }) + '\\n'));",
+    to: "      c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop' }) + '\\n'));", fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-7 intake stop never says how many sessions were held', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: 'if (gone && held) console.log(', to: 'if (false) console.log(', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-8 intake run stops without saying the socket asked', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: 'await server.stop(`stopped as asked: ${reason}`, { socket: true });', to: 'await server.stop(`stopped as asked: ${reason}`);', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

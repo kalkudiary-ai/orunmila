@@ -685,14 +685,19 @@
           "const": "intake"
         },
         "what": {
-          "description": "On a tampered mark, what was tampered with: `hook_settings`, `frozen_config`, `log_location`, `orunmila_code`, `foreign_sender`, or `intake_stop` (the intake stopped by a signal that no one asked for through `orunmila intake stop`; target the process `intake`).",
-          "$comment": "brief v4 line 245; intake_stop is TE2's kind (LD283, Phase 5 plan section 4), approved by O as part of Q41 (2026-11-24)",
+          "description": "On a tampered mark, what was tampered with: `hook_settings`, `frozen_config`, `log_location`, `orunmila_code`, `foreign_sender`, or `intake_stop` (the intake stopped while it held this session: by a signal that no one asked for through `orunmila intake stop`, with `signal`, or over its socket, with `asked`; target the process `intake`).",
+          "$comment": "brief v4 line 245; intake_stop is TE2's kind (LD283, Phase 5 plan section 4), approved by O as part of Q41 (2026-11-24); the socket stop is SEC1 (LD415)",
           "enum": ["hook_settings", "frozen_config", "log_location", "orunmila_code", "foreign_sender", "intake_stop"]
         },
         "signal": {
           "description": "On a tampered mark for an intake stop no one asked for: the signal that stopped it.",
           "$comment": "agent's proposal (TE2, LD283), approved by O as part of Q41 (2026-11-24)",
           "enum": ["SIGTERM", "SIGINT", "SIGHUP"]
+        },
+        "asked": {
+          "description": "On a tampered mark for an intake stop: `socket` when the stop was asked over the intake's own socket, the line `orunmila intake stop` sends and the line any other process running as the same user can send. The mark says the record ends here by a stop that was asked for; it never says who asked, because the intake cannot tell.",
+          "$comment": "agent's proposal (SEC1, LD415, 2026-12-01): the fix for the red team's A2, pending O's decision on disclosure",
+          "enum": ["socket"]
         },
         "channel": {
           "description": "Glove marks: how the mark reached intake. `http` for HTTP hooks, whose sender intake pins to the session's process at first contact; `command` for a command hook, which the agent can forge: it runs as the agent's own account (a separate account for Orunmila is not part of the free version). Of Glove marks, only the pinning mark carries `sender_pid`: `http` alone does not mean the mark has one.",

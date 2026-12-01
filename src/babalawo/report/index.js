@@ -103,6 +103,11 @@ function ruleWords(v, o, bySeq) {
     }
     case 'R26': {
       const stop = (o.mark_seqs || []).map((n) => bySeq.get(n)).find((m) => m && m.says === 'tampered') || mark;
+      // SEC1 (LD415): a stop asked over the intake's socket: the line `orunmila intake stop` sends, which anything else
+      // running as the user can send too; the record says the stop, never who asked.
+      if (stop.detail && stop.detail.asked === 'socket') {
+        return "Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends, and what anything else running as you can send, the agent included; Orunmila does not know who asked; marks sent until it came back are lost";
+      }
       const sig = (stop.detail && stop.detail.signal) || 'a signal';
       return `Orunmila's intake was stopped by ${sig}, which no one asked for through \`orunmila intake stop\`: a person, a logout or shutdown, or the agent may have sent it, and Orunmila does not know which; marks sent until it came back are lost`;
     }

@@ -14,9 +14,12 @@
  *
  *   last-stop.json names a signal   stopped by that signal, which no one asked for (TE2's words, unchanged)
  *   last-stop.json names a crash    the intake crashed, with its error
+ *   last-stop.json says socket      stopped over its socket (SEC1, LD415): what `orunmila intake stop` sends, and what
+ *                                   anything else running as the same user can send; said with the time and how many
+ *                                   sessions were held, never who asked
  *   run.json left, the machine booted since    the machine restarted while the intake ran (a shutdown or power loss)
  *   run.json left, same boot        ended from outside, no stop asked for and no crash recorded: a kill
- *   neither                         nothing to say (a stop asked for, or a first start)
+ *   neither                         nothing to say (a first start, or a stop that held no session)
  *
  *   priorEnd({ lastStop, run, bootNow, toleranceMs }) -> the words for the restart's gap, or null
  *   bootTime() -> the machine's boot time now, in ms since the epoch
@@ -37,6 +40,10 @@ const bootTime = () => Date.now() - Math.round(os.uptime() * 1000);
 function priorEnd({ lastStop = null, run = null, bootNow, toleranceMs = TOLERANCE_MS }) {
   if (lastStop && typeof lastStop.signal === 'string') return `the intake was stopped by ${lastStop.signal}, which no one asked for through \`orunmila intake stop\` (at ${lastStop.at})`;
   if (lastStop && typeof lastStop.crash === 'string') return `the intake crashed (${lastStop.crash}) at ${lastStop.at}; no stop was asked for`;
+  if (lastStop && lastStop.socket === true) {
+    const n = Number.isInteger(lastStop.held) ? lastStop.held : null;
+    return `the intake was stopped over its socket at ${lastStop.at}${n === null ? '' : `, while it held ${n} ${n === 1 ? 'session' : 'sessions'}`}: that is what \`orunmila intake stop\` sends, and what anything else running as you can send, the agent included; Orunmila does not know who asked`;
+  }
   if (!run || !Number.isInteger(run.pid)) return null;
   const was = `it ran as pid ${run.pid} from ${run.started_at}`;
   if (typeof run.boot === 'number' && typeof bootNow === 'number' && Math.abs(bootNow - run.boot) > toleranceMs) {

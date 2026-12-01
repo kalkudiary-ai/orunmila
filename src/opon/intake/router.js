@@ -833,12 +833,16 @@ function createRouter(o) {
 
   /**
    * The intake's stop (LD56). With `signal` (TE2, LD283): a stop no one asked for through `orunmila intake stop`, so a
-   * tampered mark (what: intake_stop, the signal) goes before the closing note in every session not yet ended.
+   * tampered mark (what: intake_stop, the signal) goes before the closing note in every session not yet ended. With
+   * `socket` (SEC1, LD415): a stop asked over the intake's socket, the line `orunmila intake stop` sends and the line
+   * anything else running as the same user can send; the same mark, with asked: socket in place of the signal, so the
+   * record says where the witness stopped and that it was asked, never who asked.
    */
-  function stop(reason, { signal } = {}) {
+  function stop(reason, { signal, socket } = {}) {
     if (sentinels) sentinels.stop();
-    const first = signal
-      ? (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'intake' }, says: 'tampered', detail: { what: 'intake_stop', signal }, cause_hint: null })
+    const detail = signal ? { what: 'intake_stop', signal } : socket ? { what: 'intake_stop', asked: 'socket' } : null;
+    const first = detail
+      ? (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'intake' }, says: 'tampered', detail, cause_hint: null })
       : undefined;
     return engine.stop(reason, { first });
   }

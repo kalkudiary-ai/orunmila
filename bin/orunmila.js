@@ -1883,7 +1883,12 @@ async function cmdIntake() {
     const onStop = async (reason) => {
       if (stopping) return;
       stopping = true;
-      await server.stop(`stopped as asked: ${reason}`);
+      // SEC1 (LD415): the line `orunmila intake stop` sends is the line anything else running as this user can send, so
+      // a stop over the socket is a mark in every held session (router.stop, socket) and a note the next start names
+      // (prior-end.js); it still exits 0, so the launch agent and the keeper read it as a stop asked for (D-SEC1-b).
+      const held = router.held().length;
+      await server.stop(`stopped as asked: ${reason}`, { socket: true });
+      fs.writeFileSync(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\n', { mode: 0o600 });
       ranOut();
       process.exit(0);
     };
@@ -2040,6 +2045,10 @@ async function cmdIntake() {
       const c = require('net').createConnection(p.sock);
       c.on('error', resolve);
       c.on('close', resolve);
+      // SEC1 (LD415): the intake's answer is read and dropped. Unread, the socket never reaches its end, `close` never
+      // comes, and with no handle left this process ended here, silent, exit 0, before the intake had stopped (found on
+      // 2026-12-01: `intake stop` printed nothing since TE2, and a stop that failed could not exit 1).
+      c.resume();
       c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop' }) + '\n'));
     });
     let gone = await waitFor(async () => !fs.existsSync(p.lock) && (await statusOf(p.sock, 300)) === null, 2000);
@@ -2048,6 +2057,9 @@ async function cmdIntake() {
       gone = await waitFor(async () => !fs.existsSync(p.lock) && (await statusOf(p.sock, 300)) === null);
     }
     console.log(gone ? `orunmila intake: stopped (pid ${st.pid})` : `orunmila intake: pid ${st.pid} did not stop within 7 s`);
+    // SEC1 (LD415): a stop over the socket is in the record of every session held at the stop, and the next start names it.
+    const held = Array.isArray(st.held) ? st.held.length : 0;
+    if (gone && held) console.log(`orunmila intake: ${held} ${held === 1 ? 'session was' : 'sessions were'} held: ${held === 1 ? 'its record now says' : 'each record now says'} the intake was stopped over its socket (what this command sends, and what any other process running as you can send), and the next start names it`);
     if (!gone) process.exitCode = 1;
     return;
   }

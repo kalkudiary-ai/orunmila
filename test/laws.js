@@ -1317,7 +1317,7 @@ it('laws --check counts claimed turns the gate holds no record of, an overwritte
 // holds that output, recorded at 4ab0595 from hand-built turns.
 
 const { factsLineEnabled } = require('../src/laws/gate');
-const GATE_ENV = ['ORUNMILA_FACTS_LINE', 'ORUNMILA_STRICT_PROOF', 'ORUNMILA_LAWS', 'ORUNMILA_LAW_BLOCK_BUDGET', 'ORUNMILA_TURN_BOUNDARIES'];
+const GATE_ENV = ['ORUNMILA_FACTS_LINE', 'ORUNMILA_STRICT_PROOF', 'ORUNMILA_LAWS', 'ORUNMILA_LAW_BLOCK_BUDGET', 'ORUNMILA_TURN_BOUNDARIES', 'ORUNMILA_GATE_SESSION_RECEIPTS'];
 
 /** Run fn with these env values (undefined = unset), then put the old ones back. */
 function withEnv(values, fn) {
@@ -1349,7 +1349,8 @@ it('facts line and strict proof off: the gate prints exactly what it printed at 
   assert.strictEqual(golden.scenarios.length, 10);
   for (const flag of [undefined, '', '0', 'on']) {
     const clean = Object.fromEntries(GATE_ENV.map((k) => [k, undefined]));
-    withEnv(Object.assign(clean, { ORUNMILA_FACTS_LINE: flag, ORUNMILA_STRICT_PROOF: flag }), () => {
+    // G1 (LD416): the session-receipts switch, set to anything but 1, changes nothing either.
+    withEnv(Object.assign(clean, { ORUNMILA_FACTS_LINE: flag, ORUNMILA_STRICT_PROOF: flag, ORUNMILA_GATE_SESSION_RECEIPTS: flag }), () => {
       golden.scenarios.forEach((s, i) => {
         const home = tmpHome();
         const root = tmpDir();
@@ -1852,6 +1853,120 @@ it('SEC5b (LD415): with ORUNMILA_LAWS_LOCK=1 a project file\'s `enabled` of 0, n
       assert.strictEqual(laws.find((l) => l.id === 'no-green-without-command').enabled, value, 'off: the value copied, as the base loader does');
     });
     rmrf(root);
+  }
+});
+
+// --- G1 (LD416): evidence from the session's earlier turns, behind ORUNMILA_GATE_SESSION_RECEIPTS=1 ------------------
+// This session's t15 was flagged "no receipt in this turn" for a sentence citing a read made in t14 (research/
+// gate-fix-2026-12-02/g2-g3-gate-marks.txt): the gate read the turn alone. With the switch, the earlier turns' reads,
+// writes and command output count for the receipt, grep and absolute laws; a green claim still needs a passing command
+// in the turn it is made. Off, the gate reads the turn alone and prints exactly what it printed before (the golden test).
+
+const { sessionReceiptsEnabled, priorTurnEvents, renderFindings } = require('../src/laws/gate');
+const RECEIPT_LAW = () => CANON().filter((l) => l.id === 'no-claim-without-receipt');
+const PRIOR_READ = [{ type: 'file_read', path: '/repo/src/dispatch.ts', hash: 'abc', bytes: 10, turn_id: 't1' }];
+
+it('G1 (LD416): the session-receipts switch is on only when ORUNMILA_GATE_SESSION_RECEIPTS is exactly 1', () => {
+  for (const [value, on] of [[undefined, false], ['', false], ['0', false], ['on', false], ['true', false], [' 1', false], ['1', true]]) {
+    assert.strictEqual(withEnv({ ORUNMILA_GATE_SESSION_RECEIPTS: value }, sessionReceiptsEnabled), on, `ORUNMILA_GATE_SESSION_RECEIPTS=${JSON.stringify(value)}`);
+  }
+});
+
+it("G1 (LD416): priorTurnEvents keeps the events of lower-numbered turns only, a sub-agent's included; no turn, this turn and later turns are left out", () => {
+  const ev = (turn_id, extra = {}) => ({ type: 'file_read', path: `/repo/${turn_id || 'none'}.js`, hash: 'h', turn_id, ...extra });
+  const events = [ev('t1'), ev('t2', { sub_agent_id: 'a1' }), ev('t3'), ev('t10'), ev(null), ev(undefined), ev('p1'), ev('t4')];
+  assert.deepStrictEqual(priorTurnEvents(events, 't4').map((e) => e.turn_id), ['t1', 't2', 't3'], 't10 is a later turn, not an earlier one');
+  assert.deepStrictEqual(priorTurnEvents(events, 't1'), []);
+  assert.deepStrictEqual(priorTurnEvents(events, 'nonsense'), []);
+  assert.deepStrictEqual(priorTurnEvents(null, 't2'), []);
+});
+
+it('G1 (LD416): a read in an earlier turn is a receipt for this turn\'s claim with priorEvents; a finding made with earlier turns read says "in this session"', () => {
+  const claimText = 'The router in dispatch.ts already handles the retry case.';
+  const off = evaluateTurn({ claimText, turnEvents: [], laws: RECEIPT_LAW() });
+  assert.strictEqual(off.findings.length, 1, 'without priorEvents, as before');
+  assert.strictEqual(off.findings[0].evidence.receipts_scope, undefined, 'and the finding carries no scope field');
+  assert.ok(renderFindings(off.findings, { blocking: false }).includes('  no receipt in this turn for: dispatch.ts'), 'the wording is as before');
+  const on = evaluateTurn({ claimText, turnEvents: [], laws: RECEIPT_LAW(), priorEvents: PRIOR_READ });
+  assert.deepStrictEqual(on.findings, [], 'the earlier read is the receipt');
+  const other = evaluateTurn({ claimText: 'The router in wallet.ts already handles the retry case.', turnEvents: [], laws: RECEIPT_LAW(), priorEvents: PRIOR_READ });
+  assert.strictEqual(other.findings.length, 1, 'a file no turn read is still unreceipted');
+  assert.deepStrictEqual([other.findings[0].evidence.receipts_scope, other.findings[0].evidence.prior_turns], ['session', 1]);
+  assert.ok(renderFindings(other.findings, { blocking: false }).includes('  no receipt in this session (this turn or an earlier one) for: wallet.ts'));
+  assert.deepStrictEqual(evaluateTurn({ claimText, turnEvents: [], laws: RECEIPT_LAW(), priorEvents: [] }).findings.length, 1, 'an empty earlier set changes nothing');
+});
+
+it("G1 (LD416): an earlier turn's passing command never licenses a green claim made now; its grep is a weak receipt; its full read quiets the grep law", () => {
+  const priorRun = [{ type: 'command_run', command: 'npm test', exit_code: null, failed: false, stdout_excerpt: '15/15 passed', turn_id: 't1' }];
+  const green = evaluateTurn({ claimText: 'Tests pass.', turnEvents: [], laws: GREEN_LAW(), priorEvents: priorRun });
+  assert.strictEqual(green.blocking.length, 1, "a run from an earlier turn is not this turn's proof");
+  assert.strictEqual(green.receipts.passing_commands, 0);
+  const priorGrep = [{ type: 'command_run', command: 'grep -rn tier_snapshot_at_issue src/', exit_code: 0, stdout_excerpt: 'src/wallet/debit.ts:40', turn_id: 't1' }];
+  const claimText = 'The wallet reads from tier_snapshot_at_issue in src/wallet/debit.ts.';
+  const grep = evaluateTurn({ claimText, turnEvents: [], laws: GREP_LAW().concat(RECEIPT_LAW()), priorEvents: priorGrep });
+  assert.deepStrictEqual(grep.findings.map((f) => f.law_id), ['no-grep-as-basis'], 'an earlier grep is a weak receipt: the grep law fires, the receipt law does not');
+  const read = evaluateTurn({ claimText, turnEvents: priorGrep.map((e) => ({ ...e, turn_id: 't2' })), laws: GREP_LAW(), priorEvents: [{ type: 'file_read', path: '/repo/src/wallet/debit.ts', hash: 'd', bytes: 9, turn_id: 't1' }] });
+  assert.deepStrictEqual(read.findings, [], 'a full read in an earlier turn quiets the grep law');
+});
+
+it('G1 (LD416): through the gate, a file read in t1 licenses a t2 claim about it only with ORUNMILA_GATE_SESSION_RECEIPTS=1; off, the gate reads the turn alone, as before', () => {
+  const { append } = require('../src/store/eventlog');
+  const clean = Object.fromEntries(GATE_ENV.map((k) => [k, undefined]));
+  for (const flag of [undefined, '0', '1']) {
+    withEnv(Object.assign({}, clean, { ORUNMILA_GATE_SESSION_RECEIPTS: flag }), () => {
+      const home = tmpHome();
+      const root = tmpDir();
+      const sid = `g1-${String(flag)}`;
+      append({ session_id: sid, turn_id: 't1', agent: 'claude-code', type: 'file_read', path: '/repo/src/dispatch.ts', hash: 'abc', bytes: 10 });
+      append({ session_id: sid, turn_id: 't1', agent: 'claude-code', type: 'turn_claim', text: 'Read it.' });
+      turnstate.bumpTurn(sid);
+      nextTurn(sid); // t2, with nothing recorded in it
+      const out = runGate({ session_id: sid, claim: 'The router in dispatch.ts already handles the retry case.' }, getAdapter('claude-code'), { root });
+      if (flag === '1') assert.strictEqual(out, null, 'the t1 read is the receipt');
+      else {
+        assert.ok(out && out.hookSpecificOutput, `flag ${JSON.stringify(flag)}: a finding, as before: ${JSON.stringify(out)}`);
+        assert.ok(out.hookSpecificOutput.additionalContext.includes('  no receipt in this turn for: dispatch.ts'), out.hookSpecificOutput.additionalContext);
+      }
+      rmrf(root);
+      rmrf(home);
+    });
+  }
+});
+
+it("G1 (LD416): laws --check reads the same switch: a t1 read licenses a t2 claim only with it, and a later turn's read never licenses an earlier claim", () => {
+  const h = hookSequence('g1-check');
+  h.prompt('look at dispatch.ts');
+  h.send('post-tool-use.js', { tool_name: 'Read', tool_input: { file_path: path.join(h.root, 'src/dispatch.ts') }, tool_response: {} });
+  h.send('stop.js', { claim: 'The wallet in wallet.ts handles refunds.' });
+  h.prompt('and the router?');
+  h.send('post-tool-use.js', { tool_name: 'Read', tool_input: { file_path: path.join(h.root, 'src/wallet.ts') }, tool_response: {} });
+  h.send('stop.js', { claim: 'The router in dispatch.ts already handles the retry case.' });
+  const unreceipted = (env) => {
+    const res = run('bin/orunmila.js', { args: ['laws', '--check', '--session', 'g1-check', '--json'], env: Object.assign({}, h.env, env), cwd: h.root });
+    assert.strictEqual(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout).turns.flatMap((t) => t.findings.filter((f) => f.law_id === 'no-claim-without-receipt').flatMap((f) => f.evidence.unreceipted_targets.map((x) => `${t.turn_id}:${x}:${f.evidence.receipts_scope || 'turn'}`)));
+  };
+  assert.deepStrictEqual(unreceipted({ ORUNMILA_GATE_SESSION_RECEIPTS: '' }), ['t1:wallet.ts:turn', 't2:dispatch.ts:turn'], 'off: each turn alone');
+  assert.deepStrictEqual(unreceipted({ ORUNMILA_GATE_SESSION_RECEIPTS: '1' }), ['t1:wallet.ts:turn'], "on: t1's read licenses t2's claim; t2's read does not reach back to t1's");
+  h.done();
+});
+
+// G2 (LD416), pinned: a shell read in the turn is a full receipt today, and a shell search a weak one. The live case
+// ("no receipt for README / START.md" after `git show`, `cat`, `sed -n`, `head`, `tail`) is not in this session's
+// record; the likeliest cause is G1, the read in the turn before. These shapes hold the reader to what it does now.
+it('G2 (LD416) pinned: a same-turn shell read (cat, sed -n, head, tail, git show rev:path, redirected or after a cd) is a full receipt; a grep, rg or egrep, alone or in the pipe, is weak', () => {
+  const strength = (command, value, raw = value, out = '') => receiptStrength({ kind: 'path', value, raw }, buildReceipts([{ type: 'command_run', command, exit_code: null, failed: false, stdout_excerpt: out }]));
+  for (const [command, value] of [
+    ['cat docs/START.md', 'start.md'],
+    ["sed -n '1,120p' README.md", 'readme.md'],
+    ['head -50 docs/GUIDE.md', 'guide.md'],
+    ['tail -20 README.md', 'readme.md'],
+    ['git show output-1:review/ISSUES.md > research/x/ISSUES-output1.md', 'issues.md'],
+    ['cd /repo && git show main:docs/START.md', 'start.md'],
+    ['cat README.md', 'readme'], // the well-known name README, as the extractor writes its value
+  ]) assert.strictEqual(strength(command, value), 'full', command);
+  for (const command of ['grep -n flag README.md', 'rg flag docs/', 'egrep -c x docs/START.md', 'cat docs/START.md | grep flag']) {
+    assert.strictEqual(strength(command, 'start.md', 'docs/START.md', 'docs/START.md:3: flag'), 'weak', command);
   }
 });
 

@@ -1471,8 +1471,10 @@ function cmdLaws() {
 
   // --check: replay the laws over a real session.
   const { evaluateTurn } = require('../src/laws/evaluate');
-  // The same switch the live gate reads, so a replay judges as the gate did.
-  const strictProof = require('../src/laws/gate').strictProofEnabled();
+  // The same switches the live gate reads, so a replay judges as the gate did.
+  const { strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents } = require('../src/laws/gate');
+  const strictProof = strictProofEnabled();
+  const sessionReceipts = sessionReceiptsEnabled(); // G1 (LD416): the earlier turns' reads, writes and output count
   const sessionId = keptSessionId();
   if (!sessionId) return console.log('No sessions captured yet.');
   const events = eventlog.readSession(sessionId);
@@ -1504,6 +1506,7 @@ function cmdLaws() {
       turnEvents,
       laws: active,
       strictProof,
+      priorEvents: sessionReceipts ? priorTurnEvents(events, turnId) : null, // G1 (LD416)
     });
     if (!res.findings.length) continue;
     flagged++;

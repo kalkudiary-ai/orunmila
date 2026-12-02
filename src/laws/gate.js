@@ -72,7 +72,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { dataDir, readTurn, readBetween } = require('../store/eventlog');
+const { dataDir, readTurn, readSession, readBetween } = require('../store/eventlog');
 const { loadLaws, activeLaws } = require('./load');
 const { evaluateTurn } = require('./evaluate');
 const { factsLine } = require('./facts');
@@ -192,6 +192,37 @@ function factsLineEnabled() {
 }
 
 /**
+ * G1 (LD416): ORUNMILA_GATE_SESSION_RECEIPTS=1 and nothing else. On, what the
+ * session's earlier turns read, wrote or ran counts as a receipt for the
+ * receipt, grep and absolute laws (evaluate.js withPriorReceipts); a green
+ * claim still needs a passing command in the turn it is made. Off, the gate
+ * reads the turn alone and prints exactly what it printed before.
+ */
+function sessionReceiptsEnabled() {
+  return process.env.ORUNMILA_GATE_SESSION_RECEIPTS === '1';
+}
+
+const turnNumber = (id) => {
+  const m = /^t([1-9][0-9]*)$/.exec(String(id || ''));
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * G1 (LD416): the session's events from the turns before `turnId` (a lower
+ * turn number), a sub-agent's included: its work is the session's. Events with
+ * no turn, or of this turn or a later one, are left out, so a replay of an
+ * early turn never sees what the session read afterwards.
+ */
+function priorTurnEvents(sessionEvents, turnId) {
+  const n = turnNumber(turnId);
+  if (n === null) return [];
+  return (sessionEvents || []).filter((e) => {
+    const m = turnNumber(e && e.turn_id);
+    return m !== null && m < n;
+  });
+}
+
+/**
  * The Sentinel's writes since the turn's first Glove event, for the facts
  * line. The Sentinel knows no sessions or turns, so a write belongs to the turn
  * by time, as in the reconciler; its window here runs to now, because the gate
@@ -228,7 +259,9 @@ function renderFindings(findings, { blocking }) {
       lines.push(`  only pattern-matched, never read: ${ev.pattern_matched_targets.join(', ')}`);
     }
     if (ev.unreceipted_targets && ev.unreceipted_targets.length) {
-      lines.push(`  no receipt in this turn for: ${ev.unreceipted_targets.join(', ')}`);
+      // G1 (LD416): with the session's earlier turns read, the finding says so; the field is set only then.
+      const where = ev.receipts_scope === 'session' ? 'in this session (this turn or an earlier one)' : 'in this turn';
+      lines.push(`  no receipt ${where} for: ${ev.unreceipted_targets.join(', ')}`);
     }
     if (ev.exit_code_laundered_by_pipe && ev.exit_code_laundered_by_pipe.length) {
       lines.push(`  exit code laundered by a pipe (reports the LAST stage only): ${ev.exit_code_laundered_by_pipe[0]}`);
@@ -257,7 +290,7 @@ function renderFindings(findings, { blocking }) {
  * null when there is nothing to say — the overwhelmingly common case, and the
  * one that must cost nothing.
  */
-function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0 }) {
+function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null }) {
   // With the switch on, the facts line comes first, ahead of any finding, and
   // stands alone on a turn with none. Everything after it is unchanged, and a
   // fault in the facts line drops the line, never a finding.
@@ -278,7 +311,8 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   }
 
   // MR1 (LD319): the claims block's proved: lines, checked exactly, behind ORUNMILA_CLAIMS_BLOCK=1 (Leopard rule 2: the gate runs live)
-  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1' });
+  // G1 (LD416): priorEvents, the session's earlier turns, only with ORUNMILA_GATE_SESSION_RECEIPTS=1 (runGate reads them).
+  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents });
   if (!res.findings.length) {
     onCheck({ findings: [], lawErrors });
     return factsOnly;
@@ -371,7 +405,11 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
 
     writeState(sessionId, turn, Object.assign({}, readState(sessionId, turn), { claim_fp: claimFingerprint(claimText) }));
 
-    let turnEvents = readTurn(sessionId, turn);
+    // G1 (LD416): with ORUNMILA_GATE_SESSION_RECEIPTS=1 the session is read once and the earlier turns' events are
+    // kept for the receipts; off, the turn alone is read, as before.
+    const sessionEvents = sessionReceiptsEnabled() ? readSession(sessionId) : null;
+    let turnEvents = sessionEvents ? sessionEvents.filter((e) => e.turn_id === turn) : readTurn(sessionId, turn);
+    const priorEvents = sessionEvents ? priorTurnEvents(sessionEvents, turn) : null;
     const promptEvent = turnEvents.find((e) => e.type === 'user_prompt');
     let promptText = promptEvent ? String(promptEvent.text || '') : '';
     let receipts = null;
@@ -407,6 +445,7 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
       onCheck: report,
       receipts,
       open,
+      priorEvents,
     });
   } catch (e) {
     // A broken law engine may stop enforcing. It may never stop the agent.
@@ -415,4 +454,4 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
   }
 }
 
-module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, DEFAULT_BLOCK_BUDGET };
+module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, DEFAULT_BLOCK_BUDGET };

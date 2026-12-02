@@ -35,6 +35,13 @@
  * a pattern_read — so a grep law that only inspected pattern_read events would
  * miss the ordinary case and quietly pass everything. Both paths are handled.
  *
+ * Receipts are the turn's own. With `priorEvents` (G1, LD416: the gate passes
+ * the session's earlier turns with ORUNMILA_GATE_SESSION_RECEIPTS=1) the earlier
+ * turns' full and weak receipts join this turn's for the receipt, grep and
+ * absolute laws; their commands never count as this turn's passing, failed or
+ * laundered runs, so a green claim still needs a command in the turn it is
+ * made. Without it, nothing changes.
+ *
  * ── On honesty ─────────────────────────────────────────────────────────────
  *
  * Every finding carries `heuristic: true`. The law layer reads prose, and prose
@@ -364,6 +371,8 @@ const RULES = {
     return {
       unreceipted_targets: assertion.targets.map((t) => t.raw || t.value),
       receipts_in_turn: receipts.full.length + receipts.weak.length,
+      // G1 (LD416): only when earlier turns were read too, so the finding can say so; absent otherwise.
+      ...(receipts.prior_turns ? { receipts_scope: 'session', prior_turns: receipts.prior_turns } : {}),
     };
   },
 
@@ -450,6 +459,20 @@ function lexicalHits(law, { claimText, promptText, turnEvents }) {
 }
 
 /**
+ * G1 (LD416): this turn's receipts with the earlier turns' full and weak ones
+ * added, and `prior_turns`, the count of earlier turns read. Commands stay this
+ * turn's: a run from an earlier turn never licenses a green claim made now.
+ */
+function withPriorReceipts(receipts, priorEvents) {
+  const prior = buildReceipts(priorEvents);
+  return Object.assign({}, receipts, {
+    full: receipts.full.concat(prior.full),
+    weak: receipts.weak.concat(prior.weak),
+    prior_turns: new Set(priorEvents.map((e) => e.turn_id)).size,
+  });
+}
+
+/**
  * Evaluate every active law against one turn.
  *
  * @param {object}   input
@@ -459,10 +482,14 @@ function lexicalHits(law, { claimText, promptText, turnEvents }) {
  * @param {object[]} input.laws        the resolved, active law set
  * @param {boolean}  input.strictProof only a proof of pass (proof.js) licenses
  *                                     a green claim; the caller reads the switch
+ * @param {object[]} input.priorEvents the session's events from earlier turns
+ *                                     (G1, LD416); their reads, writes and
+ *                                     command output join this turn's receipts
  * @returns {{ findings: object[], blocking: object[], assertions: object[] }}
  */
-function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false } = {}) {
-  const receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
+function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false, priorEvents = null } = {}) {
+  let receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
+  if (priorEvents && priorEvents.length) receipts = withPriorReceipts(receipts, priorEvents); // G1 (LD416)
   const assertions = extractAssertions(claimText);
   const proof = strictProof ? proofOfPass(turnEvents) : null;
   const findings = [];

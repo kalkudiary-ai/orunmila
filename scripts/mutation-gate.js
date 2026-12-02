@@ -4933,6 +4933,17 @@ MUTANTS.push(
     to: '        if (!skipHeredocs) return null;\n        if (argv.length) out.push({ op, argv });\n        return out.filter((st, k) => st.argv.length || k === 0);\n        // eslint-disable-next-line no-unreachable\n        if (s[i + 2] === \'<\') {', fails: ['report (LC2): a commit run is read through a heredoc message', 'G6 (LD416): the reader skips'] },
 );
 
+// GATE3 (LD416; G1): with ORUNMILA_GATE_SESSION_RECEIPTS=1 the earlier turns' reads, writes and command output count
+// for the receipt, grep and absolute laws; never their commands for the green law; never a later turn's for an earlier claim.
+MUTANTS.push(
+  { id: 'GATE3-1 the earlier turns count, flag or no flag', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "  return process.env.ORUNMILA_GATE_SESSION_RECEIPTS === '1';", to: '  return true;', fails: ['G1 (LD416): through the gate'] },
+  { id: "GATE3-2 an earlier turn's passing command licenses a green claim made now", file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: '    weak: receipts.weak.concat(prior.weak),', to: '    weak: receipts.weak.concat(prior.weak), passingCommands: receipts.passingCommands.concat(prior.passingCommands),', fails: ["G1 (LD416): an earlier turn's passing command"] },
+  { id: "GATE3-3 a later turn's events count as earlier ones", file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: '    return m !== null && m < n;', to: '    return m !== null && m !== n;', fails: ['G1 (LD416): priorTurnEvents keeps', 'G1 (LD416): laws --check reads the same switch'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

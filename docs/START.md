@@ -106,7 +106,7 @@ How to read it:
 | Odù | A reconciled event | One record per real event, naming both witnesses |
 | Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation |
 | Law gate | The turn checker | Reads each turn's closing words; two of its six laws can stop a turn |
-| Ọ̀pẹ̀lẹ̀ | The harness | Output 2: not part of this release |
+| Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |
 
 ## What it defends against, and what it does not
 
@@ -151,13 +151,15 @@ who", never guessed.
   record against the agent's own transcript and names each tool call that left
   no mark; a call the transcript itself leaves out is still not seen.
 
-**What comes next.** Output 2 (Ọ̀pẹ̀lẹ̀) has the agent declare its intent before
-it starts, turns that into a lease scoped to the session, and fences the agent
-into a copy of the workspace where it can only write what the lease allows, so
-it can no longer reach Orunmila at all. Output 3 aligns the records with the
-standards auditors use (the EU AI Act's record-keeping article, ISO/IEC 42001,
-OpenTelemetry) and can register a record's fingerprint off the machine. The
-record formats and the verifier stay free and open in every output.
+**What comes next.** Output 2 (Ọ̀pẹ̀lẹ̀), the harness, has the agent declare its
+intent before it starts, turns that into a lease scoped to the session, and
+fences the agent into a copy of the workspace where it can only write what the
+lease allows, so it can no longer reach Orunmila at all. Output 3 aligns the
+records with the standards auditors use (the EU AI Act's record-keeping article,
+ISO/IEC 42001, OpenTelemetry) and can register a record's fingerprint off the
+machine. Both are paid products, built on this free one. The record formats and
+the verifier stay free and open in every output, so anyone can check a record
+without paying.
 
 ## What it stores, where, and for how long
 

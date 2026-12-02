@@ -9,6 +9,13 @@ new major version, and named in this file first.
 
 ## [Unreleased]
 
+### Changed
+
+- **The docs now say the Ọ̀pẹ̀lẹ̀ harness (output 2) is a paid product.** The new-user
+  page (`docs/START.md`: its words table and "What comes next") and the design
+  history's note (`docs/PRD.md`) say so. The record formats and the verifier stay
+  free and open in every output. Nothing in the tool itself changes.
+
 ## [1.0.1] — 2026-11-30
 
 ### Changed

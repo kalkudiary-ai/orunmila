@@ -155,6 +155,18 @@ status is a pass counts, with nothing after it deciding the line's status and
 no pipe after it unless `set -o pipefail` came first. The guide's "What counts
 as proof" (`docs/GUIDE.md`) has the runner list and the measured cost.
 
+**Three more switches, each off by default.** `ORUNMILA_GATE_SESSION_RECEIPTS=1`
+lets what the session's earlier turns read, wrote or ran count as evidence for
+the four advisory laws (a claim of passing tests still needs a passing command in
+the turn it is made). `ORUNMILA_GATE_READ_CONTENT=1` lets a phrase quoted from a
+file the turn read in full count, while the file's bytes are unchanged; the gate
+opens only the files the turn read, never searches the project.
+`ORUNMILA_GATE_ADMISSIONS=1` stops the advisory laws flagging a sentence that
+says what was not checked ("I haven't read X", "I only checked that …") or opens
+as a guess ("Likely …"); a claim of passing tests beside it still blocks. The two
+blocking laws are unchanged by all three. Each one's limits: the guide's Closeout
+Gate section (`docs/GUIDE.md`).
+
 **Blocks are budgeted.** Two per user message by default; the agent's answer
 after a block does not refill the budget. Once spent, findings degrade to advice
 and the exhaustion is recorded, so the agent cannot be pinned in a

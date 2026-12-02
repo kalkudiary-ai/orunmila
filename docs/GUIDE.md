@@ -620,6 +620,40 @@ Passing it says nothing about sentences nobody has written down: an agent can
 always word a claim the readers do not see. The facts line is the part that
 does not depend on wording.
 
+### Evidence from earlier turns, quoted phrases, and admissions (off by default)
+
+Three switches, each off unless set to `1`, change what the four advisory laws
+read. The two blocking laws are unchanged by all three, and with all three unset
+the gate prints exactly what it printed before. `orunmila laws --check` reads the
+same switches, so a replay judges as the gate did.
+
+- `ORUNMILA_GATE_SESSION_RECEIPTS=1`: what the session's earlier turns read, wrote
+  or ran counts as evidence for the receipt, grep and absolute laws, so a reply
+  that cites a file read in the turn before is not "unbacked". A claim of passing
+  tests still needs a passing command in the turn it is made. A receipt finding
+  then says "no receipt in this session (this turn or an earlier one)". Its limit:
+  a read in an early turn still counts after a later command changed the file.
+- `ORUNMILA_GATE_READ_CONTENT=1`: a phrase quoted from a file the turn read in
+  full counts as a receipt. The gate opens only the files the turn's own record
+  says it read, by their recorded paths, and only while each file's bytes still
+  hash to what the record holds; it never searches the project, never opens a
+  file over 2 MB, and never matches a file path this way. Its limit: a short
+  quoted phrase that happens to occur anywhere in a large file counts.
+- `ORUNMILA_GATE_ADMISSIONS=1`: a sentence that says what was not checked ("I
+  haven't read X", "X was not read", "not something I checked", "I only checked
+  that …", "unverified") or opens as a guess ("Likely …", "Probably …", "My guess
+  is …") is not a finding of the receipt, grep, absolute or hedge laws: those
+  laws' remedies ask for exactly that sentence. A claim of passing tests beside
+  it still blocks; a hedge buried mid-sentence is still the hedge law's finding;
+  "the gate does not read X" is a claim about the system, not an admission; and
+  "Neither document is about X", read by eye with no count, stays the absolute
+  law's finding.
+
+Why they exist, found on one user's sessions (Claude Code): a reply citing a
+read made in the turn before, a quoted heading from a file read in full, and
+sentences saying what had not been checked were each flagged as unbacked, which
+teaches an agent to ignore the gate.
+
 ### Making them yours
 
 ```bash
@@ -627,6 +661,9 @@ orunmila laws --init           # scaffold your own laws file
 ORUNMILA_LAWS=off              # disable the gate for one session
 ORUNMILA_FACTS_LINE=1          # print the facts line above the gate's findings
 ORUNMILA_STRICT_PROOF=1        # only a test run that proves a pass counts (not yet recommended)
+ORUNMILA_GATE_SESSION_RECEIPTS=1  # earlier turns' reads, writes and runs count as evidence (never for a green claim)
+ORUNMILA_GATE_READ_CONTENT=1      # a phrase quoted from a file the turn read in full counts, while the file is unchanged
+ORUNMILA_GATE_ADMISSIONS=1        # a sentence saying what was not checked, or opening as a guess, is not a finding
 ```
 
 Retune a law without restating it — `{ "id": "no-grep-as-basis", "severity": "warn" }`

@@ -9,6 +9,40 @@ new major version, and named in this file first.
 
 ## [Unreleased]
 
+### Added
+
+- **Three switches for the Closeout Gate, each off unless set to `1`; with all
+  three unset the gate prints exactly what it printed before.**
+  `ORUNMILA_GATE_SESSION_RECEIPTS=1`: what the session's earlier turns read, wrote
+  or ran counts as evidence for the receipt, grep and absolute laws (a claim of
+  passing tests still needs a passing command in the turn it is made), and a
+  receipt finding then says "no receipt in this session (this turn or an earlier
+  one)". `ORUNMILA_GATE_READ_CONTENT=1`: a phrase quoted from a file the turn
+  read in full counts as a receipt while the file's bytes still hash to what the
+  record holds; the gate opens only the files the turn's own record says it read,
+  never searches the project, and never matches a file path this way.
+  `ORUNMILA_GATE_ADMISSIONS=1`: a sentence that says what was not checked ("I
+  haven't read X", "not something I checked", "I only checked that …",
+  "unverified") or opens as a guess ("Likely …") is not a finding of the receipt,
+  grep, absolute or hedge laws; a claim of passing tests beside it still blocks,
+  and "Neither document is about X" stays a finding. `orunmila laws --check` reads
+  the same switches. Found on one user's sessions (Claude Code): a reply citing a
+  read made in the turn before, a quoted heading from a file read in full, and
+  sentences saying what had not been checked were each flagged as unbacked. The
+  guide's Closeout Gate section has each switch's limits.
+- **`scripts/leopard-check.js --include-sub-agents`** (a tool of the build
+  machine, not in the package) judges a session's sub-agent rows as the session's
+  own and says so in its output; without it the checker is as before.
+
+### Fixed
+
+- **The Leopard checker (`scripts/leopard-check.js`, not in the package) read no
+  commit made after a heredoc on the same command line**, so a message written
+  to a file with `cat > msg <<'EOF' … EOF` and then committed with `git commit -F
+  msg` read as "no recorded commit run made it". The reader now skips a
+  heredoc's body and reads the steps after it; a run with a heredoc is still
+  never "alone".
+
 ### Changed
 
 - **The docs now say the Ọ̀pẹ̀lẹ̀ harness (output 2) is a paid product.** The new-user

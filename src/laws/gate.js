@@ -202,6 +202,45 @@ function sessionReceiptsEnabled() {
   return process.env.ORUNMILA_GATE_SESSION_RECEIPTS === '1';
 }
 
+/**
+ * GATE3b (LD416): ORUNMILA_GATE_READ_CONTENT=1 and nothing else. On, a phrase
+ * quoted from a file the turn read in full is a receipt when the file's bytes on
+ * disk still hash to what the record holds (contentReader). Off, a read's receipt
+ * is its path alone, as before.
+ */
+function readContentEnabled() {
+  return process.env.ORUNMILA_GATE_READ_CONTENT === '1';
+}
+
+// A file above this size is not opened for a phrase: the Stop hook must stay fast.
+const CONTENT_CAP = 2 * 1024 * 1024;
+
+/**
+ * GATE3b (LD416): a reader of the bytes a full read saw. Given the recorded path
+ * and hash, it answers the file's text only while the file's sha256 is that hash
+ * (the bytes are what the turn read), else null: a missing, changed or oversized
+ * file is no receipt. One answer per path and hash for one check.
+ */
+function contentReader() {
+  const cache = new Map();
+  return (p, hash) => {
+    const key = `${hash} ${p}`;
+    if (cache.has(key)) return cache.get(key);
+    let text = null;
+    try {
+      const st = fs.statSync(p);
+      if (st.isFile() && st.size <= CONTENT_CAP) {
+        const buf = fs.readFileSync(p);
+        if (require('../capture/fs-sentinel/hasher').sha256(buf) === hash) text = buf.toString('utf8');
+      }
+    } catch {
+      text = null; // unreadable: no receipt
+    }
+    cache.set(key, text);
+    return text;
+  };
+}
+
 const turnNumber = (id) => {
   const m = /^t([1-9][0-9]*)$/.exec(String(id || ''));
   return m ? Number(m[1]) : null;
@@ -312,7 +351,8 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
 
   // MR1 (LD319): the claims block's proved: lines, checked exactly, behind ORUNMILA_CLAIMS_BLOCK=1 (Leopard rule 2: the gate runs live)
   // G1 (LD416): priorEvents, the session's earlier turns, only with ORUNMILA_GATE_SESSION_RECEIPTS=1 (runGate reads them).
-  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents });
+  // GATE3b (LD416): the content reader, only with ORUNMILA_GATE_READ_CONTENT=1.
+  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null });
   if (!res.findings.length) {
     onCheck({ findings: [], lawErrors });
     return factsOnly;
@@ -454,4 +494,4 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
   }
 }
 
-module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, DEFAULT_BLOCK_BUDGET };
+module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, readContentEnabled, contentReader, DEFAULT_BLOCK_BUDGET };

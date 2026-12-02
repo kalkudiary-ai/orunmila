@@ -4944,6 +4944,17 @@ MUTANTS.push(
     from: '    return m !== null && m < n;', to: '    return m !== null && m !== n;', fails: ['G1 (LD416): priorTurnEvents keeps', 'G1 (LD416): laws --check reads the same switch'] },
 );
 
+// GATE3b (LD416): with ORUNMILA_GATE_READ_CONTENT=1 a phrase quoted from a file the turn read in full is a receipt, only
+// while the file's bytes still hash to the recorded hash, and never for a path target.
+MUTANTS.push(
+  { id: 'GATE3b-1 the files a turn read are opened for a phrase, flag or no flag', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "  return process.env.ORUNMILA_GATE_READ_CONTENT === '1';", to: '  return true;', fails: ['GATE3b (LD416): through the gate'] },
+  { id: 'GATE3b-2 the bytes on disk count whatever their hash, so a file changed since the read is a receipt', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "        if (require('../capture/fs-sentinel/hasher').sha256(buf) === hash) text = buf.toString('utf8');", to: "        text = buf.toString('utf8');", fails: ['GATE3b (LD416): contentReader answers', 'GATE3b (LD416): through the gate'] },
+  { id: 'GATE3b-3 a path named in a file the turn read counts as a read of that path', file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: "  if (target.kind !== 'path' && typeof receipts.contentReader === 'function' && receipts.full.some(", to: "  if (typeof receipts.contentReader === 'function' && receipts.full.some(", fails: ['GATE3b (LD416): with a content reader'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

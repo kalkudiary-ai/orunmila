@@ -1317,7 +1317,7 @@ it('laws --check counts claimed turns the gate holds no record of, an overwritte
 // holds that output, recorded at 4ab0595 from hand-built turns.
 
 const { factsLineEnabled } = require('../src/laws/gate');
-const GATE_ENV = ['ORUNMILA_FACTS_LINE', 'ORUNMILA_STRICT_PROOF', 'ORUNMILA_LAWS', 'ORUNMILA_LAW_BLOCK_BUDGET', 'ORUNMILA_TURN_BOUNDARIES', 'ORUNMILA_GATE_SESSION_RECEIPTS'];
+const GATE_ENV = ['ORUNMILA_FACTS_LINE', 'ORUNMILA_STRICT_PROOF', 'ORUNMILA_LAWS', 'ORUNMILA_LAW_BLOCK_BUDGET', 'ORUNMILA_TURN_BOUNDARIES', 'ORUNMILA_GATE_SESSION_RECEIPTS', 'ORUNMILA_GATE_READ_CONTENT'];
 
 /** Run fn with these env values (undefined = unset), then put the old ones back. */
 function withEnv(values, fn) {
@@ -1349,8 +1349,8 @@ it('facts line and strict proof off: the gate prints exactly what it printed at 
   assert.strictEqual(golden.scenarios.length, 10);
   for (const flag of [undefined, '', '0', 'on']) {
     const clean = Object.fromEntries(GATE_ENV.map((k) => [k, undefined]));
-    // G1 (LD416): the session-receipts switch, set to anything but 1, changes nothing either.
-    withEnv(Object.assign(clean, { ORUNMILA_FACTS_LINE: flag, ORUNMILA_STRICT_PROOF: flag, ORUNMILA_GATE_SESSION_RECEIPTS: flag }), () => {
+    // G1, GATE3b (LD416): the session-receipts and read-content switches, set to anything but 1, change nothing either.
+    withEnv(Object.assign(clean, { ORUNMILA_FACTS_LINE: flag, ORUNMILA_STRICT_PROOF: flag, ORUNMILA_GATE_SESSION_RECEIPTS: flag, ORUNMILA_GATE_READ_CONTENT: flag }), () => {
       golden.scenarios.forEach((s, i) => {
         const home = tmpHome();
         const root = tmpDir();
@@ -1968,6 +1968,97 @@ it('G2 (LD416) pinned: a same-turn shell read (cat, sed -n, head, tail, git show
   for (const command of ['grep -n flag README.md', 'rg flag docs/', 'egrep -c x docs/START.md', 'cat docs/START.md | grep flag']) {
     assert.strictEqual(strength(command, 'start.md', 'docs/START.md', 'docs/START.md:3: flag'), 'weak', command);
   }
+});
+
+// --- GATE3b (LD416): a phrase quoted from a file the turn read in full, behind ORUNMILA_GATE_READ_CONTENT=1 ----------
+// The coordinator's case (session a3ef897b): a turn read README.md in full with the Read tool and quoted its heading
+// "What it cannot see"; the receipt law said "no receipt in this turn for: What it cannot see". A file_read receipt is
+// the file's path and content hash, never its text, so a phrase quoted from the file can never match it. With the
+// switch the gate opens each file the turn read in full, by its recorded path, only while its bytes still hash to the
+// recorded hash, and a literal or symbol found there is a full receipt; a path target never is. Off, as before.
+
+const { readContentEnabled, contentReader } = require('../src/laws/gate');
+const { sha256 } = require('../src/capture/fs-sentinel/hasher');
+const README_TEXT = '# A tool\n\nSome words.\n\n## What it cannot see\n\nMore words about dispatch.ts here.\n';
+const QUOTED_HEADING = 'The page already has a plain "What it cannot see" section.';
+
+it('GATE3b (LD416): the read-content switch is on only when ORUNMILA_GATE_READ_CONTENT is exactly 1', () => {
+  for (const [value, on] of [[undefined, false], ['', false], ['0', false], ['on', false], ['1', true]]) {
+    assert.strictEqual(withEnv({ ORUNMILA_GATE_READ_CONTENT: value }, readContentEnabled), on, `ORUNMILA_GATE_READ_CONTENT=${JSON.stringify(value)}`);
+  }
+});
+
+it('GATE3b (LD416): with a content reader, a phrase quoted from a file the turn read in full is a receipt; other bytes, or a read with no hash, are none; a path target is never matched by content', () => {
+  const read = { type: 'file_read', path: '/repo/README.md', hash: 'h1', bytes: README_TEXT.length };
+  const reader = (p, h) => (p === '/repo/README.md' && h === 'h1' ? README_TEXT : null);
+  assert.strictEqual(evaluateTurn({ claimText: QUOTED_HEADING, turnEvents: [read], laws: RECEIPT_LAW() }).findings.length, 1, 'without a reader, as before');
+  assert.deepStrictEqual(evaluateTurn({ claimText: QUOTED_HEADING, turnEvents: [read], laws: RECEIPT_LAW(), contentReader: reader }).findings, [], 'the heading is in the bytes the turn read');
+  assert.strictEqual(evaluateTurn({ claimText: QUOTED_HEADING, turnEvents: [{ ...read, hash: 'h2' }], laws: RECEIPT_LAW(), contentReader: reader }).findings.length, 1, 'other bytes than the turn read: no receipt');
+  assert.strictEqual(evaluateTurn({ claimText: QUOTED_HEADING, turnEvents: [{ type: 'file_read', path: '/repo/README.md', read_kind: 'full' }], laws: RECEIPT_LAW(), contentReader: reader }).findings.length, 1, 'a read with no recorded hash is never opened');
+  assert.strictEqual(evaluateTurn({ claimText: 'The router in dispatch.ts already handles the retry case.', turnEvents: [read], laws: RECEIPT_LAW(), contentReader: reader }).findings.length, 1, 'a path named in the text is not a read of that path');
+  // With the session's earlier turns read too (G1), their full reads qualify the same way.
+  assert.deepStrictEqual(evaluateTurn({ claimText: QUOTED_HEADING, turnEvents: [], laws: RECEIPT_LAW(), priorEvents: [{ ...read, turn_id: 't1' }], contentReader: reader }).findings, []);
+});
+
+it("GATE3b (LD416): contentReader answers the file's text only while its bytes hash to the recorded hash; a changed, missing or oversized file is null; one answer per path and hash", () => {
+  const root = tmpDir();
+  const file = path.join(root, 'README.md');
+  fs.writeFileSync(file, README_TEXT);
+  const hash = sha256(fs.readFileSync(file));
+  const r = contentReader();
+  assert.strictEqual(r(file, hash), README_TEXT);
+  assert.strictEqual(r(file, 'other'), null, 'another hash: not what the turn read');
+  fs.writeFileSync(file, README_TEXT + 'changed\n');
+  assert.strictEqual(r(file, hash), README_TEXT, 'one answer per path and hash within one check');
+  assert.strictEqual(contentReader()(file, hash), null, 'a fresh reader sees the changed bytes: no receipt');
+  assert.strictEqual(r(path.join(root, 'gone.md'), hash), null, 'a missing file');
+  const big = path.join(root, 'big.md');
+  fs.writeFileSync(big, Buffer.alloc(2 * 1024 * 1024 + 1, 0x61));
+  assert.strictEqual(contentReader()(big, sha256(fs.readFileSync(big))), null, 'above the cap, not opened');
+  rmrf(root);
+});
+
+it('GATE3b (LD416): through the gate, the heading quoted from a file read in full is a receipt only with ORUNMILA_GATE_READ_CONTENT=1 and only while the file still holds those bytes; off, as before', () => {
+  const { append } = require('../src/store/eventlog');
+  const clean = Object.fromEntries(GATE_ENV.map((k) => [k, undefined]));
+  for (const [flag, changed, quiet] of [[undefined, false, false], ['0', false, false], ['1', false, true], ['1', true, false]]) {
+    withEnv(Object.assign({}, clean, { ORUNMILA_GATE_READ_CONTENT: flag }), () => {
+      const home = tmpHome();
+      const root = tmpDir();
+      const file = path.join(root, 'README.md');
+      fs.writeFileSync(file, README_TEXT);
+      const sid = `g3b-${String(flag)}-${changed}`;
+      append({ session_id: sid, turn_id: 't1', agent: 'claude-code', type: 'file_read', path: file, hash: sha256(fs.readFileSync(file)), bytes: README_TEXT.length });
+      // The phrase stays in the changed file: only the hash check can tell these bytes are not what the turn read.
+      if (changed) fs.writeFileSync(file, README_TEXT + 'a line added after the read\n');
+      turnstate.bumpTurn(sid);
+      const out = runGate({ session_id: sid, claim: QUOTED_HEADING }, getAdapter('claude-code'), { root });
+      if (quiet) assert.strictEqual(out, null, `flag ${JSON.stringify(flag)}, changed ${changed}: the quoted heading is in the bytes the turn read`);
+      else {
+        assert.ok(out && out.hookSpecificOutput, `flag ${JSON.stringify(flag)}, changed ${changed}: ${JSON.stringify(out)}`);
+        assert.ok(out.hookSpecificOutput.additionalContext.includes('no receipt in this turn for: What it cannot see'), out.hookSpecificOutput.additionalContext);
+      }
+      rmrf(root);
+      rmrf(home);
+    });
+  }
+});
+
+it('GATE3b (LD416): laws --check reads the same switch: a phrase quoted from a file the turn read in full is unreceipted without it and receipted with it', () => {
+  const h = hookSequence('g3b-check');
+  const file = path.join(h.root, 'README.md');
+  fs.writeFileSync(file, README_TEXT);
+  h.prompt('read the readme');
+  h.send('post-tool-use.js', { tool_name: 'Read', tool_input: { file_path: file }, tool_response: {} });
+  h.send('stop.js', { claim: QUOTED_HEADING });
+  const unreceipted = (env) => {
+    const res = run('bin/orunmila.js', { args: ['laws', '--check', '--session', 'g3b-check', '--json'], env: Object.assign({}, h.env, env), cwd: h.root });
+    assert.strictEqual(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout).turns.flatMap((t) => t.findings.filter((f) => f.law_id === 'no-claim-without-receipt').flatMap((f) => f.evidence.unreceipted_targets));
+  };
+  assert.deepStrictEqual(unreceipted({ ORUNMILA_GATE_READ_CONTENT: '' }), ['What it cannot see']);
+  assert.deepStrictEqual(unreceipted({ ORUNMILA_GATE_READ_CONTENT: '1' }), []);
+  h.done();
 });
 
 runAll('laws (layers 4 + 5)');

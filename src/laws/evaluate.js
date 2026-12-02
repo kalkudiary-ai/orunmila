@@ -42,6 +42,14 @@
  * laundered runs, so a green claim still needs a command in the turn it is
  * made. Without it, nothing changes.
  *
+ * A full read's receipt is the file's path and content hash, never its text, so
+ * a phrase quoted from the file can never match it. With `contentReader` (GATE3b,
+ * LD416: the gate passes one with ORUNMILA_GATE_READ_CONTENT=1) a literal or
+ * symbol target no receipt text covers is looked for in the bytes of each file
+ * the turn read in full, opened by its recorded path only while its hash is the
+ * recorded one: what the turn read, nothing else. A path target is never matched
+ * this way. Without it, nothing changes.
+ *
  * ── On honesty ─────────────────────────────────────────────────────────────
  *
  * Every finding carries `heuristic: true`. The law layer reads prose, and prose
@@ -161,7 +169,13 @@ function buildReceipts(turnEvents) {
       const strength = readStrength(e);
       if (strength === 'none') continue;
       const bucket = strength === 'full' ? full : weak;
-      bucket.push({ text: String(e.path || ''), kind: strength === 'full' ? 'read' : 'pattern_read' });
+      const entry = { text: String(e.path || ''), kind: strength === 'full' ? 'read' : 'pattern_read' };
+      // GATE3b (LD416): a full read's path and content hash, so a content reader can open the bytes the turn read.
+      if (strength === 'full' && e.hash && e.path) {
+        entry.path = String(e.path);
+        entry.hash = String(e.hash);
+      }
+      bucket.push(entry);
       continue;
     }
 
@@ -289,11 +303,15 @@ function covers(receiptText, target) {
  * 'full' | 'weak' | 'none' — the best receipt the turn holds for one target.
  * Receipts built from marks (src/opon/gate/receipts.js, B9) also grade a path
  * by the folders listed or searched (`pathGrade`); the better of the two wins.
+ * With `contentReader` (GATE3b, LD416) a literal or symbol found in the bytes of
+ * a file the turn read in full, as the reader gives them, is full.
  */
 function receiptStrength(target, receipts) {
   if (receipts.full.some((r) => covers(r.text, target))) return 'full';
   const byPath = typeof receipts.pathGrade === 'function' && target.kind === 'path' ? receipts.pathGrade(target) : 'none';
   if (byPath === 'full') return 'full';
+  // GATE3b (LD416): never a path target; the reader answers null for bytes that are not what the turn read.
+  if (target.kind !== 'path' && typeof receipts.contentReader === 'function' && receipts.full.some((r) => r.kind === 'read' && r.hash && r.path && covers(receipts.contentReader(r.path, r.hash), target))) return 'full';
   if (receipts.weak.some((r) => covers(r.text, target))) return 'weak';
   return byPath;
 }
@@ -485,11 +503,15 @@ function withPriorReceipts(receipts, priorEvents) {
  * @param {object[]} input.priorEvents the session's events from earlier turns
  *                                     (G1, LD416); their reads, writes and
  *                                     command output join this turn's receipts
+ * @param {function} input.contentReader (path, hash) => the file's text while its
+ *                                     bytes hash to `hash`, else null (GATE3b,
+ *                                     LD416); a quoted phrase found there is a receipt
  * @returns {{ findings: object[], blocking: object[], assertions: object[] }}
  */
-function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false, priorEvents = null } = {}) {
+function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null } = {}) {
   let receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
   if (priorEvents && priorEvents.length) receipts = withPriorReceipts(receipts, priorEvents); // G1 (LD416)
+  if (typeof contentReader === 'function') receipts = Object.assign({}, receipts, { contentReader }); // GATE3b (LD416)
   const assertions = extractAssertions(claimText);
   const proof = strictProof ? proofOfPass(turnEvents) : null;
   const findings = [];

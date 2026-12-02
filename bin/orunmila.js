@@ -2401,7 +2401,10 @@ if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
   process.exit(0);
 }
 
-if (!cmd || !COMMANDS[cmd]) {
+// R3-8 (2026-12-02): asking for help is not an error. `--help`, `-h` and `help` print the usage and exit 0, as most tools
+// do; an unknown command prints it and exits 1.
+const HELP = cmd === '--help' || cmd === '-h' || cmd === 'help';
+if (!cmd || HELP || !COMMANDS[cmd]) {
   console.log(`orunmila - claim-vs-reality verification for AI coding agents
 
 Usage: orunmila <command> [options]
@@ -2423,6 +2426,7 @@ Install
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
   orunmila agents                                 list supported agents and their config locations
   orunmila --version                              the installed version
+  orunmila --help                                 this text (exit 0)
 
 The Stain Map — read what happened
   orunmila trail [--session ID] [--out path] [--archive STAMP] [--no-redact-home]
@@ -2477,7 +2481,7 @@ Both lenses
 
 Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: review/ISSUES.md
 `);
-  process.exit(cmd ? 1 : 0);
+  process.exit(cmd && !HELP ? 1 : 0);
 }
 
 COMMANDS[cmd]();

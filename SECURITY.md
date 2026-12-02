@@ -32,9 +32,14 @@ orunmila is designed to minimise its own attack surface:
   own account can rewrite that address file, as elsewhere it can replace the
   socket file.
 - **One network call, for Orunmila's own updates** — `orunmila update` asks the
-  npm registry (`ORUNMILA_REGISTRY`, else npm's own registry setting, else
+  npm registry (`ORUNMILA_REGISTRY`, else the registry `orunmila install
+  --registry URL` named, else npm's own registry setting, else
   `https://registry.npmjs.org`) for the latest version of the `orunmila`
-  package and downloads it. The request carries the package's name and nothing
+  package and downloads it. The daily check (`orunmila update --auto`, started
+  from a hook) reads only the named registry or npm's public one, never the
+  environment: a project's `.claude/settings.json` can set an environment
+  variable for every hook, and must not be able to point the check at a
+  registry of its choosing (SEC7). The request carries the package's name and nothing
   else: no session data, nothing that identifies you or your machine. The
   download is checked against the integrity hash the registry gives, and the
   new version's self-check must pass before Orunmila switches to it, which it

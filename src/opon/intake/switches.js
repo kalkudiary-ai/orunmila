@@ -137,4 +137,42 @@ const peerBusyOn = (env) => onUnlessZero(env && env.ORUNMILA_PEER_BUSY);
 const vcsMarksOn = (env) => onUnlessZero(env && env.ORUNMILA_VCS_MARKS);
 const commandFactsOn = (env) => onUnlessZero(env && env.ORUNMILA_COMMAND_FACTS);
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn };
+/**
+ * SEC7 (R3-1, 2026-12-02; LD418, Q4): the registry an update asks. `orunmila update --auto` is started by the daily
+ * check from a hook, under the agent's environment, which a repo's `.claude/settings.json` env block can set
+ * (ORUNMILA_REGISTRY, npm_config_registry), so `--auto` never reads the environment: it asks the `registry` this file
+ * names (`orunmila install --registry URL`; `--registry default` removes it), else npm's public registry. `orunmila
+ * update` by hand, in the user's own shell, reads ORUNMILA_REGISTRY first, then this switch, then npm's own setting.
+ *   setRegistry(home, url | null) -> file     the url kept, other keys kept; null removes the key
+ *   registryFor(env, home, { auto }) -> { url, from: 'environment' | 'switch' | 'npm' | 'default' }
+ */
+const DEFAULT_REGISTRY = 'https://registry.npmjs.org';
+
+function writeSwitches(home, next) {
+  const file = switchesFile(home);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(next) + '\n', { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+  return file;
+}
+
+function setRegistry(home, url) {
+  const { obj, problem } = readObject(home);
+  const next = { ...(problem ? {} : obj) };
+  if (typeof url === 'string' && url) next.registry = url;
+  else delete next.registry;
+  return writeSwitches(home, next);
+}
+
+function registryFor(env, home, { auto = false } = {}) {
+  const text = (v) => (typeof v === 'string' && v ? v : null);
+  if (!auto && env && text(env.ORUNMILA_REGISTRY)) return { url: env.ORUNMILA_REGISTRY, from: 'environment' };
+  const { obj, problem } = readObject(home);
+  if (!problem && text(obj.registry)) return { url: obj.registry, from: 'switch' };
+  if (!auto && env && text(env.npm_config_registry)) return { url: env.npm_config_registry, from: 'npm' };
+  return { url: DEFAULT_REGISTRY, from: 'default' };
+}
+
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, setRegistry, registryFor, DEFAULT_REGISTRY };

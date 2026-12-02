@@ -390,9 +390,37 @@ function installUpdates(on) {
   if (process.env.ORUNMILA_UPDATES === '1' || process.env.ORUNMILA_UPDATES === '0') console.log(`Note: ORUNMILA_UPDATES=${process.env.ORUNMILA_UPDATES} is set in this shell, and wins over the switch where it is set.`);
 }
 
+/**
+ * SEC7 (R3-1, 2026-12-02; LD418): `install --registry URL | default`, the registry the daily update check asks, kept in
+ * Orunmila's home. `update --auto` reads this switch and never the environment (a repo's `.claude/settings.json` env
+ * block reaches every hook); `orunmila update` by hand reads ORUNMILA_REGISTRY first, as before.
+ */
+function installRegistry(url) {
+  const { setRegistry, DEFAULT_REGISTRY } = require('../src/opon/intake/switches');
+  if (!url || url.startsWith('--')) {
+    console.error('Usage: orunmila install --registry URL | default');
+    process.exitCode = 2;
+    return;
+  }
+  if (url === 'default') {
+    const file = setRegistry(orunmilaHome(), null);
+    console.log(`The daily update check (update --auto) asks npm's public registry, ${DEFAULT_REGISTRY} (${file} names no registry of your own).`);
+    return;
+  }
+  if (!/^https?:\/\/\S+$/.test(url)) {
+    console.error(`Refusing: ${JSON.stringify(url)} is not an http(s) address. Usage: orunmila install --registry URL | default`);
+    process.exitCode = 1;
+    return;
+  }
+  const file = setRegistry(orunmilaHome(), url);
+  console.log(`The daily update check (update --auto) asks ${url} for Orunmila's updates (${file}), and so does orunmila update by hand unless ORUNMILA_REGISTRY is set in your shell.`);
+  console.log('The daily check never reads the environment for its registry, so a project settings file cannot point it elsewhere. An http address is accepted only for a mirror on this machine (127.0.0.1, ::1, localhost).');
+}
+
 function cmdInstall() {
   if (args.includes('--with-judge') || args.includes('--without-judge')) return installJudge(args.includes('--with-judge'));
   if (args.includes('--with-updates') || args.includes('--without-updates')) return installUpdates(args.includes('--with-updates'));
+  if (args.includes('--registry')) return installRegistry(flag('registry', null));
   const root = path.resolve(__dirname, '..');
   const agentId = flag('agent', 'claude-code');
   const adapter = getAdapter(agentId);
@@ -2334,7 +2362,11 @@ async function cmdUpdate() {
       }
     }
   }
-  const registry = process.env.ORUNMILA_REGISTRY || process.env.npm_config_registry || 'https://registry.npmjs.org';
+  // SEC7 (R3-1, LD418): --auto reads only the user's switches file for its registry, never the environment, which a repo's
+  // `.claude/settings.json` env block sets for every hook; by hand, ORUNMILA_REGISTRY, then the switch, then npm's setting.
+  const reg = require('../src/opon/intake/switches').registryFor(process.env, home, { auto: Boolean(lock) });
+  const registry = reg.url;
+  const regWhy = { environment: 'ORUNMILA_REGISTRY', switch: 'your switches file, orunmila install --registry', npm: "npm's own registry setting", default: "npm's public registry" }[reg.from];
   const held = async () => {
     const st = await statusOf(intakePaths(home).sock, 1000);
     if (st) return Array.isArray(st.held) && st.held.length > 0;
@@ -2349,14 +2381,14 @@ async function cmdUpdate() {
     try {
       const r = await require('../src/runtime/update').updateNow({ home, registry, held });
       const file = path.join(home, 'runtime', 'last-update');
-      fs.writeFileSync(`${file}.${process.pid}.tmp`, `${new Date().toISOString()} ${r.status}: ${r.words}\n`, { mode: 0o600 });
+      fs.writeFileSync(`${file}.${process.pid}.tmp`, `${new Date().toISOString()} ${r.status}: ${r.words} (asked ${registry}, ${regWhy}; the environment is not read for --auto)\n`, { mode: 0o600 });
       fs.renameSync(`${file}.${process.pid}.tmp`, file);
     } finally {
       fs.rmSync(lock, { force: true });
     }
     return;
   }
-  console.log(`orunmila update: asking ${registry} for the latest orunmila (only the package's name is sent)`);
+  console.log(`orunmila update: asking ${registry} (${regWhy}) for the latest orunmila (only the package's name is sent)`);
   const r = await require('../src/runtime/update').updateNow({ home, registry, held });
   console.log(`orunmila update: ${r.words}`);
   process.exitCode = r.status === 'refused' || r.status === 'failed' ? 1 : 0;
@@ -2423,6 +2455,7 @@ Install
   orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first)
   orunmila install --with-judge | --without-judge  the Babaláwo on or off (from the intake's next start)
   orunmila install --with-updates | --without-updates  the daily update check on or off (a plain install turns it on; orunmila update by hand, always)
+  orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
   orunmila agents                                 list supported agents and their config locations
   orunmila --version                              the installed version

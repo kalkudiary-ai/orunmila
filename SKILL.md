@@ -78,6 +78,10 @@ registry, sending only the package's name; it switches only while no session is
 recorded). `orunmila install` also turns on a check once a day that does this by
 itself, unless the user has already chosen; `orunmila install --without-updates`
 turns it off. Say so when you install it: it is Orunmila's one internet call.
+That daily check asks npm's public registry, or the one `orunmila install
+--registry URL` named, and never a registry from the environment (a project's
+settings file can set one for every hook); `orunmila update` by hand reads
+`ORUNMILA_REGISTRY` as before.
 
 ## Using the Stain Map
 

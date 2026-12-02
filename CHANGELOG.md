@@ -9,7 +9,26 @@ new major version, and named in this file first.
 
 ## [Unreleased]
 
+### Security
+
+- **The daily update check no longer takes its registry from the environment
+  (SEC7).** `orunmila update --auto`, which a hook starts once a day, runs under
+  the agent's environment, and a project's `.claude/settings.json` can set
+  `ORUNMILA_REGISTRY` or `npm_config_registry` for every hook, pointing the check
+  at a registry of the project's choosing. The check now asks npm's public
+  registry, or the one you name with `orunmila install --registry URL` (kept in
+  Orunmila's own home; `--registry default` removes it), and its answer in
+  `~/.orunmila/runtime/last-update` names the registry asked. `orunmila update`
+  by hand, in your own shell, reads `ORUNMILA_REGISTRY` first, as before, then
+  the named registry, then npm's own setting.
+
 ### Added
+
+- **`orunmila install --registry URL | default`** names the registry Orunmila's
+  updates ask (above). An address that is not http(s) is refused; an http
+  address is accepted only for a mirror on this machine.
+- **`orunmila --help`, `-h` and `help` exit 0** and print the usage; an unknown
+  command still prints it and exits 1.
 
 - **Three switches for the Closeout Gate, each off unless set to `1`; with all
   three unset the gate prints exactly what it printed before.**

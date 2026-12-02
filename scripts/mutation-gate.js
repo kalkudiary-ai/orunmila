@@ -4955,6 +4955,19 @@ MUTANTS.push(
     from: "  if (target.kind !== 'path' && typeof receipts.contentReader === 'function' && receipts.full.some(", to: "  if (typeof receipts.contentReader === 'function' && receipts.full.some(", fails: ['GATE3b (LD416): with a content reader'] },
 );
 
+// GATE4 (LD416; G3, G4, G5 held): with ORUNMILA_GATE_ADMISSIONS=1 a sentence that says what was not checked, or opens as a
+// guess, is graded by the green law alone; a negative quantifier alone is no admission, so an absolute read by eye stays a finding.
+MUTANTS.push(
+  { id: 'GATE4-1 admissions are skipped, flag or no flag', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "  return process.env.ORUNMILA_GATE_ADMISSIONS === '1';", to: '  return true;', fails: ['G3, G4 (LD416): through the gate'] },
+  { id: 'GATE4-2 an admission is graded by every law anyway', file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: "      if (assertion.admission && law.rule !== 'verification_without_command') continue;", to: '      if (false) continue;', fails: ['G3, G4 (LD416): with admissions'] },
+  { id: 'GATE4-3 an admission shields a green claim from the green law', file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: "      if (assertion.admission && law.rule !== 'verification_without_command') continue;", to: '      if (assertion.admission) continue;', fails: ['G3, G4 (LD416): a green claim beside an admission'] },
+  { id: 'GATE4-4 any "neither" reads as an admission, so an absolute read by eye is no longer a finding (G5 lost)', file: 'src/laws/assert-extractor.js', test: 'test/laws.js',
+    from: '    const admission = admissions && (ADMISSION_RE.test(masked) || OPENING_HEDGE_RE.test(sentence));', to: '    const admission = admissions && (ADMISSION_RE.test(masked) || OPENING_HEDGE_RE.test(sentence) || /\\bneither\\b/i.test(masked));', fails: ['G5 (LD416)'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

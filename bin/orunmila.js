@@ -1472,8 +1472,9 @@ function cmdLaws() {
   // --check: replay the laws over a real session.
   const { evaluateTurn } = require('../src/laws/evaluate');
   // The same switches the live gate reads, so a replay judges as the gate did.
-  const { strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, readContentEnabled, contentReader } = require('../src/laws/gate');
+  const { strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, readContentEnabled, contentReader, admissionsEnabled } = require('../src/laws/gate');
   const strictProof = strictProofEnabled();
+  const admissions = admissionsEnabled(); // G3, G4 (LD416): an admission is graded by the green law alone
   const sessionReceipts = sessionReceiptsEnabled(); // G1 (LD416): the earlier turns' reads, writes and output count
   const reader = readContentEnabled() ? contentReader() : null; // GATE3b (LD416): a phrase quoted from a file read in full
   const sessionId = keptSessionId();
@@ -1509,6 +1510,7 @@ function cmdLaws() {
       strictProof,
       priorEvents: sessionReceipts ? priorTurnEvents(events, turnId) : null, // G1 (LD416)
       contentReader: reader, // GATE3b (LD416)
+      admissions, // G3, G4 (LD416)
     });
     if (!res.findings.length) continue;
     flagged++;

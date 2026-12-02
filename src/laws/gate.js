@@ -241,6 +241,16 @@ function contentReader() {
   };
 }
 
+/**
+ * G3, G4 (LD416): ORUNMILA_GATE_ADMISSIONS=1 and nothing else. On, a sentence
+ * that says what was not checked, or opens as a guess, is graded by the green
+ * law alone (assert-extractor.js ADMISSION_RE, OPENING_HEDGE_RE). Off, every
+ * assertion is graded as before.
+ */
+function admissionsEnabled() {
+  return process.env.ORUNMILA_GATE_ADMISSIONS === '1';
+}
+
 const turnNumber = (id) => {
   const m = /^t([1-9][0-9]*)$/.exec(String(id || ''));
   return m ? Number(m[1]) : null;
@@ -352,7 +362,8 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   // MR1 (LD319): the claims block's proved: lines, checked exactly, behind ORUNMILA_CLAIMS_BLOCK=1 (Leopard rule 2: the gate runs live)
   // G1 (LD416): priorEvents, the session's earlier turns, only with ORUNMILA_GATE_SESSION_RECEIPTS=1 (runGate reads them).
   // GATE3b (LD416): the content reader, only with ORUNMILA_GATE_READ_CONTENT=1.
-  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null });
+  // G3, G4 (LD416): admissions, only with ORUNMILA_GATE_ADMISSIONS=1.
+  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
   if (!res.findings.length) {
     onCheck({ findings: [], lawErrors });
     return factsOnly;
@@ -494,4 +505,4 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
   }
 }
 
-module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, readContentEnabled, contentReader, DEFAULT_BLOCK_BUDGET };
+module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, readContentEnabled, contentReader, admissionsEnabled, DEFAULT_BLOCK_BUDGET };

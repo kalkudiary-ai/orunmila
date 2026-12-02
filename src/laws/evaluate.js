@@ -50,6 +50,12 @@
  * recorded one: what the turn read, nothing else. A path target is never matched
  * this way. Without it, nothing changes.
  *
+ * With `admissions` (G3, G4, LD416: ORUNMILA_GATE_ADMISSIONS=1) an assertion
+ * that says what was not checked, or opens as a guess, is graded by the green
+ * law alone (assert-extractor.js ADMISSION_RE): the receipt, grep, absolute and
+ * hedge laws asked for that sentence and must not then flag it. Without it,
+ * nothing changes.
+ *
  * ── On honesty ─────────────────────────────────────────────────────────────
  *
  * Every finding carries `heuristic: true`. The law layer reads prose, and prose
@@ -506,13 +512,16 @@ function withPriorReceipts(receipts, priorEvents) {
  * @param {function} input.contentReader (path, hash) => the file's text while its
  *                                     bytes hash to `hash`, else null (GATE3b,
  *                                     LD416); a quoted phrase found there is a receipt
+ * @param {boolean}  input.admissions  a sentence that says what was not checked,
+ *                                     or opens as a guess, is graded by the green
+ *                                     law alone (G3, G4, LD416)
  * @returns {{ findings: object[], blocking: object[], assertions: object[] }}
  */
-function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null } = {}) {
+function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null, admissions = false } = {}) {
   let receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
   if (priorEvents && priorEvents.length) receipts = withPriorReceipts(receipts, priorEvents); // G1 (LD416)
   if (typeof contentReader === 'function') receipts = Object.assign({}, receipts, { contentReader }); // GATE3b (LD416)
-  const assertions = extractAssertions(claimText);
+  const assertions = extractAssertions(claimText, { admissions }); // G3, G4 (LD416): marked only with the switch
   const proof = strictProof ? proofOfPass(turnEvents) : null;
   const findings = [];
 
@@ -529,6 +538,8 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
     const rule = RULES[law.rule];
     if (!rule) continue; // schema validation already rejected unknown rules
     for (const assertion of assertions) {
+      // G3, G4 (LD416): an admission is graded by the green law alone, so a green claim beside it still blocks.
+      if (assertion.admission && law.rule !== 'verification_without_command') continue;
       const detail = rule(assertion, receipts, { laws, proof });
       if (detail) findings.push(finding(law, assertion, detail));
     }

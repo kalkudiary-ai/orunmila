@@ -26,7 +26,11 @@
  * file_write rows for the files the commit changed: both witnesses, because a
  * shell command's write has only a Sentinel row. Runs come from the Glove's
  * command_run rows; a command has no Sentinel side. A sub-agent's runs and
- * writes are not the author's evidence and are left out.
+ * writes are not the author's evidence and are left out, unless
+ * `--include-sub-agents` is given (G6, LD416): O's practice has sub-agents do
+ * the fixing, so a session whose work was theirs shows nothing of it without
+ * the flag; with it, their rows are judged as the session's own and the output
+ * says so.
  *
  * "Alone" means the recorded exit is the command's own: one command, with only
  * redirections and leading `cd <this repo> &&` steps; no `;`, `|`, `||`, `&`,
@@ -34,7 +38,8 @@
  * on another tree, so that run does not count.
  *
  *   node scripts/leopard-check.js --session <id> [--log <events.jsonl>]
- *        [--repo <dir>] [--json] [--gate | --pending --test "<command>"]
+ *        [--repo <dir>] [--json] [--include-sub-agents]
+ *        [--gate | --pending --test "<command>"]
  *
  * Exit 0 as a reporter. With --gate, exit 1 unless every one of this session's
  * Slice commits is fully shown, and also when there is none (a gate over
@@ -324,7 +329,7 @@ function judge(runs, want, roots, { red = false } = {}) {
   return null;
 }
 
-function check({ rows, session, repo, pending = null }) {
+function check({ rows, session, repo, pending = null, includeSubAgents = false }) {
   const top = git(repo, ['rev-parse', '--show-toplevel']).trim();
   const roots = new Set([path.resolve(repo), top, fs.realpathSync(top)]);
   const rel = (p) => {
@@ -334,7 +339,9 @@ function check({ rows, session, repo, pending = null }) {
   };
 
   const own = rows.filter((e) => e.session_id === session);
-  const author = own.filter((e) => !e.sub_agent_id);
+  // G6 (LD416): a sub-agent's rows are the session's own work when asked (--include-sub-agents); left out as before otherwise.
+  const author = includeSubAgents ? own : own.filter((e) => !e.sub_agent_id);
+  const subRows = own.filter((e) => e.sub_agent_id);
   const times = own.map((e) => ms(e.ts)).filter((t) => !Number.isNaN(t));
   const span = { from: Math.min(...times), to: Math.max(...times) };
   const runs = author.filter((e) => e.type === 'command_run').sort((a, b) => ms(a.ts) - ms(b.ts));
@@ -423,7 +430,14 @@ function check({ rows, session, repo, pending = null }) {
     return sharing.length ? sharing[sharing.length - 1].t + 999 : span.from;
   };
 
-  const head = { session, records: own.length, span: { from: new Date(span.from).toISOString(), to: new Date(span.to).toISOString() }, limits: LIMITS };
+  const head = {
+    session,
+    records: own.length,
+    span: { from: new Date(span.from).toISOString(), to: new Date(span.to).toISOString() },
+    limits: LIMITS,
+    // G6 (LD416): only with the flag, so the default output has no new field.
+    ...(includeSubAgents ? { sub_agents: { included: true, rows: subRows.length, agents: new Set(subRows.map((e) => e.sub_agent_id)).size } } : {}),
+  };
 
   if (pending) {
     // The slice not yet committed: its staged files, from the latest earlier
@@ -459,12 +473,13 @@ function check({ rows, session, repo, pending = null }) {
 // --- CLI -----------------------------------------------------------------------
 
 function parseArgs(argv) {
-  const o = { json: false, gate: false, pending: false };
+  const o = { json: false, gate: false, pending: false, includeSubAgents: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') o.json = true;
     else if (a === '--gate') o.gate = true;
     else if (a === '--pending') o.pending = true;
+    else if (a === '--include-sub-agents') o.includeSubAgents = true; // G6 (LD416)
     else if (a === '--session' || a === '--log' || a === '--repo' || a === '--test') {
       if (i + 1 >= argv.length) return { error: `${a} needs a value` };
       o[a.slice(2)] = argv[++i];
@@ -476,8 +491,13 @@ function parseArgs(argv) {
   return o;
 }
 
+/** G6 (LD416): the line that says a sub-agent's rows were judged as the session's own; nothing without the flag. */
+function subAgentsLine(r) {
+  return r.sub_agents ? [`Sub-agent rows: included (--include-sub-agents): ${r.sub_agents.rows} row(s) from ${r.sub_agents.agents} sub-agent(s) count as the session's own runs and writes.`] : [];
+}
+
 function text(r) {
-  const out = [`leopard-check: session ${r.session} (${r.records} records, ${r.span.from} .. ${r.span.to})`, r.limits, ''];
+  const out = [`leopard-check: session ${r.session} (${r.records} records, ${r.span.from} .. ${r.span.to})`, r.limits, ...subAgentsLine(r), ''];
   if (!r.commits.length) out.push('No commit with a Slice: line in this session\'s span.');
   const fmt = (v) => (v.run ? `${v.status} (${v.run.ts}, ${v.run.failed ? 'failed' : 'passed'}, exit ${v.run.exit_code})` : v.status);
   for (const c of r.commits) {
@@ -502,7 +522,7 @@ function text(r) {
 function pendingText(r) {
   const p = r.pending;
   const fmt = (v) => (v.run ? `${v.status} (${v.run.ts}, ${v.run.failed ? 'failed' : 'passed'}, exit ${v.run.exit_code})` : v.status);
-  const out = [`leopard-check --pending: session ${r.session} (${r.records} records)`, r.limits, '', `Test: ${p.test}`];
+  const out = [`leopard-check --pending: session ${r.session} (${r.records} records)`, r.limits, ...subAgentsLine(r), '', `Test: ${p.test}`];
   if (p.status) out.push(`  ${p.status}`);
   else {
     out.push(`  staged: ${p.files.join(', ')}`);
@@ -535,7 +555,7 @@ function main(argv) {
     process.stderr.write(`leopard-check: no records for session ${o.session} in ${logFile}\n`);
     return 2;
   }
-  const r = check({ rows: log.rows, session: o.session, repo, pending: o.pending ? { test: o.test } : null });
+  const r = check({ rows: log.rows, session: o.session, repo, pending: o.pending ? { test: o.test } : null, includeSubAgents: o.includeSubAgents });
   r.unparsed_lines = log.bad;
   process.stdout.write(o.json ? JSON.stringify(r, null, 2) + '\n' : r.pending ? pendingText(r) : text(r));
   if (r.pending) return r.pending.shown ? 0 : 1;

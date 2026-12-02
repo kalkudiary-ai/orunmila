@@ -256,6 +256,54 @@ it(
   }),
 );
 
+// G6 (LD416): O's practice has sub-agents do the fixing (the SEC slices), so the session's own rows show none of the
+// work: leopard-check-parent.txt read 8 Slice commits, 0 shown, every gate "not run". With --include-sub-agents the
+// sub-agents' rows are judged as the session's own, and the output says so; without it the checker is as before.
+it(
+  "G6 (LD416): with --include-sub-agents a sub-agent's runs and writes count as the session's own and the output says so; without it, as before",
+  withRepo((repo) => {
+    const { rows } = goodSlice(repo);
+    const sub = { sub_agent_id: 'a1', sub_agent_type: 'general-purpose' };
+    // Every run but the red one was a sub-agent's: the green run, the five gates and the commit run.
+    const byFixer = rows.map((e) => (e.type === 'command_run' && e.call_id !== 'c20' ? { ...e, ...sub } : e));
+    const off = check(repo, byFixer);
+    const c0 = only(off.json);
+    assert.strictEqual(c0.green.status, 'no run', 'without the flag, as before');
+    assert.ok(c0.gates.every((g) => g.status === 'not run'), JSON.stringify(c0.gates));
+    assert.strictEqual(off.json.sub_agents, undefined, 'the default output carries no new field');
+    assert.strictEqual(check(repo, byFixer, ['--gate']).status, 1);
+    const on = check(repo, byFixer, ['--include-sub-agents']);
+    assert.strictEqual(on.status, 0, on.stderr);
+    const c1 = only(on.json);
+    assert.strictEqual(c1.green.status, 'yes', JSON.stringify(c1.green));
+    assert.ok(c1.gates.every((g) => g.status === 'yes'), JSON.stringify(c1.gates));
+    assert.strictEqual(c1.shown, true);
+    assert.deepStrictEqual(on.json.sub_agents, { included: true, rows: 7, agents: 1 });
+    assert.strictEqual(check(repo, byFixer, ['--gate', '--include-sub-agents']).status, 0);
+    // The text report says so, under the limits line.
+    const log = path.join(repo, '..', `${path.basename(repo)}-sub.jsonl`);
+    fs.writeFileSync(log, byFixer.map((x) => JSON.stringify(x)).join('\n') + '\n');
+    const t = run('scripts/leopard-check.js', { args: ['--session', SID, '--log', log, '--repo', repo, '--include-sub-agents'] });
+    const t0 = run('scripts/leopard-check.js', { args: ['--session', SID, '--log', log, '--repo', repo] });
+    fs.rmSync(log, { force: true });
+    const said = "Sub-agent rows: included (--include-sub-agents): 7 row(s) from 1 sub-agent(s) count as the session's own runs and writes.";
+    assert.ok(t.stdout.split('\n').includes(said), t.stdout);
+    assert.ok(!t0.stdout.includes('Sub-agent rows'), 'without the flag the text is as before');
+    // --pending too: the staged slice's green run was the sub-agent's (a fresh repo: no Slice commit yet).
+    const repo2 = makeRepo();
+    try {
+      stage(repo2, ['test/a.js', 'src/a.js']);
+      const pend = pendingRows(repo2).map((e) => (e.type === 'command_run' && e.call_id !== 'c20' ? { ...e, ...sub } : e));
+      assert.strictEqual(check(repo2, pend, PENDING).status, 1, 'without the flag the pending slice is not shown');
+      const p = check(repo2, pend, [...PENDING, '--include-sub-agents']);
+      assert.strictEqual(p.status, 0, p.stdout);
+      assert.deepStrictEqual(p.json.sub_agents, { included: true, rows: 6, agents: 1 });
+    } finally {
+      rmrf(repo2);
+    }
+  }),
+);
+
 it(
   'a commit with a Slice: line but no Test: line is reported, never passed',
   withRepo((repo) => {

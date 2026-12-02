@@ -4918,6 +4918,12 @@ MUTANTS.push(
     from: "const host = u.hostname.replace(/^\\[|\\]$/g, '');", to: 'const host = u.hostname;', fails: ["SEC6 (LD415; the red team's A14): an update over http"] },
 );
 
+// GATE1 (LD416; G6): the Leopard checker judges a sub-agent's rows as the session's own only with --include-sub-agents.
+MUTANTS.push(
+  { id: 'GATE1-1 the checker drops sub-agent rows, flag or no flag', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: 'const author = includeSubAgents ? own : own.filter((e) => !e.sub_agent_id);', to: 'const author = own.filter((e) => !e.sub_agent_id);', fails: ['G6 (LD416): with --include-sub-agents'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

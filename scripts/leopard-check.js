@@ -74,18 +74,60 @@ const LIMITS =
 // --- shell words -------------------------------------------------------------
 
 /**
+ * G6 (LD416): a heredoc's opener after `<<`: an optional `-` (leading tabs allowed on the closing line), spaces, then
+ * the delimiter, quoted or bare. Returns { delim, dash, end } (end: the opener's last index) or null when there is none.
+ */
+function heredocOpener(s, from) {
+  let i = from;
+  const dash = s[i] === '-';
+  if (dash) i++;
+  while (s[i] === ' ' || s[i] === '\t') i++;
+  if (s[i] === "'" || s[i] === '"') {
+    const j = s.indexOf(s[i], i + 1);
+    return j < 0 || j === i + 1 ? null : { delim: s.slice(i + 1, j), dash, end: j };
+  }
+  let j = i;
+  while (j < s.length && !/[\s;|&<>()]/.test(s[j])) j++;
+  return j === i ? null : { delim: s.slice(i, j), dash, end: j - 1 };
+}
+
+/**
+ * G6 (LD416): the body of a heredoc that opened on the line before `from`, through its closing line (the delimiter
+ * alone, after leading tabs with `<<-`). Returns { end, last }: the index to resume after, and whether nothing but
+ * whitespace follows the closing line; null when no closing line comes (unterminated).
+ */
+function skipHeredocBody(s, from, { delim, dash }) {
+  for (let pos = from; pos <= s.length; ) {
+    const nl = s.indexOf('\n', pos);
+    const line = nl < 0 ? s.slice(pos) : s.slice(pos, nl);
+    if ((dash ? line.replace(/^\t+/, '') : line) === delim) {
+      const rest = nl < 0 ? '' : s.slice(nl + 1);
+      return rest.trim() === '' ? { end: s.length - 1, last: true } : { end: nl, last: false };
+    }
+    if (nl < 0) return null;
+    pos = nl + 1;
+  }
+  return null;
+}
+
+/**
  * Split a command line into steps: [{ op, argv }], where `op` is the operator
  * before the step ('' for the first). Redirections and their targets are
  * dropped. Returns null for anything this reader does not model (subshells,
  * command substitution, heredocs, unbalanced quotes): such a run is never
- * treated as alone.
+ * treated as alone. With `skipHeredocs` (G6, LD416; isCommitRun), a heredoc's
+ * body is skipped as the command's input and the steps on both sides of it are
+ * read, a herestring's word is dropped, and an unterminated heredoc is still
+ * null: 0a19503 was made by `cat > msg <<'EOF' … EOF` then `git commit -F msg`
+ * on the next line, and the reader used to stop at the heredoc.
  */
-function steps(command, { untilHeredoc = false } = {}) {
+function steps(command, { skipHeredocs = false } = {}) {
   const out = [];
   let argv = [];
   let word = null;
   let op = '';
   let dropNext = false;
+  let heredoc = null; // the pending heredoc's { delim, dash }, its body skipped at the end of the opener's line
   const endWord = () => {
     if (word === null) return;
     if (dropNext) dropNext = false;
@@ -137,6 +179,13 @@ function steps(command, { untilHeredoc = false } = {}) {
     }
     if (ch === '\n' || ch === ';') {
       if (!endStep(';')) return null;
+      if (ch === '\n' && heredoc) {
+        const body = skipHeredocBody(s, i + 1, heredoc);
+        if (!body) return null; // unterminated: not modelled
+        heredoc = null;
+        i = body.end;
+        if (body.last) op = ''; // the closing line ends the command: no step follows the heredoc
+      }
       continue;
     }
     if (ch === '|' || ch === '&') {
@@ -159,10 +208,20 @@ function steps(command, { untilHeredoc = false } = {}) {
       if (word !== null && /^[0-9]+$/.test(word)) word = null;
       else endWord();
       if (ch === '<' && s[i + 1] === '<') {
-        // heredoc / herestring: not modelled, except to read the steps before it (LC2)
-        if (!untilHeredoc) return null;
-        if (argv.length) out.push({ op, argv });
-        return out.filter((st, k) => st.argv.length || k === 0);
+        // A heredoc or herestring is the command's input, not more command line. Without skipHeredocs it is not
+        // modelled, so a run with one is never alone (LC2); with it (G6, LD416) a herestring's word is dropped and a
+        // heredoc's body is skipped when its opener's line ends, so the steps on both sides are read.
+        if (!skipHeredocs) return null;
+        if (s[i + 2] === '<') {
+          i += 2;
+          dropNext = true;
+          continue;
+        }
+        const h = heredocOpener(s, i + 2);
+        if (!h) return null;
+        heredoc = { delim: h.delim, dash: h.dash };
+        i = h.end;
+        continue;
       }
       if (ch === '<' && s[i + 1] === '(') return null; // process substitution
       if (ch === '>' && s[i + 1] === '(') return null;
@@ -179,7 +238,7 @@ function steps(command, { untilHeredoc = false } = {}) {
     word = (word || '') + ch;
   }
   endWord();
-  if (dropNext) return null;
+  if (dropNext || heredoc) return null; // a redirection with no target, or a heredoc opener with no body
   if (argv.length || out.length === 0) out.push({ op, argv });
   else if (op) return null; // trailing operator
   return out.filter((st, k) => st.argv.length || k === 0);
@@ -211,13 +270,13 @@ function sameArgv(a, b) {
 const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
 
 /**
- * Whether a recorded command made a commit (LC2): one of its steps, read up to
- * any heredoc, is `git commit` or `git commit-tree`, after leading VAR=value
- * words and git's own options. A command this reader does not model (a
- * subshell, a substitution) is not read as a commit run.
+ * Whether a recorded command made a commit (LC2): one of its steps, its heredoc
+ * bodies skipped (G6, LD416), is `git commit` or `git commit-tree`, after
+ * leading VAR=value words and git's own options. A command this reader does not
+ * model (a subshell, a substitution) is not read as a commit run.
  */
 function isCommitRun(command) {
-  const st = steps(command, { untilHeredoc: true });
+  const st = steps(command, { skipHeredocs: true });
   if (!st) return false;
   return st.some(({ argv }) => {
     let k = 0;

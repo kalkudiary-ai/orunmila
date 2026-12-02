@@ -585,6 +585,9 @@ it(
       'GIT_INDEX_FILE=/tmp/idx git commit -q -m x',
       `git -C ${repo} -c core.hooksPath=/dev/null commit -q -F /tmp/m`,
       'printf x | git commit-tree abc -p def',
+      // G6 (LD416): the message written to a file by a heredoc, then the commit on the next line (how 0a19503 was made;
+      // the reader used to stop at the heredoc and never read the commit after it).
+      "cat > /tmp/m <<'EOF'\nfeat: a thing\n\nSlice: L9\nEOF\ngit commit -q -F /tmp/m > /tmp/out 2>&1 && git show --stat HEAD >> /tmp/out && git status --porcelain --untracked-files=no",
     ]) {
       const rows = own.rows.map((e) => (e.call_id === 'c71' ? { ...e, command } : e));
       const r = check(repo, rows);
@@ -594,6 +597,28 @@ it(
     assert.deepStrictEqual(check(repo, before).json.others.map((o) => o.session), [null]);
   }),
 );
+
+// G6 (LD416): the shell reader, for commit detection, skips a heredoc's body (the command's input, not more command line)
+// and reads the steps on both sides of it; a herestring's word is dropped; an unterminated heredoc stays "not modelled".
+// Without the option a heredoc or herestring is still not modelled, so "alone" (aloneArgv) is unchanged.
+it('G6 (LD416): the reader skips a heredoc body and reads the steps after it with skipHeredocs; without the option a heredoc or herestring is still not modelled', () => {
+  const { steps, aloneArgv } = require('../scripts/leopard-check');
+  const argvs = (st) => st.map((x) => x.argv);
+  assert.deepStrictEqual(
+    argvs(steps("cat > m <<'EOF'\nSlice: L9\nEOF\ngit commit -q -F m > out 2>&1 && git show --stat HEAD", { skipHeredocs: true })),
+    [['cat'], ['git', 'commit', '-q', '-F', 'm'], ['git', 'show', '--stat', 'HEAD']],
+  );
+  assert.deepStrictEqual(argvs(steps("git commit -F - <<'EOF'\nmsg\nEOF", { skipHeredocs: true })), [['git', 'commit', '-F', '-']]);
+  assert.deepStrictEqual(argvs(steps("git commit -F - <<'EOF'\nmsg\nEOF\n", { skipHeredocs: true })), [['git', 'commit', '-F', '-']], 'a trailing newline after the closing line ends nothing');
+  assert.deepStrictEqual(argvs(steps('cat <<-EOF > f\n\tbody\n\tEOF\nnpm test', { skipHeredocs: true })), [['cat'], ['npm', 'test']], '<<- allows leading tabs on the closing line; the redirection after the opener is read');
+  assert.deepStrictEqual(argvs(steps('cat <<"EOF"\nEOF is not this line\nEOF\nnpm test', { skipHeredocs: true })), [['cat'], ['npm', 'test']], 'only a line that is the delimiter closes it');
+  assert.deepStrictEqual(argvs(steps("cat <<< 'x' && npm test", { skipHeredocs: true })), [['cat'], ['npm', 'test']], 'a herestring is input, dropped');
+  assert.strictEqual(steps('cat <<EOF\nbody\n', { skipHeredocs: true }), null, 'an unterminated heredoc is not modelled');
+  assert.strictEqual(steps('cat <<EOF', { skipHeredocs: true }), null, 'an opener with no body is not modelled');
+  assert.strictEqual(steps("cat <<'EOF'\nx\nEOF"), null, 'without the option a heredoc is not modelled, as before');
+  assert.strictEqual(steps("cat <<< 'x'"), null, 'nor a herestring');
+  assert.strictEqual(aloneArgv("node test/a.js <<'EOF'\nin\nEOF", new Set()).alone, false, 'alone is unchanged: a run with a heredoc is never alone');
+});
 
 // LC3 (LD150): a file put back to its committed bytes starts its slice's count again.
 const sha256hex = (s) => require('crypto').createHash('sha256').update(s).digest('hex');

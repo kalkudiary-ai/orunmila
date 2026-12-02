@@ -1236,7 +1236,7 @@ const MUTANTS = [
     from: ' && r.others.every((o) => o.session !== null) ? 0 : 1;', to: ' ? 0 : 1;',
     fails: ['report (LC2): a Slice commit no recorded run made'] },
   { id: 'LC2-3 a commit run with a heredoc message is not read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
-    from: 'if (!untilHeredoc) return null;', to: 'return null;',
+    from: 'if (!skipHeredocs) return null;', to: 'return null;',
     fails: ['report (LC2): a commit run is read through a heredoc'] },
   { id: 'LC2-4 a commit run that ended before the commit is its maker', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
     from: 'if (d >= 0 && d <= COMMIT_RUN_MAX_MS', to: 'if (d <= COMMIT_RUN_MAX_MS',
@@ -4922,6 +4922,15 @@ MUTANTS.push(
 MUTANTS.push(
   { id: 'GATE1-1 the checker drops sub-agent rows, flag or no flag', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
     from: 'const author = includeSubAgents ? own : own.filter((e) => !e.sub_agent_id);', to: 'const author = own.filter((e) => !e.sub_agent_id);', fails: ['G6 (LD416): with --include-sub-agents'] },
+);
+
+// GATE2 (LD416; G6): the checker's shell reader skips a heredoc body and reads the commit after it (how 0a19503 was made).
+MUTANTS.push(
+  { id: 'GATE2-1 a heredoc body is never skipped, so every heredoc command is not modelled', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '        const body = skipHeredocBody(s, i + 1, heredoc);', to: '        const body = null;', fails: ['report (LC2): a commit run is read through a heredoc message', 'G6 (LD416): the reader skips'] },
+  { id: 'GATE2-2 the reader stops at the first heredoc, as before, so a commit after it is not read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '        if (!skipHeredocs) return null;\n        if (s[i + 2] === \'<\') {',
+    to: '        if (!skipHeredocs) return null;\n        if (argv.length) out.push({ op, argv });\n        return out.filter((st, k) => st.argv.length || k === 0);\n        // eslint-disable-next-line no-unreachable\n        if (s[i + 2] === \'<\') {', fails: ['report (LC2): a commit run is read through a heredoc message', 'G6 (LD416): the reader skips'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

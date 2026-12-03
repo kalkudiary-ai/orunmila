@@ -87,10 +87,12 @@ function fingerprintOf(dir) {
  * `"updates": true` in <home>/intake/switches.json, the environment winning), and the last check (runtime/last-check)
  * a day old or more, the check is marked and `orunmila update --auto` started through this starter, detached: the
  * hook never waits for it, and never fails for it (any error here is dropped). As src/runtime/daily.js does.
+ * R3c-3 (F8): `env` is the environment starterEnv gives, so under the laws lock a settings file's ORUNMILA_UPDATES is not
+ * read here (the switch file is), and the check's own start gets that environment too.
  */
-function dailyCheck(home) {
+function dailyCheck(home, env = process.env) {
   try {
-    const v = process.env.ORUNMILA_UPDATES;
+    const v = env.ORUNMILA_UPDATES;
     let on = v === '1' ? true : v === '0' ? false : null;
     if (on === null) on = JSON.parse(fs.readFileSync(path.join(home, 'intake', 'switches.json'), 'utf8')).updates === true;
     if (!on) return;
@@ -104,7 +106,7 @@ function dailyCheck(home) {
     if (Date.now() - last < 24 * 60 * 60 * 1000) return;
     fs.writeFileSync(`${mark}.${process.pid}.tmp`, new Date().toISOString() + '\n', { mode: 0o600 });
     fs.renameSync(`${mark}.${process.pid}.tmp`, mark);
-    require('child_process').spawn(process.execPath, [__filename, 'bin/orunmila.js', 'update', '--auto'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    require('child_process').spawn(process.execPath, [__filename, 'bin/orunmila.js', 'update', '--auto'], { detached: true, stdio: 'ignore', windowsHide: true, env }).unref();
   } catch {
     /* the daily check is a convenience: a hook never fails for it */
   }
@@ -130,7 +132,9 @@ function verifyRuntime(home, env = process.env) {
  * unless 0, and never the project's own value of it), the starter:
  *   - hands the script its own home as ORUNMILA_HOME (the folder above its own), whatever the environment says;
  *   - drops ORUNMILA_VERIFY_RUNTIME and ORUNMILA_TRIPWIRE_RUNTIME when the project's files set them, so a planted 0 cannot
- *     switch the runtime check off (it reads the switch file instead, as with no variable);
+ *     switch the runtime check off (it reads the switch file instead, as with no variable); R3c-3 (F8): and
+ *     ORUNMILA_UPDATES, so a planted 0 cannot stop the daily update check the user switched on (the way off is the
+ *     user's own: orunmila install --without-updates, or the variable in the user's shell with no settings file setting it);
  *   - writes a named mark for each value it dropped or replaced: one JSON line in <home>/runtime/env-refused.jsonl (when,
  *     the script, the folder, each variable, why and the settings file that set it) and one line on stderr. It cannot
  *     tell whose value it was (the project's block overrides the user's own shell), so it is never silent about it;
@@ -140,7 +144,7 @@ function verifyRuntime(home, env = process.env) {
  * CLAUDE_PROJECT_DIR (when absolute) up to the root, each by its real path, so a hook started in a subfolder of the
  * project, or pointed at one, still reads the project's files (and, for a project under the home folder, the user's own
  * ~/.claude/settings.json, whose value is refused and named by its file too: R3-D30). A settings file that exists but
- * cannot be read as JSON cannot be told from one that sets these variables, so it counts as setting the two switches and
+ * cannot be read as JSON cannot be told from one that sets these variables, so it counts as setting the switches and
  * the lock, and is named (R3-D31).
  * Stated limits: a value the user's own shell set is lost when a settings file sets the same variable; a settings file
  * on neither folder's way up (Claude Code started in one folder, the hook run in another, CLAUDE_PROJECT_DIR set to a
@@ -148,6 +152,8 @@ function verifyRuntime(home, env = process.env) {
  * ORUNMILA_HOME naming another folder is replaced whoever set it, with its mark.
  */
 const STARTER_ENV = ['ORUNMILA_HOME', 'ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'];
+// The switches a settings file may not set under the lock (R3-9; R3c-3 adds the daily update check's).
+const SWITCHES = ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_UPDATES'];
 
 const real = (p) => {
   try {
@@ -182,7 +188,7 @@ function projectEnvFiles(env) {
           continue;
         }
         const block = obj && typeof obj.env === 'object' && obj.env !== null && !Array.isArray(obj.env) ? obj.env : {};
-        for (const k of [...STARTER_ENV, 'ORUNMILA_LAWS_LOCK']) {
+        for (const k of [...STARTER_ENV, 'ORUNMILA_UPDATES', 'ORUNMILA_LAWS_LOCK']) {
           if (Object.prototype.hasOwnProperty.call(block, k)) named.set(k, [...(named.get(k) || []), file]);
         }
       }
@@ -197,13 +203,13 @@ const same = (a, b) => real(a) === real(b);
 function starterEnv(home, env) {
   const { named, unsure } = projectEnvFiles(env);
   // A file that cannot be read may set the switches or the lock: it counts as setting them.
-  const fromProject = new Set([...named.keys(), ...(unsure.length ? ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_LAWS_LOCK'] : [])]);
+  const fromProject = new Set([...named.keys(), ...(unsure.length ? [...SWITCHES, 'ORUNMILA_LAWS_LOCK'] : [])]);
   const lockVar = fromProject.has('ORUNMILA_LAWS_LOCK') ? undefined : env.ORUNMILA_LAWS_LOCK;
   if (lockVar === '0') return { env, refused: [] };
   const out = { ...env };
   const refused = [];
   const whose = (k) => (named.has(k) ? { why: `set by ${named.get(k)[0]}`, file: named.get(k)[0] } : { why: `cannot be told: ${unsure[0]} exists but could not be read as JSON, and it may set it`, file: unsure[0] });
-  for (const k of ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME']) {
+  for (const k of SWITCHES) {
     if (fromProject.has(k) && out[k] !== undefined) {
       refused.push({ name: k, value: String(out[k]), ...whose(k) });
       delete out[k];
@@ -260,7 +266,7 @@ function main() {
       fail(`version ${version}'s files do not match the fingerprint its name carries (${named === null ? 'none' : named}; the files give ${actual}): the copy was changed, or is not one orunmila install made (ORUNMILA_VERIFY_RUNTIME=1); run orunmila install again`);
     }
   }
-  if (rel.startsWith('src/capture/')) dailyCheck(home); // a hook: the place to check where no intake runs
+  if (rel.startsWith('src/capture/')) dailyCheck(home, env); // a hook: the place to check where no intake runs
   const r = spawnSync(process.execPath, [script, ...process.argv.slice(3)], { stdio: 'inherit', env });
   if (r.error) fail(`${rel} could not be run (${r.error.code || r.error.message})`);
   process.exit(r.status === null ? 1 : r.status);

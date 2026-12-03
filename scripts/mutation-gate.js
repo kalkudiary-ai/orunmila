@@ -5001,6 +5001,14 @@ MUTANTS.push(
     from: '        w.raw += 1; // R3c-1: every path event the walker hands over, for health()\n', to: '', fails: ['R3c-1: health(root) says'] },
 );
 
+// R3c-3 (F8): under the laws lock a settings file's ORUNMILA_UPDATES cannot stop the daily update check.
+MUTANTS.push(
+  { id: 'R3c-3-1 the daily check reads the environment as handed to the hook', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '    const v = env.ORUNMILA_UPDATES;', to: '    const v = process.env.ORUNMILA_UPDATES;', fails: ['R3c-3 (F8)'] },
+  { id: 'R3c-3-2 a settings file may set ORUNMILA_UPDATES', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "const SWITCHES = ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_UPDATES'];", to: "const SWITCHES = ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'];", fails: ['R3c-3 (F8)'] },
+);
+
 // R3-10 (Q3; O, 2026-12-03): the checker reads a session's sub-agent transcripts and names its blind spots, always.
 MUTANTS.push(
   { id: 'R3-10-1 the sub-agent transcripts are never read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',

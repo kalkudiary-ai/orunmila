@@ -75,7 +75,10 @@ new major version, and named in this file first.
   exists but is not readable as JSON is treated as if it set them, and each
   refusal names the file. Your own `~/.claude/settings.json` is among those
   files when the project lies under your home folder, so a value set there is
-  named and not used.
+  named and not used. (R3c-3) The same holds for `ORUNMILA_UPDATES`: a settings
+  file's `ORUNMILA_UPDATES=0` no longer stops the daily update check you switched
+  on (checked on a throwaway install before the fix: it did); it is named, and
+  `orunmila install --without-updates` stays the way to turn the check off.
 - **Three protections are now on by default (R3-3).** The laws lock
   (`ORUNMILA_LAWS_LOCK`: a project file cannot switch off or downgrade a law
   that blocks, nor switch off R1 or R7, nor switch the gate off through its

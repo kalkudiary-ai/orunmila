@@ -377,7 +377,8 @@ it('R3c-2 (Q1): a hook started in a subfolder, or pointed at one by CLAUDE_PROJE
     const elsewhere = path.join(base, 'elsewhere');
     fs.mkdirSync(deeper, { recursive: true });
     fs.mkdirSync(elsewhere);
-    const run = (cwd, projectDir) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', ORUNMILA_VERIFY_RUNTIME: '0', CLAUDE_PROJECT_DIR: projectDir } });
+    // ORUNMILA_UPDATES left out (undefined is not passed): with a broken settings file it would be refused too (R3c-3).
+    const run = (cwd, projectDir) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', ORUNMILA_VERIFY_RUNTIME: '0', ORUNMILA_UPDATES: undefined, CLAUDE_PROJECT_DIR: projectDir } });
     const cases = [
       [deeper, deeper, 'a hook started two folders down, CLAUDE_PROJECT_DIR pointing there too'],
       [sub, elsewhere, 'a hook started in a subfolder, CLAUDE_PROJECT_DIR pointing at a folder with no settings'],
@@ -446,6 +447,40 @@ it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the wo
     assert.strictEqual(lines[0].folder, here);
   } finally {
     process.chdir(cwd);
+    rmrf(base);
+  }
+});
+
+it("R3c-3 (F8): with the laws lock on, a project's settings that set ORUNMILA_UPDATES=0 cannot stop the daily update check the user switched on; the value is named; the user's own 0, or the lock off in the user's shell, still stops it", () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    // A home whose version holds only a hook script: the check's own start (bin/orunmila.js update --auto) then stops at
+    // once (the version has no such script), so nothing reaches a registry.
+    const home = fakeHome(base, { 'src/capture/connector.js': 'process.exit(0);' });
+    fs.mkdirSync(path.join(home, 'intake'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'intake', 'switches.json'), JSON.stringify({ updates: true })); // orunmila install --with-updates
+    const mark = path.join(home, 'runtime', 'last-check');
+    const project = projectWith(base, { ORUNMILA_UPDATES: '0' });
+    const sub = path.join(project, 'sub');
+    fs.mkdirSync(sub);
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    const hook = (cwd, e) => {
+      fs.rmSync(mark, { force: true });
+      const r = spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), 'src/capture/connector.js'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', CLAUDE_PROJECT_DIR: '', ...e } });
+      assert.strictEqual(r.status, 0, r.stderr);
+      return { checked: fs.existsSync(mark), stderr: r.stderr };
+    };
+    let r = hook(sub, { ORUNMILA_UPDATES: '0' });
+    assert.ok(r.checked, "the project's 0 is not used: the daily check ran, as the user's switch says");
+    assert.ok(r.stderr.includes('ORUNMILA_UPDATES=0') && r.stderr.includes(path.join(project, '.claude', 'settings.json')), r.stderr);
+    r = hook(plain, { ORUNMILA_UPDATES: '0' });
+    assert.deepStrictEqual([r.checked, r.stderr], [false, ''], "the user's own 0, no settings file setting it: used, nothing to name");
+    r = hook(sub, { ORUNMILA_UPDATES: '0', ORUNMILA_LAWS_LOCK: '0' });
+    assert.deepStrictEqual([r.checked, r.stderr], [false, ''], 'the lock off in your shell: the environment passes as before');
+    const lines = refusedLines(home);
+    assert.deepStrictEqual(lines.map((l) => l.refused.map((x) => [x.name, x.value, x.file])), [[['ORUNMILA_UPDATES', '0', path.join(project, '.claude', 'settings.json')]]]);
+  } finally {
     rmrf(base);
   }
 });

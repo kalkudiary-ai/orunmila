@@ -823,7 +823,8 @@ Set these where the agent runs (its hooks read them):
 
 With the laws lock on (the default), the starter every hook runs never takes
 Orunmila's home, or the runtime check's switches (`ORUNMILA_VERIFY_RUNTIME`,
-`ORUNMILA_TRIPWIRE_RUNTIME`), from a project's `.claude/settings.json` or
+`ORUNMILA_TRIPWIRE_RUNTIME`), or the daily update check's (`ORUNMILA_UPDATES`;
+`orunmila install --without-updates` turns it off), from a project's `.claude/settings.json` or
 `.claude/settings.local.json`: Claude Code hands every hook those files' `env`
 block, and the agent can write them. Each value it does not use is named, with
 the settings file that set it, in `~/.orunmila/runtime/env-refused.jsonl`, on

@@ -73,8 +73,9 @@ orunmila is designed to minimise its own attack surface:
   (a claim with nothing behind it) or R7 (a protected path touched); its
   `.claude` settings cannot switch the Closeout Gate off; and the starter every
   hook runs hands each script Orunmila's own home, never the `ORUNMILA_HOME` the
-  environment gives, and does not use `ORUNMILA_VERIFY_RUNTIME` or
-  `ORUNMILA_TRIPWIRE_RUNTIME` when a project file sets them. The starter cannot
+  environment gives, and does not use `ORUNMILA_VERIFY_RUNTIME`,
+  `ORUNMILA_TRIPWIRE_RUNTIME` or `ORUNMILA_UPDATES` (the daily update check's
+  switch) when a project file sets them. The starter cannot
   tell whose value a variable is (the project's file overrides your own shell),
   so each value it does not use is named, in
   `~/.orunmila/runtime/env-refused.jsonl`, on the hook's error output and in

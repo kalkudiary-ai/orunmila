@@ -7,7 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { renderSessionHtml, headerVerdict } = require('../src/render/html');
+const { renderSessionHtml, headerVerdict, PROVEN_ROUTE } = require('../src/render/html');
 const { sessionFacts } = require('../src/render/session-facts');
 const { listSessionReports } = require('../src/reconcile');
 const { listArchives, listArchivedSessionReports } = require('../src/reconcile/rescore');
@@ -340,7 +340,7 @@ function renderSessionRow(s, activeSessions) {
         ${narrative ? `<div class="s-narrative">${esc(narrative)}</div>` : ''}
         ${s.witnesses ? `<div class="s-narrative">${esc(s.witnesses.sentence)}</div>` : ''}
         ${s.judge ? `<div class="s-narrative">${esc(s.judge.sentence)}</div>` : ''}
-        <div class="s-narrative">${esc(s.watch ? s.watch.sentence : 'Watcher: unproven: no session log to read the Sentinel\'s watch rows from.')}</div>
+        <div class="s-narrative">${esc(s.watch ? s.watch.sentence : `Watcher: unproven: no session log to read the Sentinel's watch rows from. ${PROVEN_ROUTE}`)}</div>
       </div>
     </div>
     <div class="s-card-right">

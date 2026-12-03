@@ -424,4 +424,25 @@ it('R3d-2 (F2): end to end, the dashboard\'s card, its JSON and its session page
   }
 });
 
+it('R3d-3 (F5): `orunmila html` reads the session facts as `trail` does: the Watcher line and the joint figure, redacted; with no session log, the route to a proven one', () => {
+  const { run } = require('./helpers');
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { home, env } = sessionUnderHome(base);
+    const out = path.join(base, 'old.html');
+    const r = run('bin/orunmila.js', { args: ['html', '--session', SID, '--out', out], env, cwd: base });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const page = fs.readFileSync(out, 'utf8');
+    assert.ok(page.includes('shows the Sentinel watching its project folder'), 'the Watcher line, from the session log');
+    assert.ok(page.includes('Seen by both witnesses:'), 'the joint figure');
+    assert.ok(page.includes('Outside the project the agent wrote in') && !page.includes(home), 'redacted, as the trail page is');
+    const none = path.join(base, 'none.html');
+    const n = run('bin/orunmila.js', { args: ['html', '--session', 'ab12cd34-0000-4000-8000-0000000000aa', '--out', none], env, cwd: base });
+    assert.strictEqual(n.status, 0, n.stdout + n.stderr);
+    assert.ok(fs.readFileSync(none, 'utf8').includes('orunmila install --intake</code>, then <code>orunmila intake start'), 'no session log: the route to a proven session');
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('redact (privacy pass)');

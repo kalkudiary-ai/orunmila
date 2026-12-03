@@ -35,6 +35,9 @@ orunmila trail
 ```
 
 For the second witness, run `orunmila watch` in another terminal while you work.
+Without the intake (below), the page reads **Unproven**, never Clean: only the
+intake's record holds the Sentinel's rows that prove it was watching. For a
+proven session: `orunmila install --intake`, then `orunmila intake start`.
 
 For a record anyone can check, the **intake** (optional; it records Claude Code
 sessions): `orunmila install --intake`, then `orunmila intake start`. Each session then gets its own

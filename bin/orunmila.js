@@ -1187,8 +1187,10 @@ function cmdHtml() {
   if (!sessionId) return console.log('No sessions captured yet.');
   const rawTrail = keptTrail(sessionId, (s) => console.log(s));
   const { reports: rawReports, fromArchive } = loadReportsForRead(sessionId);
-  const { reports, trail } = applyRedaction(rawReports, rawTrail);
-  const html = renderSessionHtml(sessionId, reports, trail);
+  // R3d-3 (F5): the session facts as `trail` reads them (the Watcher line, the joint figure, the judge's line), redacted
+  // as the rows are, so this page's Unproven header says why.
+  const { reports, trail, facts } = applyRedaction(rawReports, rawTrail, sessionFactsOf(sessionId));
+  const html = renderSessionHtml(sessionId, reports, trail, facts);
   const suffix = fromArchive ? `-archive-${fromArchive}` : '';
   const outPath = flag('out', path.join(process.cwd(), `orunmila-${sessionId}${suffix}.html`));
   fs.writeFileSync(outPath, html);

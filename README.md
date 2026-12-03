@@ -92,6 +92,8 @@ orunmila report
 Then:
 - `orunmila watch` runs the Sentinel while you work.
 - `orunmila trail` makes one offline page for the whole session.
+- Without the intake a session reads **Unproven**, never Clean: only the intake's record holds the Sentinel's rows
+  that prove it watched. For a proven session: `orunmila install --intake`, then `orunmila intake start`.
 
 **What install writes.**
 - Hooks in your agent's settings for this project. `orunmila agents` shows where.

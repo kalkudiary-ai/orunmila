@@ -92,4 +92,26 @@ it("PG1 (F33, F34, F37): the dashboard's card uses the trail page's header words
   }
 });
 
+it("R3d-3 (F3): a card for a session with no session log names the route to a proven one (the intake), and still never reads Clean", async () => {
+  const base = tmpDir();
+  const h = path.join(base, 'home');
+  fs.mkdirSync(path.join(h, 'reports', SID), { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), JSON.stringify({ session_id: SID, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n');
+  fs.writeFileSync(path.join(h, 'reports', SID, 't1.json'), JSON.stringify({ summary: { verified: 2 } }));
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const page = (await get(port, '/')).body;
+    assert.ok(page.includes('For a proven session, record it through the intake: orunmila install --intake, then orunmila intake start.'), page.slice(page.indexOf('Watcher:'), page.indexOf('Watcher:') + 300));
+    assert.ok(page.includes('>Unproven<'), 'the card still says Unproven');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
 runAll('dashboard');

@@ -379,7 +379,7 @@ function renderVerdict(totals, turnCount, trail, watch = null) {
 /**
  * MR3 (LD316): the witness gap under the header, from the session's odù log (src/babalawo/report witnessGap): what
  * changed on disk, each change counted by what both witnesses recorded. `witnesses` undefined: the caller has no session
- * folder to read (`orunmila html`), and nothing is shown; null: there is no odù log, and the page says so.
+ * folder to read (`orunmila demo`; `orunmila html` reads one since R3d-3), and nothing is shown; null: there is no odù log, and the page says so.
  */
 function renderGap(witnesses) {
   if (witnesses === undefined) return '';
@@ -390,7 +390,7 @@ function renderGap(witnesses) {
 /**
  * PG1 (F33): the Babaláwo's verdict under the witness gap, from the session's verdict log (src/render/session-facts.js),
  * with why it can differ from the header and where its findings are. `judge` undefined: the caller read no session folder
- * (`orunmila html`), and nothing is shown; null: no verdict log that verifies, and the page says so.
+ * (`orunmila demo`), and nothing is shown; null: no verdict log that verifies, and the page says so.
  */
 function renderJudge(judge, sessionId) {
   if (judge === undefined) return '';
@@ -398,10 +398,15 @@ function renderJudge(judge, sessionId) {
   return `<p class="gap judge">${esc(judge.sentence)} The header above checks each turn's claims; the Babaláwo judges the whole record with its own rules, so the two can differ. Its findings: <code>orunmila report --verdicts --session ${esc(sessionId)}</code>.</p>`;
 }
 
+/** R3d-3 (F3): how a session gets the watch rows that can prove it (the intake's record); the dashboard says the same. */
+const PROVEN_ROUTE = 'For a proven session, record it through the intake: orunmila install --intake, then orunmila intake start.';
+const PROVEN_ROUTE_HTML = 'For a proven session, record it through the intake: <code>orunmila install --intake</code>, then <code>orunmila intake start</code>.';
+
 /** W1 (fix round 3): whether the Sentinel's rows prove it watched; null (no session log to read) says so too. */
 function renderWatch(watch) {
   if (watch === undefined) return '';
-  if (watch === null) return '<p class="gap gap-none">Watcher: unproven: this session has no session log to read the Sentinel\'s watch rows from.</p>';
+  // R3d-3 (F3): the route to a proven session is named; the verdict stays Unproven (W1: no watcher row never shows clean).
+  if (watch === null) return `<p class="gap gap-none">Watcher: unproven: this session has no session log to read the Sentinel's watch rows from. ${PROVEN_ROUTE_HTML}</p>`;
   return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}`;
 }
 
@@ -497,4 +502,4 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch 
 </html>`;
 }
 
-module.exports = { renderSessionHtml, COLORS, headerVerdict };
+module.exports = { renderSessionHtml, COLORS, headerVerdict, PROVEN_ROUTE };

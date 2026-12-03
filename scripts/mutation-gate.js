@@ -5021,6 +5021,16 @@ MUTANTS.push(
     from: "(?=$|[\\\\\\\\/\\\\s'\"\\`),;:<>|&\\\\]]|\\\\.(?:$|\\\\s))", to: '', fails: ['R3d-2 (F2): the home folder collapses'] },
 );
 
+// R3d-3 (F3, F5): the Watcher line names the route to a proven session; `orunmila html` reads the session facts.
+MUTANTS.push(
+  { id: "R3d-3-1 orunmila html reads no session facts", file: 'bin/orunmila.js', test: 'test/redact.js',
+    from: "  // as the rows are, so this page's Unproven header says why.\n  const { reports, trail, facts } = applyRedaction(rawReports, rawTrail, sessionFactsOf(sessionId));", to: "  const { reports, trail } = applyRedaction(rawReports, rawTrail);\n  const facts = undefined;", fails: ['R3d-3 (F5)'] },
+  { id: "R3d-3-2 the trail page's Watcher line names no route to a proven session", file: 'src/render/html.js', test: 'test/watch-proof.js',
+    from: " ${PROVEN_ROUTE_HTML}</p>`;", to: "</p>`;", fails: ['R3d-3 (F3)'] },
+  { id: "R3d-3-3 the dashboard card names no route to a proven session", file: 'bin/dashboard.js', test: 'test/dashboard.js',
+    from: "watch rows from. ${PROVEN_ROUTE}`", to: "watch rows from.`", fails: ['R3d-3 (F3)'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

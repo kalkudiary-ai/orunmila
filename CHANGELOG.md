@@ -185,6 +185,16 @@ new major version, and named in this file first.
   paths; the notice goes to stderr). The home is now matched on a folder
   boundary (`/home/jane` no longer eats the start of `/home/janet`), with either
   separator and either case of a Windows drive letter.
+- **A session with no intake record read Unproven with no way out named (R3d-3).**
+  The verdict stays Unproven (a session with no watch row is never called
+  clean); the trail page's and the dashboard card's Watcher line now name the
+  route to a proven session, `orunmila install --intake`, then `orunmila intake
+  start`, and the README's Quickstart, `docs/START.md` and the `orunmila` skill
+  say so.
+- **`orunmila html` showed no Watcher line and no joint figure (R3d-3).** Its
+  header read Unproven with no reason. It now reads the session's facts as
+  `orunmila trail` does (the witness gap, the judge's line, the Watcher), with
+  the same redaction.
 
 ### Changed
 

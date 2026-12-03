@@ -14,16 +14,24 @@
  * session's logs and `orunmila verify` over them; the seal names which record to verify. It is outside the evidence
  * path (brief line 495): it writes nothing of Orunmila's, only the commit message a person asked it to.
  *
- *   trailerLines({ sessionId, footer, sessionVerdict }) -> [line, ...]
+ * R3d-1 (F1): `watch` is the session's watch proof (src/opon/watch/proof.js), the same rule the report applies: a judge's
+ * `clean` the watch rows do not prove reads `unproven (judge: clean, ...)`; no watch given is not proven.
+ *
+ *   trailerLines({ sessionId, footer, sessionVerdict, watch }) -> [line, ...]
  *   appendTrailers(message, lines) -> the message with the lines as its last paragraph's trailers; a line already there
  *                                     is not added again, and an Orunmila trailer for another session is replaced
  */
 
 const KEYS = ['Orunmila-Session', 'Orunmila-Verdict', 'Orunmila-Seal'];
 
-function trailerLines({ sessionId, footer, sessionVerdict }) {
+function trailerLines({ sessionId, footer, sessionVerdict, watch = undefined }) {
+  const { provenVerdict } = require('../opon/watch/proof');
   const out = [`Orunmila-Session: ${sessionId}`];
-  if (sessionVerdict) out.push(`Orunmila-Verdict: ${sessionVerdict.verdict} (${sessionVerdict.judge.name} ${sessionVerdict.judge.version})`);
+  if (sessionVerdict) {
+    const judge = `${sessionVerdict.judge.name} ${sessionVerdict.judge.version}`;
+    const v = provenVerdict(sessionVerdict.verdict, watch);
+    out.push(v === sessionVerdict.verdict ? `Orunmila-Verdict: ${v} (${judge})` : `Orunmila-Verdict: ${v} (judge: ${sessionVerdict.verdict}, ${judge}; the watch rows do not prove the Sentinel watched)`);
+  }
   else if (footer) out.push('Orunmila-Verdict: not judged (no verdict log)');
   else out.push('Orunmila-Verdict: open (not closed out yet)');
   if (footer && footer.raw && footer.raw.hash) out.push(`Orunmila-Seal: ${footer.raw.hash}`);

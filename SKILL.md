@@ -109,8 +109,10 @@ words say how to install it by hand with npm.
   sentence. `--html <file>` writes
   it as one offline page; `--json` gives it to the agent.
 - `npx orunmila trailer --session <id> --append <file>` - the session's verdict
-  as git trailers on a commit message. A convenience, not evidence:
-  `orunmila verify` over the session's logs proves the record.
+  as git trailers on a commit message, by the report's rule: a judge's clean
+  verdict that the Sentinel's watch rows do not prove reads `unproven (judge:
+  clean, …)`. A convenience, not evidence: `orunmila verify` over the session's
+  logs proves the record.
 - `npx orunmila html` - the older mismatch-only report; `report --verdicts --html`
   replaces it.
 - `npx orunmila json` / `npx orunmila trail --json` - machine-readable, for

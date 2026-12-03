@@ -27,7 +27,7 @@
 const { weakening } = require('../weakened');
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
-const { watchProof } = require('../../opon/watch/proof');
+const { watchProof, provenVerdict } = require('../../opon/watch/proof');
 
 const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
 const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', unproven: 'Unproven', clean: 'Clean' };
@@ -352,7 +352,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
   const n = (k) => findings.filter((f) => f.verdict === k).length;
   // W1 (fix round 3): a session the Sentinel's own rows do not prove watched is never called clean: it is unproven.
   const watch = watchProof({ header, marks });
-  if (verdict === 'clean' && !watch.proven) verdict = 'unproven';
+  verdict = provenVerdict(verdict, watch); // R3d-1: the same rule as the pages' judge line and the trailer
   const top_line =
     verdict === 'unproven'
       ? 'Unproven: the record does not show the Sentinel watching'
@@ -538,16 +538,20 @@ function renderHtml(rep) {
  * PG1 (F33): the judge's verdict on a session, in one sentence for the pages that show a session beside it (the trail
  * page, the dashboard), from the verdict log's latest session verdict and its counts. Null with no session verdict.
  * The findings themselves stay in `orunmila report --verdicts`; the pages name it.
+ * R3d-1 (F1): `watch` is the session's watch proof (src/opon/watch/proof.js); a clean verdict it does not prove reads
+ * Unproven, as the report's does, and the line says the judge's own word (`judge_verdict`). No watch given: not proven.
  */
-function verdictLine(records) {
+function verdictLine(records, { watch = undefined } = {}) {
   const s = (records || []).filter((r) => r && r.record === 'session_verdict').pop();
   if (!s) return null;
   const c = s.counts || {};
   const parts = [];
   if (c.violation) parts.push(plural(c.violation, 'violation', 'violations'));
   if (c.look_at_this) parts.push(plural(c.look_at_this, 'thing to look at', 'things to look at'));
-  const label = LABEL[s.verdict] || String(s.verdict);
-  return { verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}.` };
+  const verdict = provenVerdict(s.verdict, watch);
+  const label = LABEL[verdict] || String(verdict);
+  const why = verdict !== s.verdict ? ` (the judge found it ${LABEL[s.verdict] || s.verdict}, but no watch row proves the Sentinel was watching)` : '';
+  return { verdict, judge_verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}${why}.` };
 }
 
 /** The same findings as JSON, for the agent's own self-correction loop (line 691). */

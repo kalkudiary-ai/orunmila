@@ -48,7 +48,8 @@ function sessionFacts(home, sessionId) {
   const verdicts = readVerified(path.join(dir, 'verdict.jsonl'));
   const watch = watchOf(dir);
   // R3-6: the joint figure leads, with the watched times the Sentinel's rows give (none read: every inside edit it did not record is unproven).
-  return { witnesses: odus ? report.witnessGap(odus, { watch: watch || { proven: false, why: 'no_rows', unproven_edits: [] } }) : null, judge: verdicts ? report.verdictLine(verdicts) : null, watch };
+  // R3d-1 (F1): the judge's line through the same watch proof as the report, so a page never says Clean where it says Unproven.
+  return { witnesses: odus ? report.witnessGap(odus, { watch: watch || { proven: false, why: 'no_rows', unproven_edits: [] } }) : null, judge: verdicts ? report.verdictLine(verdicts, { watch }) : null, watch };
 }
 
-module.exports = { sessionFacts };
+module.exports = { sessionFacts, watchOf };

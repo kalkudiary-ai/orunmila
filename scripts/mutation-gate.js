@@ -4484,7 +4484,7 @@ MUTANTS.push(
     id: 'PG1-5 the verdict log is never read for the pages',
     file: 'src/render/session-facts.js',
     test: 'test/dashboard.js',
-    from: 'judge: verdicts ? report.verdictLine(verdicts) : null',
+    from: 'judge: verdicts ? report.verdictLine(verdicts, { watch }) : null',
     to: 'judge: null',
     fails: ['PG1 (F33, F34, F37)'],
   },
@@ -4998,6 +4998,17 @@ MUTANTS.push(
     from: '  head.blind_spots = blindSpots({', to: '  head.blind_spots = void blindSpots({', fails: ['R3-10 (Q3)'] },
   { id: 'R3-10-3 a transcript run in another folder counts', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
     from: "    if (e.type !== 'command_run' || !e.cwd || inRoots(e.cwd)) return true;", to: '    return true;', fails: ['R3-10 (Q3)'] },
+);
+
+// R3d-1 (F1, fix round 3d): the trailer and the pages' judge line read a clean verdict through the watch proof, as the
+// report does.
+MUTANTS.push(
+  { id: "R3d-1-1 a judge's clean is taken as it is, watch or no watch", file: 'src/opon/watch/proof.js', test: 'test/trailer.js',
+    from: "  return verdict === 'clean' && !(watch && watch.proven === true) ? 'unproven' : verdict;", to: '  return verdict;', fails: ['R3d-1 (F1)'] },
+  { id: 'R3d-1-2 the trailer reads no watch rows', file: 'bin/orunmila.js', test: 'test/trailer.js',
+    from: "  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir) : null;", to: '  const watch = { proven: true };', fails: ['R3d-1 (F1)'] },
+  { id: "R3d-1-3 the pages' judge line reads no watch rows", file: 'src/render/session-facts.js', test: 'test/watch-proof.js',
+    from: 'report.verdictLine(verdicts, { watch })', to: 'report.verdictLine(verdicts, { watch: { proven: true } })', fails: ['R3d-1 (F1): session facts'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

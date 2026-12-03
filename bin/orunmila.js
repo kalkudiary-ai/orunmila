@@ -2500,7 +2500,9 @@ function cmdTrailer() {
     if (!verifyText(text).ok) return refuse(`the verdict log of ${id} does not verify (orunmila verify ${dir}), so no verdict is given`);
     sessionVerdict = text.split('\n').slice(0, -1).map((l) => JSON.parse(l)).filter((r) => r.record === 'session_verdict').pop() || null;
   }
-  const lines = trailerLines({ sessionId: id, footer, sessionVerdict });
+  // R3d-1 (F1): the watch rows read as the report reads them, so the trailer never says clean where the report says unproven.
+  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir) : null;
+  const lines = trailerLines({ sessionId: id, footer, sessionVerdict, watch });
   const file = flag('append', null);
   if (!file) return void process.stdout.write(lines.join('\n') + '\n');
   fs.writeFileSync(file, appendTrailers(fs.readFileSync(file, 'utf8'), lines));

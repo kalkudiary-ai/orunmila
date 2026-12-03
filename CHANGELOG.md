@@ -167,6 +167,13 @@ new major version, and named in this file first.
   msg` read as "no recorded commit run made it". The reader now skips a
   heredoc's body and reads the steps after it; a run with a heredoc is still
   never "alone".
+- **The commit trailer and the pages' judge line said Clean where the report
+  said Unproven (R3d-1).** `orunmila trailer` and the Babaláwo's line on the
+  trail page, the dashboard card and its session page took the judge's session
+  verdict alone. They now apply the report's rule: a session the judge calls
+  clean whose watch rows do not prove the Sentinel watching reads
+  `Orunmila-Verdict: unproven (judge: clean, …)` and "Unproven (the judge found it
+  Clean, but no watch row proves the Sentinel was watching)".
 
 ### Changed
 

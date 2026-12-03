@@ -216,4 +216,12 @@ function watchProof({ header, marks }) {
   };
 }
 
-module.exports = { watchProof, isRow, writeTargets };
+/**
+ * R3d-1 (F1, fix round 3d): the one rule every surface applies to a verdict (the report, the pages' judge line, the
+ * trailer): `clean` is `unproven` unless the watch is proven; no watch read (null or undefined) is not proven (W1).
+ */
+function provenVerdict(verdict, watch) {
+  return verdict === 'clean' && !(watch && watch.proven === true) ? 'unproven' : verdict;
+}
+
+module.exports = { watchProof, isRow, writeTargets, provenVerdict };

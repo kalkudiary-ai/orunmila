@@ -90,4 +90,42 @@ it('W1: the trail page\'s header never shows Clean when the watch is not proven,
   }
 });
 
+it("R3d-1 (F1): the pages' judge line says Unproven where the report does: a clean session verdict the rows do not prove is unproven, and says the judge's own word", () => {
+  const { verdictLine } = require('../src/babalawo/report');
+  const sv = (verdict) => [{ record: 'session_verdict', verdict, counts: { clean: 1, look_at_this: 0, violation: 0 } }];
+  for (const watch of [undefined, null, { proven: false, why: 'no_rows' }]) {
+    const l = verdictLine(sv('clean'), { watch });
+    assert.strictEqual(l.verdict, 'unproven', JSON.stringify(watch));
+    assert.strictEqual(l.judge_verdict, 'clean');
+    assert.strictEqual(l.sentence, "The Babaláwo's verdict on this session's whole record: Unproven (the judge found it Clean, but no watch row proves the Sentinel was watching).");
+  }
+  const proven = verdictLine(sv('clean'), { watch: { proven: true } });
+  assert.deepStrictEqual([proven.verdict, proven.label, proven.sentence], ['clean', 'Clean', "The Babaláwo's verdict on this session's whole record: Clean."]);
+  assert.strictEqual(verdictLine(sv('violation'), { watch: null }).verdict, 'violation', 'only clean is changed');
+});
+
+it('R3d-1 (F1): session facts (the trail page, the dashboard card and its session page) read the judge line through the same watch proof', () => {
+  const { fs, path, tmpDir, rmrf } = require('./helpers');
+  const { makeLog, M } = require('./helpers-opon');
+  const { replayFolder } = require('../src/opon/replay');
+  const { sessionFacts } = require('../src/render/session-facts');
+  const base = tmpDir();
+  try {
+    for (const rows of [false, true]) {
+      const home = path.join(base, rows ? 'rows' : 'none');
+      const s = makeLog(path.join(home, 'sessions'));
+      if (rows) s.append(M.watchStarted(0, s.root));
+      s.append(M.tick(20000));
+      const r = replayFolder(s.dir);
+      fs.writeFileSync(path.join(s.dir, 'odu.jsonl'), r.odu);
+      fs.writeFileSync(path.join(s.dir, 'verdict.jsonl'), r.verdict);
+      const f = sessionFacts(home, 'ses_replay_test');
+      assert.strictEqual(f.judge.verdict, rows ? 'clean' : 'unproven', f.judge.sentence);
+      assert.strictEqual(f.judge.judge_verdict, 'clean');
+    }
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('watch-proof');

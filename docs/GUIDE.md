@@ -753,8 +753,11 @@ orunmila trailer --session <id>                         # Orunmila-Session, -Ver
 echo 'orunmila trailer --session <id> --append "$1"' > .git/hooks/commit-msg   # each commit carries them
 ```
 
-A trailer is a convenience, not evidence: anyone can write or remove one.
-`orunmila verify` over the session's logs is what proves the record.
+The verdict line follows the report's rule: a session the judge calls clean
+whose watch rows do not prove the Sentinel watching reads `unproven (judge:
+clean, …)`, never `clean`. A trailer is a convenience, not evidence: anyone can
+write or remove one. `orunmila verify` over the session's logs is what proves
+the record.
 
 `ORUNMILA_FEEDBACK_FROM_VERDICTS=1` gives the agent the same findings through
 `orunmila json`, in its usual shape. If the agent reads Orunmila's own record,

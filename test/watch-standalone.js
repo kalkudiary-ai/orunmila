@@ -343,6 +343,9 @@ it('the Quickstart route end to end: orunmila watch-fs running while the real ho
       return html.slice(html.indexOf('<div class="verdict">'), html.indexOf('Files worth a look'));
     };
     const on = page('ses_ws_e2e_on');
+    // The edit must count as inside the project, or "proven" is vacuous: on Windows an 8.3 short name once made it read
+    // as outside, so both sessions read proven with nothing proven (CI run 47194119794).
+    assert.ok(!on.includes('Outside the project'), 'the edit is read inside the project: ' + JSON.stringify(on));
     assert.ok(on.includes('Watcher: proven on'), JSON.stringify(on));
     assert.ok(on.includes('>Clean</span>'), JSON.stringify(on));
     const off = page('ses_ws_e2e_off');

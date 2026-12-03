@@ -53,6 +53,17 @@ new major version, and named in this file first.
   files sets them, still judges the turn, and names each one in its check (and so
   in the session's law-gate record). `ORUNMILA_LAWS=off` in your own shell still
   turns the gate off for that session.
+- **Three protections are now on by default (R3-3).** The laws lock
+  (`ORUNMILA_LAWS_LOCK`: a project file cannot switch off or downgrade a law
+  that blocks, nor switch off R1 or R7, nor switch the gate off through its
+  `.claude` settings), Orunmila's own runtime copy on the outside tripwire
+  (`ORUNMILA_TRIPWIRE_RUNTIME`), and the mark for a guarded log whose own copy
+  was changed too (`ORUNMILA_GUARD_UNRESTORED`). Each is turned off by its
+  variable set to `0`, and the intake's start says each one's state and where it
+  came from. The runtime check before each hook (`ORUNMILA_VERIFY_RUNTIME`)
+  stays off unless you choose it: a plain `orunmila install` now offers it once,
+  and `orunmila install --with-verify-runtime | --without-verify-runtime`
+  answers (the variable, where set, still wins).
 
 ### Added
 

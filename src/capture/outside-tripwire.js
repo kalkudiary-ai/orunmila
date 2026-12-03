@@ -22,11 +22,11 @@
  * Limits: only these paths, only twice (a change made and put back between the two reads is not seen), and not who
  * made the change: the agent, you, or another program.
  *
- * SEC4 (LD415; the red team's A4), with ORUNMILA_TRIPWIRE_RUNTIME=1 only (off by default): Orunmila's own runtime copy,
+ * SEC4 (LD415; the red team's A4), on unless ORUNMILA_TRIPWIRE_RUNTIME=0 (on by default since R3-3): Orunmila's own runtime copy,
  * the code every hook runs (src/runtime/orunmila-start.js), joins the list: `<orunmila home>/runtime/current`, the file
  * naming the version in use, and the version folder it names, walked four levels deep, within which every file a hook
  * loads sits (scripts/hook-reach.expected.txt). A swap of either is then named at the closeout, by path. Orunmila's home
- * is ORUNMILA_HOME, else `<home>/.orunmila`. Off, the list is exactly as before.
+ * is ORUNMILA_HOME, else `<home>/.orunmila`. Off (=0), the list is as it was before SEC4.
  */
 
 const fs = require('fs');
@@ -52,7 +52,7 @@ function tripwirePaths(home, platform = process.platform, env = process.env) {
     out.push({ path: path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), kind: 'dir' });
     for (const d of ['PowerShell', 'WindowsPowerShell']) out.push({ path: path.join(home, 'Documents', d, 'Microsoft.PowerShell_profile.ps1'), kind: 'file' });
   }
-  if (env.ORUNMILA_TRIPWIRE_RUNTIME === '1') {
+  if (env.ORUNMILA_TRIPWIRE_RUNTIME !== '0') {
     // SEC4 (LD415): the hooks' own code, by its real path (as the intake names the home), so a session's start and its
     // closeout name the same folder; with no version named, `current` alone, which fingerprints as absent.
     let own = env.ORUNMILA_HOME || path.join(home, '.orunmila');

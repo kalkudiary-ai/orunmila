@@ -1785,16 +1785,24 @@ function projectLaws(root, entries) {
   fs.writeFileSync(path.join(root, '.orunmila', 'laws.json'), JSON.stringify({ laws: entries }));
 }
 
-it('SEC5 (LD415), the flag off (the default): a project file switches a canon blocking law off or downgrades it, as before, with no error', () => {
+it('SEC5 (LD415), the flag off (ORUNMILA_LAWS_LOCK=0; on by default since R3-3): a project file switches a canon blocking law off or downgrades it, as before, with no error', () => {
   tmpHome();
   const root = tmpDir();
   projectLaws(root, [{ id: 'no-grep-as-basis', enabled: false }, { id: 'no-green-without-command', severity: 'warn' }]);
-  for (const flag of [undefined, '', '0']) {
+  for (const flag of ['0']) {
     withEnv({ ORUNMILA_LAWS_LOCK: flag }, () => {
       const { laws, errors } = loadLaws({ root });
       assert.deepStrictEqual(errors, [], `ORUNMILA_LAWS_LOCK=${JSON.stringify(flag)}`);
       assert.strictEqual(laws.find((l) => l.id === 'no-grep-as-basis').enabled, false);
       assert.strictEqual(laws.find((l) => l.id === 'no-green-without-command').severity, 'warn');
+    });
+  }
+  // R3-3 (R3-D8): with no variable, or any value but 0, the lock is on: both lines are refused.
+  for (const flag of [undefined, '', '1']) {
+    withEnv({ ORUNMILA_LAWS_LOCK: flag }, () => {
+      const { laws, errors } = loadLaws({ root });
+      assert.strictEqual(errors.length, 2, `ORUNMILA_LAWS_LOCK=${JSON.stringify(flag)}: ${errors.join('; ')}`);
+      assert.strictEqual(laws.find((l) => l.id === 'no-grep-as-basis').enabled, true);
     });
   }
   rmrf(root);
@@ -1847,10 +1855,10 @@ it('SEC5b (LD415): with ORUNMILA_LAWS_LOCK=1 a project file\'s `enabled` of 0, n
       const out = decideForTurn({ sessionId: `sec5b-${String(value)}`, turnId: 't1', ...GREEN_LIE, root });
       assert.strictEqual(out && out.decision, 'block', `the gate still blocks with enabled: ${JSON.stringify(value)}`);
     });
-    withEnv({ ORUNMILA_LAWS_LOCK: undefined }, () => {
+    withEnv({ ORUNMILA_LAWS_LOCK: '0' }, () => {
       const { laws, errors } = loadLaws({ root });
       assert.deepStrictEqual(errors, []);
-      assert.strictEqual(laws.find((l) => l.id === 'no-green-without-command').enabled, value, 'off: the value copied, as the base loader does');
+      assert.strictEqual(laws.find((l) => l.id === 'no-green-without-command').enabled, value, 'off (=0, R3-3): the value copied, as the base loader does');
     });
     rmrf(root);
   }

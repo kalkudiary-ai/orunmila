@@ -417,7 +417,20 @@ function installRegistry(url) {
   console.log('The daily check never reads the environment for its registry, so a project settings file cannot point it elsewhere. An http address is accepted only for a mirror on this machine (127.0.0.1, ::1, localhost).');
 }
 
+/**
+ * R3-3 (R3-D7): `install --with-verify-runtime | --without-verify-runtime`, the starter's check of the runtime copy's
+ * bytes before each hook runs it (SEC4), kept in Orunmila's home; a plain install offers it once while it is unset.
+ */
+function installVerifyRuntime(on) {
+  const { setVerifyRuntime } = require('../src/opon/intake/switches');
+  const file = setVerifyRuntime(orunmilaHome(), on);
+  if (on) console.log(`The runtime check is on (${file}): before each hook runs, the starter fingerprints Orunmila's runtime copy and refuses one whose bytes are not the ones install made. It reads every file of the copy at each hook, a cost of some milliseconds per hook.`);
+  else console.log(`The runtime check is off (${file}). The hooks run the runtime copy without fingerprinting it first; the outside tripwire still names a change to it at each closeout.`);
+  if (process.env.ORUNMILA_VERIFY_RUNTIME === '1' || process.env.ORUNMILA_VERIFY_RUNTIME === '0') console.log(`Note: ORUNMILA_VERIFY_RUNTIME=${process.env.ORUNMILA_VERIFY_RUNTIME} is set in this shell, and wins over the switch where it is set.`);
+}
+
 function cmdInstall() {
+  if (args.includes('--with-verify-runtime') || args.includes('--without-verify-runtime')) return installVerifyRuntime(args.includes('--with-verify-runtime'));
   if (args.includes('--with-judge') || args.includes('--without-judge')) return installJudge(args.includes('--with-judge'));
   if (args.includes('--with-updates') || args.includes('--without-updates')) return installUpdates(args.includes('--with-updates'));
   if (args.includes('--registry')) return installRegistry(flag('registry', null));
@@ -459,6 +472,12 @@ function cmdInstall() {
   if (require('../src/opon/intake/switches').setUpdatesDefault(orunmilaHome()).written) {
     console.log("Daily updates are on: once a day Orunmila asks the npm registry for its latest version, sending only the package's name,");
     console.log('and switches to it once it is checked and no session is being recorded. Turn them off with: orunmila install --without-updates\n');
+  }
+  // R3-3 (R3-D7): the runtime check is asked at install, once: offered while its switch holds neither answer.
+  if (require('../src/opon/intake/switches').verifyRuntimeOn({}, orunmilaHome()).from === 'default') {
+    console.log("Offer: the runtime check fingerprints Orunmila's runtime copy before each hook runs it, and refuses a copy whose bytes");
+    console.log('were changed after install (a few milliseconds per hook). Turn it on with: orunmila install --with-verify-runtime');
+    console.log('(or say no, and stop this offer, with: orunmila install --without-verify-runtime)\n');
   }
   // F28: every hook that names this copy's own files, as an earlier version's install wrote it, is rewritten in place to
   // run the starter, keeping its event, matcher and arguments, so it keeps working when this copy goes.
@@ -1885,13 +1904,16 @@ async function cmdIntake() {
   if (sub === 'run') {
     const { createRouter } = require('../src/opon/intake/router');
     const { nowMono } = require('../src/opon/intake/mono');
-    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn } = require('../src/opon/intake/switches');
+    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn } = require('../src/opon/intake/switches');
     const judge = judgeOn(process.env, home); // BJ1 (LD326): the install's switch, the environment winning where set
     const livePath = livePathOn(process.env, home); // F38 (LD382): ORUNMILA_OPON_LIVE where set, else the judge's switch
     const logGuard = logGuardOn(process.env); // MR7: on unless ORUNMILA_LOG_GUARD=0
     const peerBusy = peerBusyOn(process.env); // PB1: on unless ORUNMILA_PEER_BUSY=0
     const vcsMarks = vcsMarksOn(process.env); // DF1 (LD395): on unless ORUNMILA_VCS_MARKS=0
     const commandFacts = commandFactsOn(process.env); // DF1 (LD395): on unless ORUNMILA_COMMAND_FACTS=0
+    const guardUnrestored = guardUnrestoredOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_GUARD_UNRESTORED=0
+    const lawsLock = lawsLockOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_LAWS_LOCK=0
+    const tripwireRuntime = tripwireRuntimeOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_TRIPWIRE_RUNTIME=0
     const router = createRouter({
       home,
       clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }),
@@ -1902,8 +1924,8 @@ async function cmdIntake() {
       sentinel: true, // the Sentinel runs inside the intake (B4, LD145)
       baseline: livePath.on, // the Ọpọ́n's live path: the baseline at session start (N1b, LD170), stations 2-6 and odu.jsonl (L1c, LD200); ORUNMILA_OPON_LIVE where set, else on with the judge (F38)
       guard: logGuard.on, // TE1 (LD279): every session's logs watched for a change Orunmila did not make, and put back; on by default since MR7
-      guardUnrestored: process.env.ORUNMILA_GUARD_UNRESTORED === '1', // SEC3b (LD415): a log whose copy was changed too is still marked; off by default
-      lawsLock: process.env.ORUNMILA_LAWS_LOCK === '1', // SEC5 (LD415): the user's own law file named in each header; off by default
+      guardUnrestored: guardUnrestored.on, // SEC3b (LD415): a log whose copy was changed too is still marked; on by default since R3-3
+      lawsLock: lawsLock.on, // SEC5 (LD415), SEC5c: the user's own law file and config.laws_lock in each header; on by default since R3-3
       judge: judge.on, // the judge at each closeout (BB6), only when switched on (BJ1: install --with-judge, or ORUNMILA_JUDGE_LIVE=1; Q38)
       // Q12 (a) (LD289): extra folders the Sentinel watches, absolute paths joined by the path delimiter (none by default)
       watchExtra: (process.env.ORUNMILA_WATCH_EXTRA || '').split(path.delimiter).filter((x) => x && path.isAbsolute(x)),
@@ -1972,8 +1994,10 @@ async function cmdIntake() {
     else if (livePath.on) console.log(`orunmila intake: the record the judge reads is on (${livePath.from === 'environment' ? 'ORUNMILA_OPON_LIVE=1' : 'the judge is on'}): a baseline at each session's start, and its odù log`);
     const dflt = (name, sw) => (sw.from === 'environment' ? `${name}=${sw.on ? 1 : 0}` : `on by default; ${name}=0 turns it off`);
     console.log(logGuard.on ? `orunmila intake: every session's logs are guarded: a change Orunmila did not make is recorded and put back (${dflt('ORUNMILA_LOG_GUARD', logGuard)})` : 'orunmila intake: the logs are not guarded (ORUNMILA_LOG_GUARD=0)');
-    if (logGuard.on && process.env.ORUNMILA_GUARD_UNRESTORED === '1') console.log("orunmila intake: a log whose copy was changed too is still marked, though not put back (ORUNMILA_GUARD_UNRESTORED=1)"); // SEC3b (LD415)
-    if (process.env.ORUNMILA_LAWS_LOCK === '1') console.log("orunmila intake: the laws that block cannot be switched off or downgraded by a project file, and each session's header names your own law file (ORUNMILA_LAWS_LOCK=1)"); // SEC5 (LD415)
+    // R3-3 (R3-D8): three protections on by default, each with where its state came from.
+    if (logGuard.on) console.log(guardUnrestored.on ? `orunmila intake: a log whose copy was changed too is still marked, though not put back (${dflt('ORUNMILA_GUARD_UNRESTORED', guardUnrestored)})` : 'orunmila intake: a log whose copy was changed too is not marked (ORUNMILA_GUARD_UNRESTORED=0)'); // SEC3b (LD415)
+    console.log(lawsLock.on ? `orunmila intake: the laws lock is on: a project file cannot switch off or downgrade a law that blocks, nor switch off R1 or R7 in its rules file, and the project's .claude settings cannot switch the gate off (${dflt('ORUNMILA_LAWS_LOCK', lawsLock)})` : 'orunmila intake: the laws lock is off (ORUNMILA_LAWS_LOCK=0)'); // SEC5, SEC5c, Q15
+    console.log(tripwireRuntime.on ? `orunmila intake: Orunmila's own runtime copy is on the outside tripwire, named at each closeout if it changed (${dflt('ORUNMILA_TRIPWIRE_RUNTIME', tripwireRuntime)})` : "orunmila intake: Orunmila's own runtime copy is not on the outside tripwire (ORUNMILA_TRIPWIRE_RUNTIME=0)"); // SEC4
     console.log(peerBusy.on ? `orunmila intake: each session's log notes when a peer sharing its folder is working (${dflt('ORUNMILA_PEER_BUSY', peerBusy)})` : "orunmila intake: a peer's busy time is not noted (ORUNMILA_PEER_BUSY=0)");
     // DF1 (LD395): the two switches on by default for 1.0.0, each with where its state came from.
     console.log(vcsMarks.on ? `orunmila intake: a git or gh command's mark carries the git, pull-request and CI state its output shows (${dflt('ORUNMILA_VCS_MARKS', vcsMarks)})` : "orunmila intake: git, pull-request and CI state is not put on a command's mark (ORUNMILA_VCS_MARKS=0)");
@@ -2456,6 +2480,8 @@ Install
   orunmila install --with-judge | --without-judge  the Babaláwo on or off (from the intake's next start)
   orunmila install --with-updates | --without-updates  the daily update check on or off (a plain install turns it on; orunmila update by hand, always)
   orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one
+  orunmila install --with-verify-runtime | --without-verify-runtime
+                                                  each hook fingerprints Orunmila's runtime copy first, refusing a changed one (offered at install)
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
   orunmila agents                                 list supported agents and their config locations
   orunmila --version                              the installed version

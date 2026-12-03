@@ -138,6 +138,34 @@ const vcsMarksOn = (env) => onUnlessZero(env && env.ORUNMILA_VCS_MARKS);
 const commandFactsOn = (env) => onUnlessZero(env && env.ORUNMILA_COMMAND_FACTS);
 
 /**
+ * R3-3 (fix round 3, 2026-12-02; R3-D8): three of 0.2.2's protections on by default, the same way: a guarded log whose
+ * own copy was changed too is still marked (SEC3b), Orunmila's own runtime copy is on the outside tripwire (SEC4), and
+ * the laws lock (SEC5, SEC5c, Q15). Each is turned off by its variable set to 0.
+ */
+const guardUnrestoredOn = (env) => onUnlessZero(env && env.ORUNMILA_GUARD_UNRESTORED);
+const tripwireRuntimeOn = (env) => onUnlessZero(env && env.ORUNMILA_TRIPWIRE_RUNTIME);
+const lawsLockOn = (env) => onUnlessZero(env && env.ORUNMILA_LAWS_LOCK);
+
+/**
+ * R3-3 (R3-D7): the starter's check of the runtime copy's bytes (SEC4, ORUNMILA_VERIFY_RUNTIME) is asked at install:
+ * `{"verify_runtime": true | false}` in this file, written by `orunmila install --with-verify-runtime |
+ * --without-verify-runtime`; ORUNMILA_VERIFY_RUNTIME=1 or 0 wins where set; off with neither. The starter reads the same
+ * key itself (src/runtime/orunmila-start.js), Node's own modules only.
+ *   setVerifyRuntime(home, on) -> file;  verifyRuntimeOn(env, home) -> { on, from: 'environment' | 'switch' | 'default' }
+ */
+function setVerifyRuntime(home, on) {
+  const { obj, problem } = readObject(home);
+  return writeSwitches(home, { ...(problem ? {} : obj), verify_runtime: on === true });
+}
+function verifyRuntimeOn(env, home) {
+  const v = env && env.ORUNMILA_VERIFY_RUNTIME;
+  if (v === '0' || v === '1') return { on: v === '1', from: 'environment' };
+  const { obj, problem } = readObject(home);
+  if (!problem && typeof obj.verify_runtime === 'boolean') return { on: obj.verify_runtime, from: 'switch' };
+  return { on: false, from: 'default' };
+}
+
+/**
  * SEC7 (R3-1, 2026-12-02; LD418, Q4): the registry an update asks. `orunmila update --auto` is started by the daily
  * check from a hook, under the agent's environment, which a repo's `.claude/settings.json` env block can set
  * (ORUNMILA_REGISTRY, npm_config_registry), so `--auto` never reads the environment: it asks the `registry` this file
@@ -175,4 +203,4 @@ function registryFor(env, home, { auto = false } = {}) {
   return { url: DEFAULT_REGISTRY, from: 'default' };
 }
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, setRegistry, registryFor, DEFAULT_REGISTRY };
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };

@@ -21,7 +21,8 @@
  * cannot stop it from saying so. The home is the folder above its own, never the environment, so a hook run with
  * another ORUNMILA_HOME still runs the version this install named.
  *
- * SEC4 (LD415; the red team's A4), with ORUNMILA_VERIFY_RUNTIME=1 only (off by default): before running anything, the
+ * SEC4 (LD415; the red team's A4), with ORUNMILA_VERIFY_RUNTIME=1, or the install's switch (`orunmila install
+ * --with-verify-runtime`, R3-3; off by default, offered at install): before running anything, the
  * version folder's files are fingerprinted as `install` fingerprints them (src/runtime/install.js: package.json and
  * every file under each entry of its `files` list, sorted, each as its path, length and bytes under SHA-256), and the
  * first 12 hex must be what the folder's name carries after its version. A copy whose bytes were changed, or a folder
@@ -109,6 +110,20 @@ function dailyCheck(home) {
   }
 }
 
+/**
+ * R3-3 (R3-D7): the SEC4 check is asked at install: ORUNMILA_VERIFY_RUNTIME=1 or 0 where set, else the switch
+ * `"verify_runtime": true` in <home>/intake/switches.json (`orunmila install --with-verify-runtime`), else off.
+ */
+function verifyRuntime(home) {
+  const v = process.env.ORUNMILA_VERIFY_RUNTIME;
+  if (v === '1' || v === '0') return v === '1';
+  try {
+    return JSON.parse(fs.readFileSync(path.join(home, 'intake', 'switches.json'), 'utf8')).verify_runtime === true;
+  } catch {
+    return false; // no switch file, or not JSON: off, as before the switch
+  }
+}
+
 function main() {
   const home = path.resolve(__dirname, '..');
   const rel = process.argv[2];
@@ -123,7 +138,7 @@ function main() {
   if (!NAME.test(version)) fail(`${file} says "${version}", which is not a version folder's name; run orunmila install again`);
   const script = path.join(home, 'runtime', version, ...rel.split('/'));
   if (!fs.existsSync(script)) fail(`version ${version} has no ${rel} (${script}); run orunmila install again`);
-  if (process.env.ORUNMILA_VERIFY_RUNTIME === '1') {
+  if (verifyRuntime(home)) {
     // SEC4 (LD415): the copy's bytes against the fingerprint its folder's name carries, before anything in it runs.
     const at = version.indexOf('_');
     const named = at === -1 ? null : version.slice(at + 1);

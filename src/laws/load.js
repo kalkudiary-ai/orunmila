@@ -103,11 +103,11 @@ function loadLaws({ root, includeCanon = true, lock: lockGiven } = {}) {
   const byId = new Map();
   const errors = [];
   const layers = [];
-  // SEC5 (LD415; the red team's A5), with ORUNMILA_LAWS_LOCK=1 only (off by default): the ids that block in the canon,
+  // SEC5 (LD415; the red team's A5), on unless ORUNMILA_LAWS_LOCK=0 (on by default since R3-3): the ids that block in the canon,
   // which a project file may then not switch off, downgrade or redefine; only the user's own file may, as the judge's
-  // locked rules. Off, every layer may, as before.
+  // locked rules. Off (=0), every layer may, as before.
   // Q15 (R3-5): the gate passes the lock it read with a repo settings file's own value of it left out (repo-env.js).
-  const lock = typeof lockGiven === 'boolean' ? lockGiven : process.env.ORUNMILA_LAWS_LOCK === '1';
+  const lock = typeof lockGiven === 'boolean' ? lockGiven : process.env.ORUNMILA_LAWS_LOCK !== '0'; // on by default since R3-3 (R3-D8)
   let locked = null;
 
   for (const { key, layer, file } of files) {

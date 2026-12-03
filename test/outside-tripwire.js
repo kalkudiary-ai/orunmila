@@ -104,22 +104,22 @@ it('CF4 at the router: with commandFacts, the header holds the tripwire\'s finge
   }
 });
 
-// SEC4 (LD415; the red team's A4): with ORUNMILA_TRIPWIRE_RUNTIME=1 (off by default) the tripwire also fingerprints
+// SEC4 (LD415; the red team's A4): unless ORUNMILA_TRIPWIRE_RUNTIME=0 (on by default since R3-3) the tripwire also fingerprints
 // Orunmila's own runtime copy, the code every hook runs: the version folder `current` names, four levels deep (every
-// file the hooks load sits within them: scripts/hook-reach.expected.txt), and `runtime/current` itself. Off, the list
-// is exactly as before.
-it('SEC4 (LD415): with ORUNMILA_TRIPWIRE_RUNTIME=1 the list adds runtime/current and the version folder it names under ORUNMILA_HOME (else <home>/.orunmila); with the flag off, or set to anything but 1, the list is exactly as before', () => {
+// file the hooks load sits within them: scripts/hook-reach.expected.txt), and `runtime/current` itself. Off (=0), the
+// list is as it was before SEC4.
+it('SEC4 (LD415), R3-3: unless ORUNMILA_TRIPWIRE_RUNTIME=0 the list adds runtime/current and the version folder it names under ORUNMILA_HOME (else <home>/.orunmila); with 0 the list is as it was before SEC4', () => {
   const user = fs.realpathSync(tmpDir()); // the code names Orunmila's home by its real path, as the intake names the user's
   try {
     const own = path.join(user, '.orunmila');
     fs.mkdirSync(path.join(own, 'runtime', '1.2.3_abcdef012345'), { recursive: true });
     fs.writeFileSync(path.join(own, 'runtime', 'current'), '1.2.3_abcdef012345\n');
     const rel = (env) => tripwirePaths(user, 'linux', env).map((e) => `${e.kind} ${slash(e.path)}`);
-    const before = rel({});
-    assert.ok(before.length >= 20 && before.every((p) => !p.includes('runtime')), 'off: no runtime entry');
-    assert.deepStrictEqual(rel({ ORUNMILA_TRIPWIRE_RUNTIME: '' }), before, 'an empty flag is off');
-    assert.deepStrictEqual(rel({ ORUNMILA_TRIPWIRE_RUNTIME: '0' }), before, '0 is off');
-    const on = rel({ ORUNMILA_TRIPWIRE_RUNTIME: '1' });
+    const before = rel({ ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    assert.ok(before.length >= 20 && before.every((p) => !p.includes('runtime')), 'off (=0): no runtime entry');
+    const on = rel({});
+    assert.deepStrictEqual(rel({ ORUNMILA_TRIPWIRE_RUNTIME: '' }), on, 'R3-3: an empty flag is on, as no flag');
+    assert.deepStrictEqual(rel({ ORUNMILA_TRIPWIRE_RUNTIME: '1' }), on, '1 is on');
     assert.deepStrictEqual(on.slice(0, before.length), before, 'on: the old list first, unchanged');
     assert.deepStrictEqual(on.slice(before.length), [`file ${slash(path.join(own, 'runtime', 'current'))}`, `dir ${slash(path.join(own, 'runtime', '1.2.3_abcdef012345'))}`]);
     const elsewhere = path.join(user, 'elsewhere');
@@ -134,7 +134,7 @@ it('SEC4 (LD415): with ORUNMILA_TRIPWIRE_RUNTIME=1 the list adds runtime/current
   }
 });
 
-it('SEC4 (LD415) at the router: with the flag, a change inside the runtime copy the hooks run, or a repoint of runtime/current, is named at the closeout; without it (the default) neither is fingerprinted', () => {
+it('SEC4 (LD415) at the router: by default (R3-3), a change inside the runtime copy the hooks run, or a repoint of runtime/current, is named at the closeout; with ORUNMILA_TRIPWIRE_RUNTIME=0 neither is fingerprinted', () => {
   for (const on of [true, false]) {
     const base = tmpDir();
     const prev = { home: process.env.ORUNMILA_HOME, flag: process.env.ORUNMILA_TRIPWIRE_RUNTIME };
@@ -148,8 +148,8 @@ it('SEC4 (LD415) at the router: with the flag, a change inside the runtime copy 
       fs.writeFileSync(path.join(own, 'runtime', 'v1_000000000000', 'src', 'capture', 'claude-code', 'stop.js'), 'a\n');
       fs.writeFileSync(path.join(own, 'runtime', 'current'), 'v1_000000000000\n');
       process.env.ORUNMILA_HOME = own;
-      if (on) process.env.ORUNMILA_TRIPWIRE_RUNTIME = '1';
-      else delete process.env.ORUNMILA_TRIPWIRE_RUNTIME;
+      if (on) delete process.env.ORUNMILA_TRIPWIRE_RUNTIME; // R3-3 (R3-D8): on by default
+      else process.env.ORUNMILA_TRIPWIRE_RUNTIME = '0';
       let mono = 5000n * 1000000n;
       let wall = Date.UTC(2026, 10, 28, 9, 0, 0);
       const clock = () => ({ mono: mono.toString(), wall: new Date(wall).toISOString() });

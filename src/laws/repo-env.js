@@ -25,8 +25,8 @@ const fs = require('fs');
 const path = require('path');
 
 const PROTECTED_ENV = ['ORUNMILA_LAWS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_LAW_BLOCK_BUDGET'];
-// R3-3 (R3-D8) turns the lock on unless ORUNMILA_LAWS_LOCK=0; until then it is on only with 1.
-const lockDefaultOn = false;
+// R3-3 (R3-D8): the lock is on unless ORUNMILA_LAWS_LOCK=0.
+const lockDefaultOn = true;
 const lockOn = (v) => (lockDefaultOn ? v !== '0' : v === '1');
 
 function repoEnv(root) {

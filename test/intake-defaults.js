@@ -125,6 +125,33 @@ it("SEC5c (R3-4): with the laws lock on, each session's header says so (config.l
   }
 });
 
+it("R3-3 (R3-D8): with none of their variables set, the laws lock (config.laws_lock in the header), the runtime copy on the tripwire, and the unrestored-log mark are on, and the printout says each is on by default", async () => {
+  const base = tmpDir();
+  try {
+    const home = path.join(base, 'h');
+    const r = await intakeRun(home, { ORUNMILA_LAWS_LOCK: '', ORUNMILA_TRIPWIRE_RUNTIME: '', ORUNMILA_GUARD_UNRESTORED: '' });
+    assert.strictEqual(r.header.config.laws_lock, true, JSON.stringify(r.header.config));
+    assert.ok(Object.keys(r.header.tripwire).some((k) => k.endsWith('/runtime/current')), 'the runtime copy on the tripwire: ' + Object.keys(r.header.tripwire).join(', '));
+    assert.ok(r.out.includes('the laws lock is on') && r.out.includes('on by default; ORUNMILA_LAWS_LOCK=0 turns it off'), r.out);
+    assert.ok(r.out.includes('on by default; ORUNMILA_TRIPWIRE_RUNTIME=0 turns it off'), r.out);
+    assert.ok(r.out.includes('on by default; ORUNMILA_GUARD_UNRESTORED=0 turns it off'), r.out);
+    const off = await intakeRun(path.join(base, 'h0'), { ORUNMILA_LAWS_LOCK: '0', ORUNMILA_TRIPWIRE_RUNTIME: '0', ORUNMILA_GUARD_UNRESTORED: '0' });
+    assert.ok(!('laws_lock' in off.header.config) && !Object.keys(off.header.tripwire).some((k) => k.endsWith('/runtime/current')), 'each off with 0');
+    assert.ok(off.out.includes('the laws lock is off (ORUNMILA_LAWS_LOCK=0)') && off.out.includes('(ORUNMILA_GUARD_UNRESTORED=0)') && off.out.includes('(ORUNMILA_TRIPWIRE_RUNTIME=0)'), off.out);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('R3-3: guardUnrestoredOn, tripwireRuntimeOn and lawsLockOn are on unless their variable is 0', () => {
+  const { guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn } = require('../src/opon/intake/switches');
+  for (const [fn, name] of [[guardUnrestoredOn, 'ORUNMILA_GUARD_UNRESTORED'], [tripwireRuntimeOn, 'ORUNMILA_TRIPWIRE_RUNTIME'], [lawsLockOn, 'ORUNMILA_LAWS_LOCK']]) {
+    assert.deepStrictEqual(fn({}), { on: true, from: 'default' }, name);
+    assert.deepStrictEqual(fn({ [name]: '0' }), { on: false, from: 'environment' }, name);
+    assert.deepStrictEqual(fn({ [name]: '1' }), { on: true, from: 'environment' }, name);
+  }
+});
+
 it('DF1: vcsMarksOn and commandFactsOn are on unless their variable is 0, and say where their answer came from', () => {
   const { vcsMarksOn, commandFactsOn } = require('../src/opon/intake/switches');
   for (const [fn, name] of [[vcsMarksOn, 'ORUNMILA_VCS_MARKS'], [commandFactsOn, 'ORUNMILA_COMMAND_FACTS']]) {

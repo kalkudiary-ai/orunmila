@@ -253,4 +253,28 @@ it('SEC4 (LD415): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses a version f
   }
 });
 
+it("R3-3 (R3-D7): the runtime check is asked at install: the switch `verify_runtime` turns it on with no variable set, the variable at 0 wins over it, and install --with-verify-runtime | --without-verify-runtime write it", () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime } = require('../src/runtime/install');
+    const home = path.join(base, 'h');
+    const { dir, starter } = installRuntime({ home, from: ROOT });
+    const via = (e) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_VERIFY_RUNTIME: '', ...e } });
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n<!-- a byte the agent added -->\n');
+    assert.strictEqual(via({}).status, 0, 'no switch, no variable: off, as before');
+    const cli = (flag) => spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'install', flag], { cwd: base, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_VERIFY_RUNTIME: '' } });
+    let r = cli('--with-verify-runtime');
+    assert.ok(r.status === 0 && r.stdout.includes('The runtime check is on'), r.stdout + r.stderr);
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'intake', 'switches.json'), 'utf8')).verify_runtime, true);
+    r = via({});
+    assert.ok(r.status === 1 && r.stderr.includes('do not match the fingerprint'), 'the switch on: the changed copy is refused: ' + r.stderr);
+    assert.strictEqual(via({ ORUNMILA_VERIFY_RUNTIME: '0' }).status, 0, 'the variable at 0 wins over the switch');
+    r = cli('--without-verify-runtime');
+    assert.ok(r.status === 0 && r.stdout.includes('The runtime check is off'), r.stdout + r.stderr);
+    assert.strictEqual(via({}).status, 0, 'the switch off: runs, as before');
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('starter');

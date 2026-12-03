@@ -330,6 +330,10 @@ it('the Quickstart route end to end: orunmila watch-fs running while the real ho
     await exited;
     assert.ok(out.includes('watch rows'), 'the command says it writes its rows: ' + out);
     if (!WINDOWS) assert.strictEqual(rowsOf(home).pop().says, 'exited', 'SIGINT: the exited row (Windows cannot hand SIGINT to a handler)');
+    // Windows: another process's SIGINT ends the watcher with no handler run, so no exited row (W-D5); the proof then
+    // reads the watch as open for twice the heartbeat plus 5 s after its last row. The next turn waits that out, so it
+    // falls where no row covers it (CI run 47172866664 ran it inside the allowance on Node 18, 20 and 22: read Clean).
+    if (WINDOWS) await sleep(2 * 300 + 5000 + 1500);
     turn('ses_ws_e2e_off', 'b.js');
     const page = (sid) => {
       const file = path.join(base, `${sid}.html`);

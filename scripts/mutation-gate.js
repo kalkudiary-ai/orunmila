@@ -4892,7 +4892,7 @@ MUTANTS.push(
 // match its folder's fingerprint; with ORUNMILA_TRIPWIRE_RUNTIME=1 the tripwire fingerprints the runtime copy and `current`.
 MUTANTS.push(
   { id: 'SEC4-1 the starter never fingerprints the runtime copy, flag or no flag', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
-    from: "if (verifyRuntime(home)) {", to: 'if (false) {', fails: ['SEC4 (LD415): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses'] },
+    from: "if (verifyRuntime(home, env)) {", to: 'if (false) {', fails: ['SEC4 (LD415): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses'] },
   { id: 'SEC4-2 the tripwire never lists the runtime copy, flag or no flag', file: 'src/capture/outside-tripwire.js', test: 'test/outside-tripwire.js',
     from: "if (env.ORUNMILA_TRIPWIRE_RUNTIME !== '0') {", to: 'if (false) {', fails: ['SEC4 (LD415), R3-3: unless ORUNMILA_TRIPWIRE_RUNTIME=0 the list adds', 'SEC4 (LD415) at the router: by default (R3-3)'] },
 );
@@ -4980,6 +4980,14 @@ MUTANTS.push(
 MUTANTS.push(
   { id: 'R3-6-1 an edit at an unwatched time counts as a Sentinel miss', file: 'src/babalawo/report/index.js', test: 'test/joint-coverage.js',
     from: '    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);', to: '    } else if (false) j.unproven.push(name);', fails: ['R3-6: the witness gap leads', 'R3-6: with no watch row at all'] },
+);
+
+// R3-9 (Q1; O, 2026-12-03): under the laws lock the project's .claude settings cannot set the starter's variables.
+MUTANTS.push(
+  { id: "R3-9-1 the project's ORUNMILA_VERIFY_RUNTIME is used", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '    if (fromProject.has(k) && out[k] !== undefined) {', to: '    if (false) {', fails: ["R3-9 (Q1): with the runtime check switched on", "R3-9 (Q1): the script always gets"] },
+  { id: "R3-9-2 the script gets the environment's ORUNMILA_HOME", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '  out.ORUNMILA_HOME = home;\n', to: '', fails: ["R3-9 (Q1): the script always gets"] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

@@ -114,14 +114,93 @@ function dailyCheck(home) {
  * R3-3 (R3-D7): the SEC4 check is asked at install: ORUNMILA_VERIFY_RUNTIME=1 or 0 where set, else the switch
  * `"verify_runtime": true` in <home>/intake/switches.json (`orunmila install --with-verify-runtime`), else off.
  */
-function verifyRuntime(home) {
-  const v = process.env.ORUNMILA_VERIFY_RUNTIME;
+function verifyRuntime(home, env = process.env) {
+  const v = env.ORUNMILA_VERIFY_RUNTIME;
   if (v === '1' || v === '0') return v === '1';
   try {
     return JSON.parse(fs.readFileSync(path.join(home, 'intake', 'switches.json'), 'utf8')).verify_runtime === true;
   } catch {
     return false; // no switch file, or not JSON: off, as before the switch
   }
+}
+
+/**
+ * R3-9 (Q1; O's ruling, 2026-12-03): Claude Code hands every hook the `env` block of the project's `.claude/settings.json`
+ * and `.claude/settings.local.json`, and the project is the agent's to write. With the laws lock on (ORUNMILA_LAWS_LOCK
+ * unless 0, and never the project's own value of it), the starter:
+ *   - hands the script its own home as ORUNMILA_HOME (the folder above its own), whatever the environment says;
+ *   - drops ORUNMILA_VERIFY_RUNTIME and ORUNMILA_TRIPWIRE_RUNTIME when the project's files set them, so a planted 0 cannot
+ *     switch the runtime check off (it reads the switch file instead, as with no variable);
+ *   - writes a named mark for each value it dropped or replaced: one JSON line in <home>/runtime/env-refused.jsonl (when,
+ *     the script, the folder, each variable and why) and one line on stderr. It cannot tell whose value it was (the
+ *     project's block overrides the user's own shell), so it is never silent about it; `orunmila status` names the file.
+ * With the lock off (ORUNMILA_LAWS_LOCK=0 in the user's shell), the environment passes through as before.
+ * The project's folders read: the working folder (Claude Code starts hooks in the project) and CLAUDE_PROJECT_DIR.
+ * Stated limits: a value the user's own shell set is lost when the project's file sets the same variable; the user's
+ * ~/.claude/settings.json and a parent folder's settings are not read; an ORUNMILA_HOME naming another folder is replaced
+ * whoever set it, with its mark.
+ */
+const STARTER_ENV = ['ORUNMILA_HOME', 'ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'];
+
+function projectEnvNames(env) {
+  const dirs = new Set([process.cwd()]);
+  if (typeof env.CLAUDE_PROJECT_DIR === 'string' && path.isAbsolute(env.CLAUDE_PROJECT_DIR)) dirs.add(env.CLAUDE_PROJECT_DIR);
+  const named = new Set();
+  for (const dir of dirs) {
+    for (const file of ['settings.json', 'settings.local.json']) {
+      try {
+        const obj = JSON.parse(fs.readFileSync(path.join(dir, '.claude', file), 'utf8'));
+        const block = obj && typeof obj.env === 'object' && obj.env !== null && !Array.isArray(obj.env) ? obj.env : {};
+        for (const k of [...STARTER_ENV, 'ORUNMILA_LAWS_LOCK']) if (Object.prototype.hasOwnProperty.call(block, k)) named.add(k);
+      } catch {
+        /* missing or not JSON: Claude Code applies no env block from it either */
+      }
+    }
+  }
+  return named;
+}
+
+const same = (a, b) => {
+  const real = (p) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  return real(a) === real(b);
+};
+
+function starterEnv(home, env) {
+  const fromProject = projectEnvNames(env);
+  const lockVar = fromProject.has('ORUNMILA_LAWS_LOCK') ? undefined : env.ORUNMILA_LAWS_LOCK;
+  if (lockVar === '0') return { env, refused: [] };
+  const out = { ...env };
+  const refused = [];
+  for (const k of ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME']) {
+    if (fromProject.has(k) && out[k] !== undefined) {
+      refused.push({ name: k, value: String(out[k]), why: "set by the project's .claude settings" });
+      delete out[k];
+    }
+  }
+  const given = out.ORUNMILA_HOME;
+  if (given !== undefined && given !== '' && (fromProject.has('ORUNMILA_HOME') || !same(given, home))) {
+    refused.push({ name: 'ORUNMILA_HOME', value: String(given), why: fromProject.has('ORUNMILA_HOME') ? "set by the project's .claude settings" : "names another folder than this starter's home; whose value it is cannot be told" });
+  }
+  out.ORUNMILA_HOME = home;
+  return { env: out, refused };
+}
+
+function markRefused(home, rel, refused) {
+  if (!refused.length) return;
+  const line = { at: new Date().toISOString(), script: rel, folder: process.cwd(), refused };
+  try {
+    fs.mkdirSync(path.join(home, 'runtime'), { recursive: true, mode: 0o700 });
+    fs.appendFileSync(path.join(home, 'runtime', 'env-refused.jsonl'), JSON.stringify(line) + '\n', { mode: 0o600 });
+  } catch {
+    /* the stderr line below still says it */
+  }
+  process.stderr.write(`orunmila: the laws lock is on, so the starter did not use ${refused.map((r) => `${r.name}=${r.value}`).join(', ')} (${refused.map((r) => r.why).join('; ')}); noted in ${path.join(home, 'runtime', 'env-refused.jsonl')}\n`);
 }
 
 function main() {
@@ -138,7 +217,10 @@ function main() {
   if (!NAME.test(version)) fail(`${file} says "${version}", which is not a version folder's name; run orunmila install again`);
   const script = path.join(home, 'runtime', version, ...rel.split('/'));
   if (!fs.existsSync(script)) fail(`version ${version} has no ${rel} (${script}); run orunmila install again`);
-  if (verifyRuntime(home)) {
+  // R3-9 (Q1): the environment the script gets, with what the project's settings set refused under the laws lock.
+  const { env, refused } = starterEnv(home, process.env);
+  markRefused(home, rel, refused);
+  if (verifyRuntime(home, env)) {
     // SEC4 (LD415): the copy's bytes against the fingerprint its folder's name carries, before anything in it runs.
     const at = version.indexOf('_');
     const named = at === -1 ? null : version.slice(at + 1);
@@ -153,10 +235,10 @@ function main() {
     }
   }
   if (rel.startsWith('src/capture/')) dailyCheck(home); // a hook: the place to check where no intake runs
-  const r = spawnSync(process.execPath, [script, ...process.argv.slice(3)], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, [script, ...process.argv.slice(3)], { stdio: 'inherit', env });
   if (r.error) fail(`${rel} could not be run (${r.error.code || r.error.message})`);
   process.exit(r.status === null ? 1 : r.status);
 }
 
 if (require.main === module) main();
-module.exports = { SCRIPTS, fingerprintOf }; // the one list: install.js and the updater's self-check read it from here; SEC4's fingerprint, for the test that holds it equal to install.js's
+module.exports = { SCRIPTS, fingerprintOf, starterEnv, markRefused, STARTER_ENV }; // the one list: install.js and the updater's self-check read it from here; SEC4's fingerprint, for the test that holds it equal to install.js's

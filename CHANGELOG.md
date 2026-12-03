@@ -106,7 +106,9 @@ new major version, and named in this file first.
   and which branches changed, and the agent's own edits there by name.
 - **The Sentinel follows the agent (W2).** Inside the project, the agent's write
   into a folder skipped by design starts a watch of that folder's own files from
-  then on. Outside the project, only as you choose, each off until you do:
+  then on. Inside the project this has no switch of its own: it runs whenever
+  the Sentinel watches the project. Outside the project, only as you choose,
+  each off until you do:
   `orunmila install --with-watch-memory` watches the agent's memory folder
   (beside its transcript; offered first, recommended), and
   `orunmila install --with-follow-outside` watches each folder outside the
@@ -176,8 +178,16 @@ new major version, and named in this file first.
   watching is named as unproven and not counted. The edits outside the watched
   folders come after it, as context (they depend on the folders you chose), then
   the attribution breakdown, then each change no agent action explains, by name.
-  `report --verdicts --json` gains `witnesses.joint`; `witnesses.sentence` reads
-  differently.
+  `report --verdicts --json` gains `witnesses.joint`, first in `witnesses`, with
+  `witnesses.sentence` after it; the sentence reads differently. The trail
+  page's Glossary tab defines the new words: Seen by both witnesses, Unproven,
+  watcher rows, skipped by design and followed.
+- **The two Closeout Gate skills say the laws lock is on.** `closeout-gate-setup`
+  and `custom-laws` now say that a laws file in the project cannot switch off or
+  downgrade the two laws that block (only your own file can), and that
+  `ORUNMILA_LAWS=off` works from your own shell, not from a project's `.claude`
+  settings. `orunmila laws` says the same when it refuses such a line: it no
+  longer names `ORUNMILA_LAWS_LOCK=1`, since the lock is on with it unset.
 - **The Closeout Gate's receipt for a file read in full carries the file's path
   and content hash (GATE3b),** whether or not `ORUNMILA_GATE_READ_CONTENT` is on.
   With the switch off nothing reads them and the gate's output is unchanged; with

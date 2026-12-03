@@ -1822,7 +1822,7 @@ it("SEC5 (LD415): with ORUNMILA_LAWS_LOCK=1 a project file cannot switch off, do
     const { laws, errors } = loadLaws({ root });
     const userFile = lawPaths({ root }).user;
     assert.strictEqual(errors.length, 3, errors.join('\n'));
-    for (const e of errors) assert.ok(/cannot (switch it off or downgrade it|redefine it)/.test(e) && e.includes('ORUNMILA_LAWS_LOCK=1') && e.includes(userFile), e);
+    for (const e of errors) assert.ok(/cannot (switch it off or downgrade it|redefine it)/.test(e) && e.includes('the laws lock is on, as it is by default; ORUNMILA_LAWS_LOCK=0 in your own shell turns it off') && !e.includes('ORUNMILA_LAWS_LOCK=1') && e.includes(userFile), e);
     const grep = laws.find((l) => l.id === 'no-grep-as-basis');
     const green = laws.find((l) => l.id === 'no-green-without-command');
     assert.deepStrictEqual([grep.enabled, grep.severity, grep.rule], [true, 'block', 'pattern_read_only'], 'in force, the canon rule, not the redefinition');

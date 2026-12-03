@@ -126,7 +126,7 @@ function loadLaws({ root, includeCanon = true, lock: lockGiven } = {}) {
         const has = (k) => Object.prototype.hasOwnProperty.call(entry, k);
         const downgrade = !entry.detect && ((has('enabled') && entry.enabled !== true) || (has('severity') && entry.severity !== 'block'));
         if (entry.detect || downgrade) {
-          errors.push(`${file}: law "${id}" blocks in the canon and a project file cannot ${entry.detect ? 'redefine it' : 'switch it off or downgrade it'} (ORUNMILA_LAWS_LOCK=1); only ${paths.user} can; the law stays as it was`);
+          errors.push(`${file}: law "${id}" blocks in the canon and a project file cannot ${entry.detect ? 'redefine it' : 'switch it off or downgrade it'} (the laws lock is on, as it is by default; ORUNMILA_LAWS_LOCK=0 in your own shell turns it off); only ${paths.user} can; the law stays as it was`);
           continue;
         }
       }

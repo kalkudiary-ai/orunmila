@@ -229,7 +229,8 @@ function witnessGap(odus, { watch = undefined } = {}) {
     parts.push(`No agent action explains ${one ? 'this change' : `these ${j.unexplained.length} changes`}: ${namesWords(j.unexplained)} (${who}; it may have been you, a formatter or another program).`);
   }
   c.sentence = c.changes ? `${parts.join(' ')} In all, ${plural(c.changes, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';
-  return c;
+  // LD423 in JSON too (cold check C3): the joint figure and the sentence lead the object; the old counts follow.
+  return { joint: j, sentence: c.sentence, ...c };
 }
 
 /**

@@ -60,7 +60,11 @@ Requires the Closeout Gate — see `closeout-gate-setup`.
    ```
 
 6. Re-measure after every change. Commit the laws file to their repo so the rules
-   travel with the codebase instead of living on one machine.
+   travel with the codebase instead of living on one machine. A laws file in the
+   project can add laws and promote them to block; with the laws lock on (the
+   default) it cannot switch off, downgrade or redefine the two shipped laws that
+   block. Such a line is refused by name and the law stays as it was; only each
+   person's own file (from `laws --init`) can change those two.
 
 ## How to write a good law
 
@@ -97,8 +101,9 @@ Default to `warn`. Earn `block`.
   it, and never carry the same authority.
 - **It fails open.** Any internal error exits 0 silently. A broken law never
   blocks anyone's work.
-- **`ORUNMILA_LAWS=off`** disables the gate for one session. Tell them before
-  they need it.
+- **`ORUNMILA_LAWS=off`** in their own shell disables the gate for one session.
+  Tell them before they need it. While the laws lock is on (the default), the
+  same line in a project's `.claude/settings.json` is ignored.
 - **Blocks are budgeted** — two per user message, then findings degrade to advice
   and the exhaustion is recorded.
 - **Laws belong in version control.** A rule that lives on one laptop is back to

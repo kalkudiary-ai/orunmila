@@ -70,6 +70,8 @@ it('R3-6: the report states it second in text, HTML and JSON, from the watch row
   assert.ok(renderHtml(rep).includes('<p class="gap">Seen by both witnesses: '), 'HTML');
   const json = JSON.parse(renderJson(rep));
   assert.strictEqual(json.witnesses.joint.both, 3);
+  // Cold check C3: in JSON too the joint figure comes first; the old counts (glove_only_outside among them) follow.
+  assert.deepStrictEqual(Object.keys(json.witnesses).slice(0, 2), ['joint', 'sentence'], Object.keys(json.witnesses).join(','));
 });
 
 it('R3-6: the trail page and the dashboard read it through session-facts, with the session\'s watch rows', () => {

@@ -99,10 +99,12 @@ Match the setting to their risk tolerance:
   consider promoting `no-claim-without-receipt` to block, but only after
   `laws --check` shows them its real firing rate on their own sessions. Expect
   noise.
-- **A team that finds any block disruptive** — set everything to advise. The
-  findings still arrive as context the agent can act on, just without the wall.
+- **A team that finds any block disruptive** — set everything to advise, each
+  person in their own laws file (below). The findings still arrive as context
+  the agent can act on, just without the wall.
 
-Retune by id, without restating the law, in their own laws file:
+Retune by id, without restating the law, in their own laws file (the one
+`laws --init` makes, outside the repository):
 
 ```json
 { "id": "no-claim-without-receipt", "severity": "block" }
@@ -114,10 +116,19 @@ npx orunmila laws --init    # scaffold that file
 npx orunmila laws           # what's in force, and which layer each law came from
 ```
 
+**The laws lock is on by default.** A laws file inside the project can add laws
+and promote one to block, but it cannot switch off, downgrade or redefine the
+two laws that block: anyone who can write to the repository, the agent
+included, could otherwise do it. Such a line is refused by name (`orunmila laws`
+shows it) and the law stays as it was. Only the user's own file can change
+those two. `ORUNMILA_LAWS_LOCK=0` in the user's own shell turns the lock off.
+
 ## What to tell the user
 
-- **The kill switch is `ORUNMILA_LAWS=off`** for one session. Make sure they know
-  it before they need it.
+- **The kill switch is `ORUNMILA_LAWS=off`** for one session, set in their own
+  shell. Make sure they know it before they need it. While the laws lock is on,
+  the same line in a project's `.claude/settings.json` is ignored, so a
+  repository cannot switch the gate off for them.
 - **Blocks are budgeted** — two per user message by default; the agent's answer
   after a block does not refill the budget. Once spent, findings degrade
   to advice and the exhaustion is recorded, so the agent cannot be pinned in a

@@ -181,18 +181,19 @@ it('DOC5 (LD358): the help sends a reader to the guide as well as the README', (
 });
 
 // GATE5 (LD416): the three Closeout Gate switches the law-gate fixes added, and the Leopard checker's new flag, are named
-// where the other switches are: the guide's gate section, the changelog's Unreleased section and SKILL.md's gate section.
-it("GATE5 (LD416): the guide, the changelog's Unreleased section and SKILL.md name the gate's three new switches, and the changelog names the checker's --include-sub-agents", () => {
+// where the other switches are: the guide's gate section, the changelog's section for the release that shipped them
+// (Unreleased until 1.1.0 was dated, O, 2026-12-04) and SKILL.md's gate section.
+it("GATE5 (LD416): the guide, the changelog's 1.1.0 section and SKILL.md name the gate's three new switches, and the changelog names the checker's --include-sub-agents", () => {
   const switches = ['ORUNMILA_GATE_SESSION_RECEIPTS', 'ORUNMILA_GATE_READ_CONTENT', 'ORUNMILA_GATE_ADMISSIONS'];
   const guide = read('docs/GUIDE.md');
-  const unreleased = read('CHANGELOG.md').split('## [Unreleased]')[1].split('\n## [')[0];
+  const section = read('CHANGELOG.md').split('\n## [1.1.0]')[1].split('\n## [')[0];
   const skill = read('SKILL.md');
   for (const s of switches) {
     assert.ok(guide.includes(`${s}=1`), `the guide: ${s}`);
-    assert.ok(unreleased.includes(`\`${s}=1\``), `the changelog's Unreleased section: ${s}`);
+    assert.ok(section.includes(`\`${s}=1\``), `the changelog's 1.1.0 section: ${s}`);
     assert.ok(skill.includes(`\`${s}=1\``), `SKILL.md: ${s}`);
   }
-  assert.ok(unreleased.includes('--include-sub-agents'), "the changelog names the checker's flag");
+  assert.ok(section.includes('--include-sub-agents'), "the changelog names the checker's flag");
 });
 
 runAll('docs-surfaces');

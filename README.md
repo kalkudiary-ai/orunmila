@@ -221,13 +221,14 @@ Orunmila itself, and how each figure was made:
 
 ## What's new
 
+**1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock
+is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
+
 **1.0.1 (2026-11-30):** Orunmila's home moved to [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila),
 and a crash when intakes start at once on Windows is fixed. [Changelog](CHANGELOG.md#101--2026-11-30).
 
 **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification
 ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
-
-**0.2.3 (2026-11-20):** the Closeout Gate no longer judges stale text. [Changelog](CHANGELOG.md#023--2026-11-20).
 
 **0.2.2 (2026-11-10):** a security patch (see [Security](#security)), and the first release under Apache 2.0.
 

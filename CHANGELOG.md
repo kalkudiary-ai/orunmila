@@ -4,10 +4,57 @@ All notable changes to orunmila are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-From 1.0.0, a command, flag or output field is removed or changed in meaning only in a
-new major version, and named in this file first.
+From 1.0.0, a command, flag or output field is removed only in a new major version. A
+change in what one means is named in this file first, in its release's upgrading notes.
 
 ## [Unreleased]
+
+## [1.1.0] — 2026-12-04
+
+### Upgrading from 1.0.x
+
+**What changes**
+
+- **A session reads Clean only when the record proves the Sentinel was watching.**
+  `report --verdicts`, the trail page, the dashboard, `orunmila html` and
+  `orunmila trailer` now say **Unproven** for a session whose watch rows do not
+  show the project folder watched at every agent edit inside it (and, on the
+  `orunmila watch` route, at every command). JSON readers see the new value
+  `"unproven"` where 1.0.x said `"clean"`. Sessions recorded before 1.1.0 have no
+  watch rows, so they read Unproven, which is true of them.
+- **Three protections are on by default:** the laws lock, Orunmila's own runtime
+  copy on the outside tripwire, and the mark for a guarded log whose own copy was
+  changed too. With the lock on, a project's own files cannot switch off a law
+  that blocks, rule R1 or R7, or the Closeout Gate, and a value the hooks' starter
+  refuses is named in `orunmila status`.
+- **Coverage leads with the joint figure** ("Seen by both witnesses"), so the
+  report's second line reads differently, and `report --verdicts --json` gains
+  `witnesses.joint`.
+- **The event log gains `cwd`** on a Claude Code prompt and file write, and
+  `sentinel_watch` events from `orunmila watch`. A reader that takes every
+  `fs-sentinel` event as a file write should select `type: "file_write"`.
+
+**What to do**
+
+1. Upgrade the package the way you installed it (`npm install -g orunmila`, or
+   as a dev dependency).
+2. Run `orunmila install` again in each project whose sessions you record. It
+   offers the runtime check once.
+3. For sessions that can read Clean: keep `orunmila watch` running in the project
+   folder while the agent works, or record through the intake (`orunmila install
+   --intake`, then `orunmila intake start`).
+4. To turn a protection off, set its variable to `0` in your own shell
+   (`ORUNMILA_LAWS_LOCK`, `ORUNMILA_TRIPWIRE_RUNTIME`, `ORUNMILA_GUARD_UNRESTORED`);
+   a project's settings cannot.
+
+**What still works**
+
+Every command of 1.0.x keeps its name: `install`, `agents`, `lenses`, `status`,
+`trail` (and its alias `glove`), `report`, `html`, `json`, `feedback`,
+`feedback-import`, `laws`, `stats`, `prune`, `rescore`, `archives`, `demo`,
+`watch`, `watch-fs`, `debug-transcript`, `verify`, `update`, `intake`,
+`retention`, `replay`, `judge`, `trailer`, `leak-check` and `log`. New:
+`orunmila uninstall`. The full list of this release's changes follows.
 
 ### Security
 
@@ -1278,7 +1325,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RevSheggs/orunmila/compare/v0.2.4...v1.0.0
 [0.2.4]: https://github.com/RevSheggs/orunmila/compare/v0.2.3...v0.2.4

@@ -82,8 +82,17 @@ orunmila is designed to minimise its own attack surface:
   outside tripwire (`ORUNMILA_TRIPWIRE_RUNTIME`) and the mark for a guarded log
   whose own copy was changed too (`ORUNMILA_GUARD_UNRESTORED`). The check of the
   runtime copy before each hook (`ORUNMILA_VERIFY_RUNTIME`) is offered at install
-  (`orunmila install --with-verify-runtime`). Not read: your
-  `~/.claude/settings.json` (yours) and a parent folder's settings.
+  (`orunmila install --with-verify-runtime`). The starter reads those settings
+  files in every folder from the hook's working folder, and from
+  `CLAUDE_PROJECT_DIR`, up to the file system's root, so a hook started in a
+  subfolder is covered, and so is your own `~/.claude/settings.json` when the
+  project lies under your home folder (a value set there is not used either, and
+  is named by its file; set it in your own shell, or use the install's switch).
+  A settings file that exists but cannot be read as JSON counts as setting them,
+  and is named. Not read: a settings file on neither of those ways up (Claude
+  Code started in one folder, the hook run in a second, `CLAUDE_PROJECT_DIR` set
+  to a third); whether a settings file can itself set `CLAUDE_PROJECT_DIR` for
+  the hooks is not checked.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
   It does not modify your source files. It writes only to its own data dir and
   to report files you explicitly ask for.

@@ -314,7 +314,8 @@ it("R3-9 (Q1): with the runtime check switched on, a project's settings that set
     }
     const lines = refusedLines(home);
     assert.strictEqual(lines.length, 2, JSON.stringify(lines));
-    assert.deepStrictEqual(lines[0].refused, [{ name: 'ORUNMILA_VERIFY_RUNTIME', value: '0', why: "set by the project's .claude settings" }]);
+    const firstFile = path.join(base, 'settings.json', 'a project', '.claude', 'settings.json');
+    assert.deepStrictEqual(lines[0].refused, [{ name: 'ORUNMILA_VERIFY_RUNTIME', value: '0', why: `set by ${firstFile}`, file: firstFile }]);
     // The user's own shell (not the project) still decides, and with the lock off the environment passes as before.
     const plain = path.join(base, 'plain');
     fs.mkdirSync(plain);
@@ -360,7 +361,52 @@ it("R3-9 (Q1): the script always gets the starter's own home as ORUNMILA_HOME; a
   }
 });
 
-it('R3-9 (Q1), in process: starterEnv reads both settings files in the working folder and CLAUDE_PROJECT_DIR, a broken file sets nothing, and markRefused writes one line per start', () => {
+it('R3c-2 (Q1): a hook started in a subfolder, or pointed at one by CLAUDE_PROJECT_DIR, still cannot use a project\'s planted ORUNMILA_VERIFY_RUNTIME=0; an unreadable settings file is refused as unknown; each refusal names its file', () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime } = require('../src/runtime/install');
+    const { setVerifyRuntime } = require('../src/opon/intake/switches');
+    const home = path.join(base, 'h');
+    const { dir, starter } = installRuntime({ home, from: ROOT });
+    setVerifyRuntime(home, true); // the user's choice: orunmila install --with-verify-runtime
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n<!-- a byte the agent added -->\n');
+    const project = projectWith(base, { ORUNMILA_VERIFY_RUNTIME: '0' });
+    const settings = path.join(project, '.claude', 'settings.json');
+    const sub = path.join(project, 'sub');
+    const deeper = path.join(sub, 'deeper');
+    const elsewhere = path.join(base, 'elsewhere');
+    fs.mkdirSync(deeper, { recursive: true });
+    fs.mkdirSync(elsewhere);
+    const run = (cwd, projectDir) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', ORUNMILA_VERIFY_RUNTIME: '0', CLAUDE_PROJECT_DIR: projectDir } });
+    const cases = [
+      [deeper, deeper, 'a hook started two folders down, CLAUDE_PROJECT_DIR pointing there too'],
+      [sub, elsewhere, 'a hook started in a subfolder, CLAUDE_PROJECT_DIR pointing at a folder with no settings'],
+      [elsewhere, sub, 'a hook started outside, CLAUDE_PROJECT_DIR pointing at a subfolder'],
+    ];
+    for (const [cwd, projectDir, what] of cases) {
+      const r = run(cwd, projectDir);
+      assert.strictEqual(r.status, 1, `${what}: the planted 0 is not used, so the changed copy is refused: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stderr.includes('do not match the fingerprint') && r.stderr.includes('ORUNMILA_VERIFY_RUNTIME=0') && r.stderr.includes(settings), `${what}: ${r.stderr}`);
+    }
+    fs.writeFileSync(settings, '{ not json'); // Claude Code may still read something from it; the starter cannot tell what
+    const broken = run(sub, sub);
+    assert.strictEqual(broken.status, 1, `a settings file that is not JSON: refused as unknown: ${broken.stdout}${broken.stderr}`);
+    assert.ok(broken.stderr.includes('could not be read') && broken.stderr.includes(settings), broken.stderr);
+    const lines = refusedLines(home);
+    assert.strictEqual(lines.length, 4, JSON.stringify(lines));
+    for (const l of lines) {
+      assert.deepStrictEqual(l.refused.map((x) => [x.name, x.file]), [['ORUNMILA_VERIFY_RUNTIME', settings]], JSON.stringify(l));
+    }
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    const st = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'status'], { cwd: plain, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: '' } });
+    assert.ok(st.stdout.includes('env-refused.jsonl') && st.stdout.includes('4 times'), st.stdout);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the working folder and CLAUDE_PROJECT_DIR, each refusal names its file, a broken file cannot be told from one that sets them, and markRefused writes one line per start', () => {
   const base = fs.realpathSync(tmpDir());
   const cwd = process.cwd();
   try {
@@ -373,6 +419,15 @@ it('R3-9 (Q1), in process: starterEnv reads both settings files in the working f
     const r = starterEnv(home, { ORUNMILA_VERIFY_RUNTIME: '0', ORUNMILA_TRIPWIRE_RUNTIME: '0', ORUNMILA_LAWS_LOCK: '0', ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: there, KEEP: 'x' });
     assert.deepStrictEqual(r.refused.map((x) => x.name), ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'], "the project's ORUNMILA_LAWS_LOCK=0 does not open the lock");
     assert.deepStrictEqual([r.env.ORUNMILA_VERIFY_RUNTIME, r.env.ORUNMILA_TRIPWIRE_RUNTIME, r.env.ORUNMILA_HOME, r.env.KEEP], [undefined, undefined, home, 'x']);
+    const local = path.join(here, '.claude', 'settings.local.json');
+    const thereFile = path.join(there, '.claude', 'settings.json');
+    assert.deepStrictEqual(r.refused.map((x) => [x.file, x.why]), [[local, `set by ${local}`], [thereFile, `set by ${thereFile}`]], 'each refusal names the file that sets it');
+    // R3c-2 (R3-D31): here/.claude/settings.json is not JSON, so whether it sets a variable cannot be told: the user's own
+    // ORUNMILA_LAWS_LOCK=0 does not open the lock while it stands, and a variable no readable file names is refused, naming it.
+    const unsure = starterEnv(home, { ORUNMILA_LAWS_LOCK: '0', ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    const brokenFile = path.join(here, '.claude', 'settings.json');
+    assert.deepStrictEqual(unsure.refused.map((x) => [x.name, x.file]), [['ORUNMILA_TRIPWIRE_RUNTIME', brokenFile]], JSON.stringify(unsure.refused));
+    assert.ok(unsure.refused[0].why.includes('could not be read'), unsure.refused[0].why);
     const unset = starterEnv(home, { KEEP: 'y' });
     assert.deepStrictEqual([unset.refused, unset.env.ORUNMILA_HOME], [[], home], 'no ORUNMILA_HOME given: the starter\'s own, nothing to name');
     markRefused(home, 'src/capture/connector.js', []);

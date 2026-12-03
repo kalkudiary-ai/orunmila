@@ -4988,6 +4988,11 @@ MUTANTS.push(
     from: '    if (fromProject.has(k) && out[k] !== undefined) {', to: '    if (false) {', fails: ["R3-9 (Q1): with the runtime check switched on", "R3-9 (Q1): the script always gets"] },
   { id: "R3-9-2 the script gets the environment's ORUNMILA_HOME", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
     from: '  out.ORUNMILA_HOME = home;\n', to: '', fails: ["R3-9 (Q1): the script always gets"] },
+  // R3c-2: the folders above the working folder and CLAUDE_PROJECT_DIR are read, and a file not readable as JSON is unknown.
+  { id: 'R3c-2-1 only the starting folders are read, never the folders above them', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '      if (path.dirname(d) === d) break;', to: '      break;', fails: ['R3c-2 (Q1): a hook started in a subfolder'] },
+  { id: 'R3c-2-2 a settings file not readable as JSON sets nothing', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unsure.push(file);", to: 'if (false) unsure.push(file);', fails: ['R3c-2 (Q1): a hook started in a subfolder', 'R3-9 (Q1), R3c-2, in process'] },
 );
 
 // R3-10 (Q3; O, 2026-12-03): the checker reads a session's sub-agent transcripts and names its blind spots, always.

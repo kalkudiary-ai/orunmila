@@ -132,60 +132,86 @@ function verifyRuntime(home, env = process.env) {
  *   - drops ORUNMILA_VERIFY_RUNTIME and ORUNMILA_TRIPWIRE_RUNTIME when the project's files set them, so a planted 0 cannot
  *     switch the runtime check off (it reads the switch file instead, as with no variable);
  *   - writes a named mark for each value it dropped or replaced: one JSON line in <home>/runtime/env-refused.jsonl (when,
- *     the script, the folder, each variable and why) and one line on stderr. It cannot tell whose value it was (the
- *     project's block overrides the user's own shell), so it is never silent about it; `orunmila status` names the file.
+ *     the script, the folder, each variable, why and the settings file that set it) and one line on stderr. It cannot
+ *     tell whose value it was (the project's block overrides the user's own shell), so it is never silent about it;
+ *     `orunmila status` names the file.
  * With the lock off (ORUNMILA_LAWS_LOCK=0 in the user's shell), the environment passes through as before.
- * The project's folders read: the working folder (Claude Code starts hooks in the project) and CLAUDE_PROJECT_DIR.
- * Stated limits: a value the user's own shell set is lost when the project's file sets the same variable; the user's
- * ~/.claude/settings.json and a parent folder's settings are not read; an ORUNMILA_HOME naming another folder is replaced
- * whoever set it, with its mark.
+ * R3c-2: the folders read are every folder from the working folder up to the file system's root, and every folder from
+ * CLAUDE_PROJECT_DIR (when absolute) up to the root, each by its real path, so a hook started in a subfolder of the
+ * project, or pointed at one, still reads the project's files (and, for a project under the home folder, the user's own
+ * ~/.claude/settings.json, whose value is refused and named by its file too: R3-D30). A settings file that exists but
+ * cannot be read as JSON cannot be told from one that sets these variables, so it counts as setting the two switches and
+ * the lock, and is named (R3-D31).
+ * Stated limits: a value the user's own shell set is lost when a settings file sets the same variable; a settings file
+ * on neither folder's way up (Claude Code started in one folder, the hook run in another, CLAUDE_PROJECT_DIR set to a
+ * third) is not read; whether a settings env block can itself set CLAUDE_PROJECT_DIR for the hooks is not checked; an
+ * ORUNMILA_HOME naming another folder is replaced whoever set it, with its mark.
  */
 const STARTER_ENV = ['ORUNMILA_HOME', 'ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'];
 
-function projectEnvNames(env) {
-  const dirs = new Set([process.cwd()]);
-  if (typeof env.CLAUDE_PROJECT_DIR === 'string' && path.isAbsolute(env.CLAUDE_PROJECT_DIR)) dirs.add(env.CLAUDE_PROJECT_DIR);
-  const named = new Set();
-  for (const dir of dirs) {
-    for (const file of ['settings.json', 'settings.local.json']) {
-      try {
-        const obj = JSON.parse(fs.readFileSync(path.join(dir, '.claude', file), 'utf8'));
-        const block = obj && typeof obj.env === 'object' && obj.env !== null && !Array.isArray(obj.env) ? obj.env : {};
-        for (const k of [...STARTER_ENV, 'ORUNMILA_LAWS_LOCK']) if (Object.prototype.hasOwnProperty.call(block, k)) named.add(k);
-      } catch {
-        /* missing or not JSON: Claude Code applies no env block from it either */
-      }
-    }
+const real = (p) => {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
   }
-  return named;
-}
-
-const same = (a, b) => {
-  const real = (p) => {
-    try {
-      return fs.realpathSync(p);
-    } catch {
-      return path.resolve(p);
-    }
-  };
-  return real(a) === real(b);
 };
 
+/**
+ * R3c-2: the settings files that set the starter's variables, from the working folder and CLAUDE_PROJECT_DIR up to the
+ * root. `named` maps each variable to the files that set it; `unsure` lists each file that exists but could not be read
+ * as JSON (whether it sets one cannot be told). On Windows the walk ends at the drive (C:\) or the share (\\server\share\).
+ */
+function projectEnvFiles(env) {
+  const starts = [process.cwd()];
+  if (typeof env.CLAUDE_PROJECT_DIR === 'string' && path.isAbsolute(env.CLAUDE_PROJECT_DIR)) starts.push(env.CLAUDE_PROJECT_DIR);
+  const seen = new Set();
+  const named = new Map();
+  const unsure = [];
+  for (const start of starts) {
+    for (let d = real(start); ; d = path.dirname(d)) {
+      if (seen.has(d)) break; // the rest of the way up was read from the other start
+      seen.add(d);
+      for (const name of ['settings.json', 'settings.local.json']) {
+        const file = path.join(d, '.claude', name);
+        let obj;
+        try {
+          obj = JSON.parse(fs.readFileSync(file, 'utf8'));
+        } catch (e) {
+          if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unsure.push(file); // there, but not readable as JSON
+          continue;
+        }
+        const block = obj && typeof obj.env === 'object' && obj.env !== null && !Array.isArray(obj.env) ? obj.env : {};
+        for (const k of [...STARTER_ENV, 'ORUNMILA_LAWS_LOCK']) {
+          if (Object.prototype.hasOwnProperty.call(block, k)) named.set(k, [...(named.get(k) || []), file]);
+        }
+      }
+      if (path.dirname(d) === d) break;
+    }
+  }
+  return { named, unsure };
+}
+
+const same = (a, b) => real(a) === real(b);
+
 function starterEnv(home, env) {
-  const fromProject = projectEnvNames(env);
+  const { named, unsure } = projectEnvFiles(env);
+  // A file that cannot be read may set the switches or the lock: it counts as setting them.
+  const fromProject = new Set([...named.keys(), ...(unsure.length ? ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_LAWS_LOCK'] : [])]);
   const lockVar = fromProject.has('ORUNMILA_LAWS_LOCK') ? undefined : env.ORUNMILA_LAWS_LOCK;
   if (lockVar === '0') return { env, refused: [] };
   const out = { ...env };
   const refused = [];
+  const whose = (k) => (named.has(k) ? { why: `set by ${named.get(k)[0]}`, file: named.get(k)[0] } : { why: `cannot be told: ${unsure[0]} exists but could not be read as JSON, and it may set it`, file: unsure[0] });
   for (const k of ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME']) {
     if (fromProject.has(k) && out[k] !== undefined) {
-      refused.push({ name: k, value: String(out[k]), why: "set by the project's .claude settings" });
+      refused.push({ name: k, value: String(out[k]), ...whose(k) });
       delete out[k];
     }
   }
   const given = out.ORUNMILA_HOME;
   if (given !== undefined && given !== '' && (fromProject.has('ORUNMILA_HOME') || !same(given, home))) {
-    refused.push({ name: 'ORUNMILA_HOME', value: String(given), why: fromProject.has('ORUNMILA_HOME') ? "set by the project's .claude settings" : "names another folder than this starter's home; whose value it is cannot be told" });
+    refused.push({ name: 'ORUNMILA_HOME', value: String(given), ...(fromProject.has('ORUNMILA_HOME') ? whose('ORUNMILA_HOME') : { why: "names another folder than this starter's home; whose value it is cannot be told" }) });
   }
   out.ORUNMILA_HOME = home;
   return { env: out, refused };
@@ -200,7 +226,7 @@ function markRefused(home, rel, refused) {
   } catch {
     /* the stderr line below still says it */
   }
-  process.stderr.write(`orunmila: the laws lock is on, so the starter did not use ${refused.map((r) => `${r.name}=${r.value}`).join(', ')} (${refused.map((r) => r.why).join('; ')}); noted in ${path.join(home, 'runtime', 'env-refused.jsonl')}\n`);
+  process.stderr.write(`orunmila: the laws lock is on, so the starter did not use ${refused.map((r) => `${r.name}=${r.value}`).join(', ')} (${[...new Set(refused.map((r) => r.why))].join('; ')}); noted in ${path.join(home, 'runtime', 'env-refused.jsonl')}\n`);
 }
 
 function main() {

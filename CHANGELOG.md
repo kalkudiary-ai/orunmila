@@ -69,6 +69,13 @@ new major version, and named in this file first.
   named: a line in `~/.orunmila/runtime/env-refused.jsonl`, a line on the hook's
   error output, and a line in `orunmila status`. `ORUNMILA_LAWS_LOCK=0` in your own
   shell turns this off; the project's own `ORUNMILA_LAWS_LOCK` is not read.
+  (R3c-2) The starter now reads those files in every folder from the hook's
+  working folder and `CLAUDE_PROJECT_DIR` up to the file system's root, so a hook
+  started in a subfolder, or pointed at one, is covered; a settings file that
+  exists but is not readable as JSON is treated as if it set them, and each
+  refusal names the file. Your own `~/.claude/settings.json` is among those
+  files when the project lies under your home folder, so a value set there is
+  named and not used.
 - **Three protections are now on by default (R3-3).** The laws lock
   (`ORUNMILA_LAWS_LOCK`: a project file cannot switch off or downgrade a law
   that blocks, nor switch off R1 or R7, nor switch the gate off through its

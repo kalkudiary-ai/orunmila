@@ -209,6 +209,14 @@ new major version, and named in this file first.
   real path is the home's, a link included; and a Windows path in any case
   (`c:\users\JANE`). A short form the OS names nowhere (one only typed in a
   command) is not known, since Node has no call for a short name.
+- **On macOS a long answer could reach its reader cut short (R3e-2).** A pipe
+  there takes a program's output asynchronously, and ending at once dropped
+  what it had not taken yet: `orunmila --help` piped into another program lost
+  its last lines (seen on GitHub's macOS runners with Node 18 and 20). The same
+  held for the Closeout Gate's block (Claude Code and Cursor), the prompt hook's
+  ask for the claims block, and `orunmila log delete`'s list, where a cut
+  answer is not JSON and so no block at all. Each now ends only once its
+  output is taken (a reader that never reads still ends a hook after 5 s).
 - **A session with no intake record read Unproven with no way out named (R3d-3).**
   The verdict stays Unproven (a session with no watch row is never called
   clean); the trail page's and the dashboard card's Watcher line now name the

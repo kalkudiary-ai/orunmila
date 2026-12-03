@@ -5074,6 +5074,23 @@ MUTANTS.push(
     from: '  return winPath(s) ? s.replace(/[A-Z]/g, (c) => c.toLowerCase()) : s;', to: '  return s;', fails: ['R3d-2 (F2): the home folder collapses', 'R3e-1: the home collapses in each form'] },
 );
 
+// R3e-2 (CI on macOS, node 18 and 20, run 47121080354): nothing that prints ends with process.exit before stdout has
+// taken what it wrote (a pipe on macOS takes it asynchronously): the help, log delete's list, and the three hooks' answers.
+MUTANTS.push(
+  { id: 'R3e-2-1 the help ends with process.exit', file: 'bin/orunmila.js', test: 'test/version.js',
+    from: '  process.exitCode = cmd && !HELP ? 1 : 0;\n} else COMMANDS[cmd]();', to: '  process.exit(cmd && !HELP ? 1 : 0);\n} else COMMANDS[cmd]();', fails: ['R3e-2: the help, the version'] },
+  { id: "R3e-2-2 log delete's list ends with process.exit", file: 'bin/orunmila.js', test: 'test/version.js',
+    from: '      process.exitCode = targets.length ? 1 : 0; // R3e-2', to: '      process.exit(targets.length ? 1 : 0); // R3e-2', fails: ['R3e-2: orunmila log delete'] },
+  { id: "R3e-2-3 Claude Code's gate exits at once after its answer", file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
+    from: '  exitAfterOutput(0);\n});', to: '  process.exit(0);\n});', fails: ["R3e-2: the gate's block"] },
+  { id: 'R3e-2-4 the drain wait exits at once', file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
+    from: '  if (!process.stdout.writableLength) process.exit(code);', to: '  process.exit(code);', fails: ["R3e-2: the gate's block"] },
+  { id: "R3e-2-5 Cursor's gate exits at once after its answer", file: 'src/capture/cursor/law-gate.js', test: 'test/cursor.js',
+    from: '    () => exitAfterOutput(0),\n    () => exitAfterOutput(0),', to: '    () => process.exit(0),\n    () => process.exit(0),', fails: ["R3e-2: Cursor's gate"] },
+  { id: "R3e-2-6 the capture hooks exit at once after their answer", file: 'src/capture/core.js', test: 'test/claims-block.js',
+    from: '  exitAfterOutput(0);\n}', to: '  process.exit(0);\n}', fails: ["R3e-2: the prompt hook's answer"] },
+);
+
 // F10 (the deep sweep's R3c-2 twin for the gate): the gate's settings reader walks up from its root, its working folder
 // and CLAUDE_PROJECT_DIR, and a settings file not readable as JSON counts as setting all three protection variables.
 MUTANTS.push(

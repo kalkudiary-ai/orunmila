@@ -1522,7 +1522,8 @@ function cmdLog() {
       console.log(targets.length ? 'This would permanently delete:' : `Nothing to delete in ${dir}.`);
       for (const t of targets) console.log(`  ${t}`);
       if (targets.length) console.log('Re-run as `orunmila log delete --yes` to delete. Your laws.json is kept.');
-      process.exit(targets.length ? 1 : 0);
+      process.exitCode = targets.length ? 1 : 0; // R3e-2: never process.exit after a list: a pipe may not have taken it yet
+      return;
     }
     const removed = legacy.deleteAll(dir);
     console.log(`Deleted ${removed.length} item(s) from ${dir}. Your laws.json is kept.`);
@@ -2636,15 +2637,15 @@ const COMMANDS = {
 
 // The installed version, one line, exit 0 (SECURITY.md asks a reporter to give it; OW2, LD151). `-v` and `version`
 // too, as 0.2.4 on `main` reads them (issue 2).
+// R3e-2 (CI on macOS, run 47121080354): neither ends with process.exit. On macOS a pipe takes stdout asynchronously, and
+// process.exit drops what it has not taken: the help (8.5 KB) reached its reader without its last lines. The exit code is
+// set, and the process ends once stdout has taken it all.
+const HELP = cmd === '--help' || cmd === '-h' || cmd === 'help';
 if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
   console.log(require('../package.json').version);
-  process.exit(0);
-}
-
-// R3-8 (2026-12-02): asking for help is not an error. `--help`, `-h` and `help` print the usage and exit 0, as most tools
-// do; an unknown command prints it and exits 1.
-const HELP = cmd === '--help' || cmd === '-h' || cmd === 'help';
-if (!cmd || HELP || !COMMANDS[cmd]) {
+} else if (!cmd || HELP || !COMMANDS[cmd]) {
+  // R3-8 (2026-12-02): asking for help is not an error. `--help`, `-h` and `help` print the usage and exit 0, as most
+  // tools do; an unknown command prints it and exits 1.
   console.log(`orunmila - claim-vs-reality verification for AI coding agents
 
 Usage: orunmila <command> [options]
@@ -2735,7 +2736,5 @@ Both lenses
 
 Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: review/ISSUES.md
 `);
-  process.exit(cmd && !HELP ? 1 : 0);
-}
-
-COMMANDS[cmd]();
+  process.exitCode = cmd && !HELP ? 1 : 0;
+} else COMMANDS[cmd]();

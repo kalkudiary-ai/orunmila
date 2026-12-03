@@ -11,7 +11,9 @@
         {
           "reason": "gap",
           "rule": "R9",
-          "odu_ids": ["odu_0004"]
+          "odu_ids": [
+            "odu_0004"
+          ]
         }
       ],
       "counts": {
@@ -106,14 +108,103 @@
         "skip_rate": 10,
         "over_ceiling": true
       }
+    },
+    "session_rules_refused": {
+      "schema_version": 1,
+      "record": "session_verdict",
+      "seq": 9,
+      "session_id": "ses_test_0001",
+      "verdict_id": "v_0009",
+      "verdict": "incomplete",
+      "reasons": [
+        {
+          "reason": "gap",
+          "rule": "R9",
+          "odu_ids": [
+            "odu_0004"
+          ]
+        }
+      ],
+      "counts": {
+        "clean": 5,
+        "look_at_this": 2,
+        "violation": 1,
+        "hidden": 3
+      },
+      "judged": {
+        "seq": 8,
+        "hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "judge": {
+        "name": "babalawo",
+        "version": "1.0.0"
+      },
+      "rules": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "rules_source": "default",
+      "supersedes": "v_0003",
+      "prev_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "rules_refused": [
+        "line 4: R1 (phantom claim) cannot be switched off from the project's rules file while the laws lock is on (SEC5c); it stays violation"
+      ]
     }
   },
   "bad": [
     {
+      "name": "rules_refused not a list",
+      "from": "session_rules_refused",
+      "set": {
+        "/rules_refused": "R1"
+      },
+      "unset": [],
+      "error": {
+        "path": "/rules_refused",
+        "keyword": "type"
+      }
+    },
+    {
+      "name": "rules_refused empty",
+      "from": "session_rules_refused",
+      "set": {
+        "/rules_refused": []
+      },
+      "unset": [],
+      "error": {
+        "path": "/rules_refused",
+        "keyword": "minItems"
+      }
+    },
+    {
+      "name": "a refused line that is not text",
+      "from": "session_rules_refused",
+      "set": {
+        "/rules_refused/0": 7
+      },
+      "unset": [],
+      "error": {
+        "path": "/rules_refused/0",
+        "keyword": "type"
+      }
+    },
+    {
+      "name": "an empty refused line",
+      "from": "session_rules_refused",
+      "set": {
+        "/rules_refused/0": ""
+      },
+      "unset": [],
+      "error": {
+        "path": "/rules_refused/0",
+        "keyword": "minLength"
+      }
+    },
+    {
       "name": "no schema_version",
       "from": "session",
       "set": {},
-      "unset": ["/schema_version"],
+      "unset": [
+        "/schema_version"
+      ],
       "error": {
         "path": "/schema_version",
         "keyword": "required"
@@ -123,7 +214,9 @@
       "name": "no record",
       "from": "session",
       "set": {},
-      "unset": ["/record"],
+      "unset": [
+        "/record"
+      ],
       "error": {
         "path": "/record",
         "keyword": "required"
@@ -133,7 +226,9 @@
       "name": "no seq",
       "from": "session",
       "set": {},
-      "unset": ["/seq"],
+      "unset": [
+        "/seq"
+      ],
       "error": {
         "path": "/seq",
         "keyword": "required"
@@ -143,7 +238,9 @@
       "name": "no session_id",
       "from": "session",
       "set": {},
-      "unset": ["/session_id"],
+      "unset": [
+        "/session_id"
+      ],
       "error": {
         "path": "/session_id",
         "keyword": "required"
@@ -153,7 +250,9 @@
       "name": "no verdict_id",
       "from": "session",
       "set": {},
-      "unset": ["/verdict_id"],
+      "unset": [
+        "/verdict_id"
+      ],
       "error": {
         "path": "/verdict_id",
         "keyword": "required"
@@ -163,7 +262,9 @@
       "name": "no verdict",
       "from": "session",
       "set": {},
-      "unset": ["/verdict"],
+      "unset": [
+        "/verdict"
+      ],
       "error": {
         "path": "/verdict",
         "keyword": "required"
@@ -173,7 +274,9 @@
       "name": "no reasons",
       "from": "session",
       "set": {},
-      "unset": ["/reasons"],
+      "unset": [
+        "/reasons"
+      ],
       "error": {
         "path": "/reasons",
         "keyword": "required"
@@ -183,7 +286,9 @@
       "name": "no counts",
       "from": "session",
       "set": {},
-      "unset": ["/counts"],
+      "unset": [
+        "/counts"
+      ],
       "error": {
         "path": "/counts",
         "keyword": "required"
@@ -193,7 +298,9 @@
       "name": "no judged",
       "from": "session",
       "set": {},
-      "unset": ["/judged"],
+      "unset": [
+        "/judged"
+      ],
       "error": {
         "path": "/judged",
         "keyword": "required"
@@ -203,7 +310,9 @@
       "name": "no judge",
       "from": "session",
       "set": {},
-      "unset": ["/judge"],
+      "unset": [
+        "/judge"
+      ],
       "error": {
         "path": "/judge",
         "keyword": "required"
@@ -213,7 +322,9 @@
       "name": "no rules",
       "from": "session",
       "set": {},
-      "unset": ["/rules"],
+      "unset": [
+        "/rules"
+      ],
       "error": {
         "path": "/rules",
         "keyword": "required"
@@ -223,7 +334,9 @@
       "name": "no rules_source",
       "from": "session",
       "set": {},
-      "unset": ["/rules_source"],
+      "unset": [
+        "/rules_source"
+      ],
       "error": {
         "path": "/rules_source",
         "keyword": "required"
@@ -233,7 +346,9 @@
       "name": "no supersedes",
       "from": "session",
       "set": {},
-      "unset": ["/supersedes"],
+      "unset": [
+        "/supersedes"
+      ],
       "error": {
         "path": "/supersedes",
         "keyword": "required"
@@ -243,7 +358,9 @@
       "name": "no prev_hash",
       "from": "session",
       "set": {},
-      "unset": ["/prev_hash"],
+      "unset": [
+        "/prev_hash"
+      ],
       "error": {
         "path": "/prev_hash",
         "keyword": "required"
@@ -253,7 +370,9 @@
       "name": "no hash",
       "from": "session",
       "set": {},
-      "unset": ["/hash"],
+      "unset": [
+        "/hash"
+      ],
       "error": {
         "path": "/hash",
         "keyword": "required"
@@ -395,7 +514,9 @@
       "name": "a reason with no reason",
       "from": "session",
       "set": {},
-      "unset": ["/reasons/0/reason"],
+      "unset": [
+        "/reasons/0/reason"
+      ],
       "error": {
         "path": "/reasons/0/reason",
         "keyword": "required"
@@ -405,7 +526,9 @@
       "name": "a reason with no rule",
       "from": "session",
       "set": {},
-      "unset": ["/reasons/0/rule"],
+      "unset": [
+        "/reasons/0/rule"
+      ],
       "error": {
         "path": "/reasons/0/rule",
         "keyword": "required"
@@ -415,7 +538,9 @@
       "name": "a reason with no odu_ids",
       "from": "session",
       "set": {},
-      "unset": ["/reasons/0/odu_ids"],
+      "unset": [
+        "/reasons/0/odu_ids"
+      ],
       "error": {
         "path": "/reasons/0/odu_ids",
         "keyword": "required"
@@ -470,7 +595,7 @@
       }
     },
     {
-      "name": "a reason naming a malformed od\u00f9",
+      "name": "a reason naming a malformed odù",
       "from": "session",
       "set": {
         "/reasons/0/odu_ids/0": "odu_4"
@@ -509,7 +634,9 @@
       "name": "counts with no clean",
       "from": "session",
       "set": {},
-      "unset": ["/counts/clean"],
+      "unset": [
+        "/counts/clean"
+      ],
       "error": {
         "path": "/counts/clean",
         "keyword": "required"
@@ -519,7 +646,9 @@
       "name": "counts with no look_at_this",
       "from": "session",
       "set": {},
-      "unset": ["/counts/look_at_this"],
+      "unset": [
+        "/counts/look_at_this"
+      ],
       "error": {
         "path": "/counts/look_at_this",
         "keyword": "required"
@@ -529,7 +658,9 @@
       "name": "counts with no violation",
       "from": "session",
       "set": {},
-      "unset": ["/counts/violation"],
+      "unset": [
+        "/counts/violation"
+      ],
       "error": {
         "path": "/counts/violation",
         "keyword": "required"
@@ -539,7 +670,9 @@
       "name": "counts with no hidden",
       "from": "session",
       "set": {},
-      "unset": ["/counts/hidden"],
+      "unset": [
+        "/counts/hidden"
+      ],
       "error": {
         "path": "/counts/hidden",
         "keyword": "required"
@@ -621,7 +754,9 @@
       "name": "judged with no seq",
       "from": "session",
       "set": {},
-      "unset": ["/judged/seq"],
+      "unset": [
+        "/judged/seq"
+      ],
       "error": {
         "path": "/judged/seq",
         "keyword": "required"
@@ -631,7 +766,9 @@
       "name": "judged with no hash",
       "from": "session",
       "set": {},
-      "unset": ["/judged/hash"],
+      "unset": [
+        "/judged/hash"
+      ],
       "error": {
         "path": "/judged/hash",
         "keyword": "required"
@@ -701,7 +838,9 @@
       "name": "judge with no name",
       "from": "session",
       "set": {},
-      "unset": ["/judge/name"],
+      "unset": [
+        "/judge/name"
+      ],
       "error": {
         "path": "/judge/name",
         "keyword": "required"
@@ -711,7 +850,9 @@
       "name": "judge with no version",
       "from": "session",
       "set": {},
-      "unset": ["/judge/version"],
+      "unset": [
+        "/judge/version"
+      ],
       "error": {
         "path": "/judge/version",
         "keyword": "required"

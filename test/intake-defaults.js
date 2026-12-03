@@ -113,6 +113,18 @@ it('DF1: with each set to 0, no git state, no command facts and no tripwire, and
   }
 });
 
+it("SEC5c (R3-4): with the laws lock on, each session's header says so (config.laws_lock), so the judge reads the repo's rules file under it; with it off, the field is absent", async () => {
+  const base = tmpDir();
+  try {
+    const on = await intakeRun(path.join(base, 'h1'), { ORUNMILA_LAWS_LOCK: '1' });
+    assert.strictEqual(on.header.config.laws_lock, true, JSON.stringify(on.header.config));
+    const off = await intakeRun(path.join(base, 'h0'), { ORUNMILA_LAWS_LOCK: '0' });
+    assert.strictEqual('laws_lock' in off.header.config, false, JSON.stringify(off.header.config));
+  } finally {
+    rmrf(base);
+  }
+});
+
 it('DF1: vcsMarksOn and commandFactsOn are on unless their variable is 0, and say where their answer came from', () => {
   const { vcsMarksOn, commandFactsOn } = require('../src/opon/intake/switches');
   for (const [fn, name] of [[vcsMarksOn, 'ORUNMILA_VCS_MARKS'], [commandFactsOn, 'ORUNMILA_COMMAND_FACTS']]) {

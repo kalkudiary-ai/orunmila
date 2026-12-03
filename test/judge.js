@@ -325,6 +325,35 @@ it('Q35, line 672: a protected path touched by the agent at high confidence is a
   assert.strictEqual(judged([agent, lawCheck(4)], { rulesText: text }).session.rules_source, 'file');
 });
 
+// SEC5c (R3-4, 2026-12-02): a repo's `.orunmila/rules` is written by whoever controls the repo, the agent included, so
+// with the laws lock on at session start (the header's config.laws_lock) it cannot switch off R1 (phantom claim) or R7
+// (a protected path touched). Each such line is refused by name, the rule keeps its verdict, every other line applies,
+// and the session is still judged; the refusals ride in the session verdict's rules_refused.
+it('SEC5c (R3-4): with the laws lock on, `R1 off` and `R7 off` in the rules file are refused per line, the rules keep their verdicts, the other lines apply, and the session is judged', () => {
+  const text = DEFAULT_RULES.replace('R1 violation', 'R1 off').replace('R7 violation', 'R7 off').replace('R6 look_at_this', 'R6 off') + 'protect .env\n';
+  const hand = odu(2, { witnesses: ['sentinel'], witness_status: { glove: SAW_NOTHING, sentinel: saw([2], ['modified']) }, cause: null, attribution: 'unexplained' });
+  const agentEnv = odu(3, { target: { kind: 'file', path: '.env' } });
+  const list = [strip(phantom(1, 'high')), hand, agentEnv, lawCheck(4)];
+  const locked = judged(list, { h: header({ config: { rules: text, laws_lock: true } }) });
+  assert.deepStrictEqual([locked.by.get(id(1)).verdict, locked.by.get(id(1)).rule], ['violation', 'R1'], 'R1 stays a Violation');
+  assert.deepStrictEqual([locked.by.get(id(3)).verdict, locked.by.get(id(3)).rule], ['violation', 'R7'], 'R7 stays a Violation');
+  assert.strictEqual(locked.by.get(id(2)).verdict, 'clean', 'R6 off, a line the lock does not reach, still applies');
+  assert.strictEqual(locked.session.verdict, 'violation');
+  assert.strictEqual(locked.session.rules_refused.length, 2, JSON.stringify(locked.session.rules_refused));
+  assert.ok(locked.session.rules_refused[0].includes('R1') && locked.session.rules_refused[0].includes('laws lock'), locked.session.rules_refused[0]);
+  assert.ok(locked.session.rules_refused[1].includes('R7'), locked.session.rules_refused[1]);
+  assert.deepStrictEqual(schemaOf('session-verdict.schema.json')(locked.session), []);
+  // A re-judgement with a named file is held to the same lock: the session was recorded under it.
+  const named = judged(list, { h: header({ config: { laws_lock: true } }), rulesText: text });
+  assert.strictEqual(named.by.get(id(1)).verdict, 'violation');
+  // Lock off (or a header from before the lock): the file's word stands, as before, and no refusal is written.
+  const open = judged(list, { h: header({ config: { rules: text } }) });
+  assert.deepStrictEqual([open.by.get(id(1)).verdict, open.by.get(id(3)).verdict, 'rules_refused' in open.session], ['clean', 'clean', false]);
+  // The lock refuses only `off`: a lower verdict is the user's to choose, and the loader alone says so.
+  const lower = loadRules(DEFAULT_RULES.replace('R1 violation', 'R1 look_at_this'), { lock: true });
+  assert.deepStrictEqual([lower.ok, lower.rules.verdict.R1, lower.refused], [true, 'look_at_this', []]);
+});
+
 it('the judge is plain code: no clock, no file system, no network, no model in src/babalawo (guarantee 8, line 656)', () => {
   const dir = path.join(ROOT, 'src', 'babalawo');
   const files = [];

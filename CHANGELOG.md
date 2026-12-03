@@ -35,6 +35,15 @@ new major version, and named in this file first.
   and run). Not checked: Rekor's inclusion proof (its key is not shipped); the
   check rests on the certificate chain and the identity in the certificate.
   Verified offline on the public attestation of 1.0.1, kept as a test fixture.
+- **A project's rules file can no longer switch off the two rules that catch a
+  lie and a protected path touched, while the laws lock is on (SEC5c).** A
+  repository's `.orunmila/rules` can be written by anyone who controls the
+  repository, the agent included. With the laws lock on at session start (the
+  session header now says so, `config.laws_lock`), a line `R1 off` (phantom
+  claim) or `R7 off` (protected path touched) is refused by name, the rule keeps
+  its verdict, every other line still applies, and the session is still judged;
+  the refused lines are listed in the session verdict (`rules_refused`). A lower
+  verdict than the default stays the file's to choose.
 
 ### Added
 

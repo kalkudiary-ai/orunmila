@@ -170,6 +170,13 @@
       "$comment": "brief v4 lines 283, 664, 684; agent's choice, Q34",
       "enum": ["header", "default", "file"]
     },
+    "rules_refused": {
+      "description": "The lines of the rules file the judge refused and judged without, each naming its line and rule: with the laws lock on at session start (the header's config.laws_lock), a line that switches off R1 (phantom claim) or R7 (a protected path touched); the rule kept its verdict and every other line applied. Absent when no line was refused.",
+      "$comment": "agent's proposal SEC5c (LD415's A5 class; R3-4, 2026-12-02): a repo's rules file can be written by the agent, so it cannot switch off the two rules that catch a lie and a protected path touched",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "supersedes": {
       "description": "null, or the earlier session verdict a later judgement replaces.",
       "$comment": "brief v4 line 684",

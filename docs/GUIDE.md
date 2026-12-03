@@ -113,7 +113,11 @@ have already chosen (`orunmila install --without-updates` turns it off,
 that check asks (`--registry default` goes back to npm's public one); the daily
 check never takes a registry from the environment, which a project's settings
 file can set for every hook, while `orunmila update` by hand reads
-`ORUNMILA_REGISTRY` first. Hooks written by
+`ORUNMILA_REGISTRY` first. Either way, a newer version is downloaded only after
+its npm provenance attestation shows it was published from a GitHub Actions run
+of `https://github.com/RevSheggs/orunmila`, Orunmila's trusted publisher; a
+version without that proof is refused undownloaded, and the words say how to
+install it by hand with npm if you trust it. Hooks written by
 an Orunmila from before the starter name that version's own files: after you
 install the newer package, `orunmila install` moves each of them onto the starter
 in place (its event, matcher and arguments kept) and adds none. Hooks that name a

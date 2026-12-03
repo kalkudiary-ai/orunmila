@@ -81,7 +81,10 @@ turns it off. Say so when you install it: it is Orunmila's one internet call.
 That daily check asks npm's public registry, or the one `orunmila install
 --registry URL` named, and never a registry from the environment (a project's
 settings file can set one for every hook); `orunmila update` by hand reads
-`ORUNMILA_REGISTRY` as before.
+`ORUNMILA_REGISTRY` as before. Either way a version is downloaded only after its
+npm provenance shows it was published from a GitHub Actions run of
+`RevSheggs/orunmila`, the one trusted publisher; otherwise it is refused and the
+words say how to install it by hand with npm.
 
 ## Using the Stain Map
 

@@ -21,6 +21,20 @@ new major version, and named in this file first.
   `~/.orunmila/runtime/last-update` names the registry asked. `orunmila update`
   by hand, in your own shell, reads `ORUNMILA_REGISTRY` first, as before, then
   the named registry, then npm's own setting.
+- **`orunmila update` checks who published a version before downloading a byte of
+  it (SEC8).** npm serves a provenance attestation for each version published
+  with provenance; the updater now fetches it and checks, with Node's own crypto
+  and Sigstore's public root certificates shipped in the package, that its
+  certificate chains to those roots, names a GitHub Actions run of
+  `https://github.com/RevSheggs/orunmila` under GitHub's identity provider, signs
+  the statement, and that the statement attests the exact package the registry
+  offers. A version with no attestation, or one another publisher signed, is
+  refused and never downloaded; the words name the way round (`npm install -g
+  orunmila@<version>`, then `orunmila install`). Each switch's record in
+  `~/.orunmila/updates.jsonl` now names the publisher (its repository, workflow
+  and run). Not checked: Rekor's inclusion proof (its key is not shipped); the
+  check rests on the certificate chain and the identity in the certificate.
+  Verified offline on the public attestation of 1.0.1, kept as a test fixture.
 
 ### Added
 

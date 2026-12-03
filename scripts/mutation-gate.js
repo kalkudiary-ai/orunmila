@@ -3534,7 +3534,7 @@ MUTANTS.push(
     id: 'PM2c1-4 a switch is not recorded',
     file: 'src/runtime/update.js',
     test: 'test/update.js',
-    from: "  recordUpdate(home, { from, to: latest, integrity, self_check: 'pass', switched: true });\n",
+    from: "  recordUpdate(home, { from, to: latest, integrity, self_check: 'pass', switched: true, publisher: identity });\n",
     to: '',
     fails: ['PM2c1: a newer version offered'],
   },

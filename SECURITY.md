@@ -40,7 +40,14 @@ orunmila is designed to minimise its own attack surface:
   environment: a project's `.claude/settings.json` can set an environment
   variable for every hook, and must not be able to point the check at a
   registry of its choosing (SEC7). The request carries the package's name and nothing
-  else: no session data, nothing that identifies you or your machine. The
+  else: no session data, nothing that identifies you or your machine. Before a
+  byte of a newer version is downloaded, the updater fetches the registry's
+  provenance attestation for it and checks, with Node's own crypto and the
+  Sigstore root certificates shipped in the package, that it was signed from a
+  GitHub Actions run of `https://github.com/RevSheggs/orunmila` (Orunmila's
+  trusted publisher on npmjs.com) and attests that version's digest; a version
+  without that proof is refused and never downloaded, and the words name the way
+  round (`npm install -g orunmila@<version>`, then `orunmila install`) (SEC8). The
   download is checked against the integrity hash the registry gives, and the
   new version's self-check must pass before Orunmila switches to it, which it
   does only while no session is being recorded. Each switch, and each refused
@@ -53,7 +60,10 @@ orunmila is designed to minimise its own attack surface:
   nothing reaches the network unless you run `orunmila update` yourself.
   Orunmila does not need the internet to work, only to stay up to date. The
   code is one file, `src/runtime/registry.js`, and a test fails if anything
-  else in the package reaches the network.
+  else in the package reaches the network. The publisher check
+  (`src/runtime/publisher.js`) reads the attestation offline; it does not verify
+  Rekor's inclusion proof (Rekor's key is not shipped), so it rests on the
+  certificate chain and the identity Fulcio put in the certificate.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
   It does not modify your source files. It writes only to its own data dir and
   to report files you explicitly ask for.

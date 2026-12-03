@@ -592,6 +592,11 @@ One update of Orunmila by itself: the version it ran and the one it was offered,
 | `integrity` | string | yes | npm's integrity hash of the package checked, in the registry's own form (Subresource Integrity: the algorithm, a dash, the digest in base64). | agent's proposal Q44 (a), approved by O (LD299): npm's integrity hash |
 | `self_check` | one of `"pass"`, `"fail"` | yes | The new version's self-check: pass, or fail (it is then not switched to). | agent's proposal Q44 (a), approved by O (LD299): the self-check's result |
 | `switched` | boolean | yes | Whether Orunmila now runs the new version. | agent's choice, LD329 |
+| `publisher` | object | no | Who published the version, as its provenance attestation named them, checked before the download (SEC8): the source repository, the workflow and the run that published it, and the identity provider that vouched for them. Absent on a record from before the check, or on a failed self-check. | agent's proposal SEC8 (LD420, O: "build"; R3-2, 2026-12-02): npm's SLSA provenance attestation, its Sigstore certificate chained to Sigstore's public roots; the trusted publisher is a GitHub Actions run of https://github.com/RevSheggs/orunmila |
+| `publisher.repository` | string | yes | The source repository the certificate names (Fulcio's source repository URI extension). | agent's proposal SEC8 (LD420; R3-2, 2026-12-02) |
+| `publisher.workflow` | string or null | no | The workflow reference the certificate names (its subject alternative name URI); null when it names none. | agent's proposal SEC8 (LD420; R3-2, 2026-12-02) |
+| `publisher.run` | string or null | no | The run that published it, when the certificate names one (Fulcio's run invocation URI extension); else null. | agent's proposal SEC8 (LD420; R3-2, 2026-12-02) |
+| `publisher.issuer` | string | yes | The identity provider that vouched for the run: GitHub Actions' OIDC issuer. | agent's proposal SEC8 (LD420; R3-2, 2026-12-02) |
 | `prev_hash` | string | yes | The previous record's hash. | brief v4 line 248; spec/hash-chain.md |
 | `hash` | string | yes | This record's own hash. | brief v4 line 248; spec/hash-chain.md |
 

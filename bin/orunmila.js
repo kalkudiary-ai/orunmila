@@ -2500,7 +2500,9 @@ Both lenses
                                                   (the per-session logs the intake writes, in ~/.orunmila/sessions/)
   orunmila verify --updates                       check the update log (~/.orunmila/updates.jsonl): each update, chained
   orunmila update                                 bring the copy in ~/.orunmila up to npm's latest; switched only while
-                                                  no session is held (the one network call: the package's name is sent)
+                                                  no session is held (the one network call: the package's name is sent);
+                                                  a version not published by Orunmila's publisher (its npm provenance
+                                                  names a GitHub Actions run of RevSheggs/orunmila) is refused undownloaded
   orunmila intake run|start|status|stop|keep      the intake server, one per machine (install --intake sends to it);
                                                   keep runs it and starts it again after a crash
   orunmila intake agent install|uninstall|status  keep the intake running at login: a launch agent on macOS, a script

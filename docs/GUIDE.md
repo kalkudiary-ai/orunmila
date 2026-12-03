@@ -1132,6 +1132,13 @@ local; only the **rendered copy** is sanitised, by two independent passes:
   masked inside any command string too. `orunmila html`/`trail` print exactly
   what's being hidden so it's never a silent gap.
 
+Both passes cover the sentences under the page's header too (the witness gap,
+the judge's line, the Watcher, skipped-by-design and outside-folder sentences),
+the dashboard's cards, its session page and `/api/sessions`, and
+`orunmila report --verdicts` in text, HTML and JSON (its notice goes to stderr;
+`--no-redact-home` keeps full paths there too). A Windows home is matched with
+either separator and either case of drive letter.
+
 ```bash
 printf 'secret/\n.env\n' > .orunmila/redact   # hide anything under secret/ and any .env
 node bin/orunmila.js trail                      # report now redacts those, collapses ~

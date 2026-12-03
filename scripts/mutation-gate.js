@@ -5001,7 +5001,7 @@ MUTANTS.push(
 );
 
 // R3d-1 (F1, fix round 3d): the trailer and the pages' judge line read a clean verdict through the watch proof, as the
-// report does.
+// report does. R3d-2 (F2): the session facts and the session report get the trail rows' redaction.
 MUTANTS.push(
   { id: "R3d-1-1 a judge's clean is taken as it is, watch or no watch", file: 'src/opon/watch/proof.js', test: 'test/trailer.js',
     from: "  return verdict === 'clean' && !(watch && watch.proven === true) ? 'unproven' : verdict;", to: '  return verdict;', fails: ['R3d-1 (F1)'] },
@@ -5009,6 +5009,16 @@ MUTANTS.push(
     from: "  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir) : null;", to: '  const watch = { proven: true };', fails: ['R3d-1 (F1)'] },
   { id: "R3d-1-3 the pages' judge line reads no watch rows", file: 'src/render/session-facts.js', test: 'test/watch-proof.js',
     from: 'report.verdictLine(verdicts, { watch })', to: 'report.verdictLine(verdicts, { watch: { proven: true } })', fails: ['R3d-1 (F1): session facts'] },
+  { id: "R3d-2-1 the trail page's session facts are not redacted", file: 'bin/orunmila.js', test: 'test/redact.js',
+    from: "  const f = facts === undefined ? undefined : require('../src/render/redact').redactFacts(facts, { home, root: process.cwd() });", to: '  const f = facts;', fails: ['R3d-2 (F2): end to end, the trail page'] },
+  { id: 'R3d-2-2 the report --verdicts model is not redacted', file: 'bin/orunmila.js', test: 'test/redact.js',
+    from: '  const rep = redact.redactDeep(buildReport(', to: '  const rep = ((x) => x)(buildReport(', fails: ['R3d-2 (F2): end to end, the trail page'] },
+  { id: "R3d-2-3 the dashboard's cards are not redacted", file: 'bin/dashboard.js', test: 'test/redact.js',
+    from: '    const facts = redactDeep(sessionFacts(ORUNMILA_HOME, id), R);', to: '    const facts = sessionFacts(ORUNMILA_HOME, id);', fails: ["R3d-2 (F2): end to end, the dashboard"] },
+  { id: 'R3d-2-4 a Windows home is matched with its drive letter in one case only', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '    else if (i === 0 && h[1] === \':\' && /[A-Za-z]/.test(ch)) src += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;', to: '    else if (false) src += ch;', fails: ['R3d-2 (F2): the home folder collapses'] },
+  { id: 'R3d-2-5 the home collapses without a folder boundary', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: "(?=$|[\\\\\\\\/\\\\s'\"\\`),;:<>|&\\\\]]|\\\\.(?:$|\\\\s))", to: '', fails: ['R3d-2 (F2): the home folder collapses'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

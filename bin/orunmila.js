@@ -1115,7 +1115,15 @@ function cmdReportVerdicts() {
   const parse = (t) => t.split('\n').slice(0, -1).map((l) => JSON.parse(l));
   const q = checkLog(dir, 'quarantine');
   const quarantined = q.records.filter((r) => !(r.part === 1 && r.line === 1) && !(r.part > 1 && r.line === 1)).length;
-  const rep = buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, diffs });
+  // R3d-2 (F2): the report's sentences are the pages' (the witness gap, the watch's), so they get the pages' redaction:
+  // the home folder as ~ (--no-redact-home keeps it) and `.orunmila/redact`, in text, HTML and JSON alike; the notice goes
+  // to stderr, so stdout stays the report.
+  const redact = require('../src/render/redact');
+  const home2 = !args.includes('--no-redact-home');
+  const R = redact.buildRedactor({ home: home2, root: process.cwd() });
+  const rep = redact.redactDeep(buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, diffs }), R);
+  if (R.redactList.length) process.stderr.write(`Redacting ${R.redactList.length} path pattern(s) from the report (.orunmila/redact): ${R.redactList.join(', ')}\n`);
+  if (home2) process.stderr.write('Home-directory prefix collapsed to ~ in the report (disable with --no-redact-home).\n');
   const html = flag('html', null);
   if (html) {
     fs.writeFileSync(html, renderHtml(rep));
@@ -1158,14 +1166,17 @@ function cmdReport() {
 // default; --no-redact-home opts out) and apply any `.orunmila/redact` list, on
 // COPIES of the models. The event log stays complete; only the SHARED report is
 // sanitised. Reports the effective redact list so what's hidden is never a mystery.
-function applyRedaction(reports, trail) {
+// R3d-2 (F2): and the session facts the page shows under its header (the witness gap, the judge's line, the watch's
+// sentences and names), which reached the page raw before.
+function applyRedaction(reports, trail, facts = undefined) {
   const home = !args.includes('--no-redact-home');
   const { reports: r, trail: t, redactList } = redactForRender(reports, trail, { home, root: process.cwd() });
   if (redactList.length) {
     console.log(`Redacting ${redactList.length} path pattern(s) from the report (.orunmila/redact): ${redactList.join(', ')}`);
   }
   if (home) console.log('Home-directory prefix collapsed to ~ in the report (disable with --no-redact-home).');
-  return { reports: r, trail: t };
+  const f = facts === undefined ? undefined : require('../src/render/redact').redactFacts(facts, { home, root: process.cwd() });
+  return { reports: r, trail: t, facts: f };
 }
 
 function cmdHtml() {
@@ -1243,8 +1254,8 @@ function cmdTrail() {
     return;
   }
 
-  const { reports, trail } = applyRedaction(rawReports, rawTrail);
-  const html = renderSessionHtml(sessionId, reports, trail, sessionFactsOf(sessionId));
+  const { reports, trail, facts } = applyRedaction(rawReports, rawTrail, sessionFactsOf(sessionId));
+  const html = renderSessionHtml(sessionId, reports, trail, facts);
   const suffix = fromArchive ? `-archive-${fromArchive}` : '';
   const outPath = flag('out', path.join(process.cwd(), `orunmila-trail-${sessionId}${suffix}.html`));
   fs.writeFileSync(outPath, html);
@@ -2693,7 +2704,7 @@ Both lenses
                                                   in the Startup folder on Windows (it runs orunmila intake keep)
   orunmila replay <session-folder> [--expect file]  the Opon's settled groups for a session log, replayed (Phase 2)
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
-  orunmila report --verdicts --session ID [--html FILE] [--json]
+  orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
                                                   the session report: top line (Unproven when the log does not show the
                                                   Sentinel watching), the share of the agent's edits inside the watched
                                                   folders both witnesses recorded, each finding naming both witnesses

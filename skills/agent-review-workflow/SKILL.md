@@ -106,7 +106,8 @@ teammate. It is sanitised on render by default — the home directory collapses 
 `~` so the OS username doesn't ride along — and any path listed in
 `.orunmila/redact` is masked in the grid, the trail, the lineage edges and inside
 command strings. The report prints exactly what it is hiding, so it is never a
-silent gap.
+silent gap. `orunmila report --verdicts` (text, `--html` and `--json`) is sanitised
+the same way, its file and folder names included.
 
 ```bash
 printf 'secret/\n.env\n' > .orunmila/redact

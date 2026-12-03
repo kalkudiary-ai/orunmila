@@ -174,6 +174,17 @@ new major version, and named in this file first.
   clean whose watch rows do not prove the Sentinel watching reads
   `Orunmila-Verdict: unproven (judge: clean, …)` and "Unproven (the judge found it
   Clean, but no watch row proves the Sentinel was watching)".
+- **The trail page and the dashboard printed full home-folder paths, though both
+  say the home prefix is collapsed to `~` (R3d-2).** The sentences under the
+  header (the witness gap, the judge's line, the Watcher, skipped-by-design and
+  outside-folder sentences, which name files and folders) reached the page raw,
+  and so did the dashboard's cards, its session page and `/api/sessions`. Every
+  one now goes through the trail rows' redaction (home as `~`, your
+  `.orunmila/redact` list), and so does `orunmila report --verdicts` in text,
+  HTML and JSON, whose sentences are the same (`--no-redact-home` keeps full
+  paths; the notice goes to stderr). The home is now matched on a folder
+  boundary (`/home/jane` no longer eats the start of `/home/janet`), with either
+  separator and either case of a Windows drive letter.
 
 ### Changed
 

@@ -67,9 +67,31 @@ function escapeRe(s) {
 }
 
 /**
+ * R3d-2 (F2): the home folder as it can appear in text: either separator between its parts, and on Windows the drive
+ * letter in either case (`C:\Users\jane`, `c:/Users/jane`), ending on a folder boundary (so `/home/jane` never eats
+ * the start of `/home/janet`). Null for a home at a file system root (`/`, `C:\`), which would collapse every path.
+ */
+function homePattern(homeDir) {
+  const h = String(homeDir || '').replace(/[\\/]+$/, '');
+  if (!h || /^[A-Za-z]:$/.test(h)) return null;
+  let src = '';
+  for (let i = 0; i < h.length; i++) {
+    const ch = h[i];
+    if (ch === '/' || ch === '\\') src += '[\\\\/]';
+    else if (i === 0 && h[1] === ':' && /[A-Za-z]/.test(ch)) src += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;
+    else src += escapeRe(ch);
+  }
+  return new RegExp(`${src}(?=$|[\\\\/\\s'"\`),;:<>|&\\]]|\\.(?:$|\\s))`, 'g');
+}
+
+/** A path's form for comparing with the home: `/` separators, a drive letter lower case. */
+const homeForm = (p) => String(p).replace(/\\/g, '/').replace(/^([A-Za-z]):/, (m, d) => `${d.toLowerCase()}:`);
+
+/**
  * Build a redactor for a given project root + options.
- *   opts.home   collapse the home-dir prefix to '~' (default true)
- *   opts.root   project root to read .orunmila/redact from (default process.cwd())
+ *   opts.home     collapse the home-dir prefix to '~' (default true)
+ *   opts.root     project root to read .orunmila/redact from (default process.cwd())
+ *   opts.homeDir  the home folder to collapse (default os.homedir(); R3d-2: a test names a made-up one)
  * Returns { path, text, redactList } — `path` redacts a single path-like string,
  * `text` masks listed fragments inside a longer string, `redactList` is the
  * effective list (so callers can report what's being hidden, like status does
@@ -78,19 +100,19 @@ function escapeRe(s) {
 function buildRedactor(opts = {}) {
   const home = opts.home !== false; // default on
   const root = opts.root || process.cwd();
-  const homeDir = os.homedir();
+  const homeDir = opts.homeDir !== undefined ? opts.homeDir : os.homedir();
+  const homeRe = homePattern(homeDir);
   const redactList = readRedactList(root);
 
-  // Collapse an absolute home-dir path to ~ (both separators, case-sensitive
-  // path body but tolerant of the platform's slash).
+  // Collapse an absolute home-dir path to ~ (either separator, and a Windows drive letter in either case, R3d-2).
   function collapseHome(s) {
-    if (!home || !s || !homeDir) return s;
+    if (!home || !s || !homeRe) return s;
     // Normalise separators only for the comparison, preserve the original style.
-    const sNorm = s.replace(/\\/g, '/');
-    const hNorm = homeDir.replace(/\\/g, '/');
+    const sNorm = homeForm(s);
+    const hNorm = homeForm(String(homeDir).replace(/[\\/]+$/, ''));
     if (sNorm === hNorm) return '~';
     if (sNorm.startsWith(hNorm + '/')) {
-      return '~/' + sNorm.slice(hNorm.length + 1);
+      return '~/' + s.replace(/\\/g, '/').slice(hNorm.length + 1);
     }
     return s;
   }
@@ -118,13 +140,8 @@ function buildRedactor(opts = {}) {
   function redactText(s) {
     if (s == null) return s;
     let out = String(s);
-    if (home && homeDir) {
-      // Replace bare home-dir occurrences anywhere in the string.
-      const variants = [homeDir, homeDir.replace(/\\/g, '/')];
-      for (const v of variants) {
-        if (v) out = out.split(v).join('~');
-      }
-    }
+    // Replace bare home-dir occurrences anywhere in the string, on a folder boundary (R3d-2).
+    if (home && homeRe) out = out.replace(homeRe, '~');
     for (const frag of redactList) {
       const f = String(frag).replace(/\/+$/, '');
       if (!f) continue;
@@ -252,4 +269,22 @@ function redactForRender(reports, trail, opts = {}) {
   };
 }
 
-module.exports = { buildRedactor, readRedactList, redactReports, redactTrail, redactForRender, PLACEHOLDER };
+/**
+ * R3d-2 (F2, fix round 3d): every string in a model through the text redactor, on a copy: the session facts the trail
+ * page and the dashboard show (the witness gap, the judge's line, the watch's sentences, roots and name lists), and the
+ * session report (`report --verdicts`), whose sentences are the same. Keys and numbers are kept as they are.
+ *   redactDeep(value, R) -> the copy;  redactFacts(facts, opts) -> the copy, with a redactor built from `opts`
+ */
+function redactDeep(v, R) {
+  if (typeof v === 'string') return R.text(v);
+  if (Array.isArray(v)) return v.map((x) => redactDeep(x, R));
+  if (v && typeof v === 'object') {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) out[k] = redactDeep(x, R);
+    return out;
+  }
+  return v;
+}
+const redactFacts = (facts, opts = {}) => redactDeep(facts, buildRedactor(opts));
+
+module.exports = { buildRedactor, readRedactList, redactReports, redactTrail, redactForRender, redactDeep, redactFacts, PLACEHOLDER };

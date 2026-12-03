@@ -182,7 +182,8 @@ writes its own watch rows to the event log (a row when it starts, a heartbeat
 each minute, a row when it stops, each naming the folder by its real path), and
 the hooks record each session's working folder, so a session the intake did not
 record can still read **Clean**: only when the rows show the Sentinel watching
-the session's project folder at the time of every agent edit inside it. An edit
+the session's project folder at the time of every agent edit inside it and of
+every command the agent ran (a command can change files). An edit or a command
 at a time no row covers (the watcher not started yet, stopped, or killed with no
 row for more than twice the heartbeat plus 5 s) makes the session **Unproven**,
 and the trail page names each such edit. `ORUNMILA_WATCH_ROWS=0` turns the rows

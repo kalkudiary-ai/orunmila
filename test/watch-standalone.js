@@ -227,6 +227,55 @@ it('W-D4: readEvents leaves out a half-written line, keeps what it read while th
   }
 });
 
+it('W-D11: on the watch route a command the agent ran at a time no row covers is unproven too (a command can change files); one run while watched is proven', () => {
+  const { watchFromEvents } = require('../src/opon/watch/from-events');
+  const { base, root, watch, prompt } = scene();
+  const cmd = (s, text) => ({ ts: ts(s), session_id: SID, turn_id: 't1', agent: 'claude-code', source: 'hook', type: 'command_run', command: text, exit_code: 0, cwd: root });
+  try {
+    // The cold verify's case: a shell write, no file-edit tool, before any watcher ran; rows only later in the log.
+    const before = watchFromEvents([prompt(1), cmd(2, 'echo hi > notes.txt'), watch(500, 'started'), watch(560, 'tick')], SID);
+    assert.strictEqual(before.proven, false, before.sentence);
+    assert.deepStrictEqual(before.unproven_commands, ['echo']);
+    assert.ok(before.sentence.startsWith('Watcher: unproven for 1 agent command: at its time no row shows the Sentinel watching (the command echo).'), before.sentence);
+    const after = watchFromEvents([watch(0, 'started'), watch(10, 'exited'), prompt(20), cmd(21, 'echo hi > notes.txt')], SID);
+    assert.strictEqual(after.proven, false, 'a command after the watcher stopped');
+    const during = watchFromEvents([watch(0, 'started'), prompt(5), cmd(6, 'echo hi > notes.txt'), watch(60, 'tick')], SID);
+    assert.strictEqual(during.proven, true, during.sentence);
+    assert.ok(during.sentence.includes('whenever the agent edited a file in it or ran a command'), during.sentence);
+    const { watchProof } = require('../src/opon/watch/proof');
+    const intake = watchProof({ header: { project_root: root, config: { exclusions: [] } }, marks: [{ source: 'hook', target: { kind: 'command', text: 'echo x' }, says: 'exited', mono_ns: '5', detail: {} }, { source: 'process', target: { kind: 'process', name: 'sentinel' }, says: 'started', mono_ns: String(10n ** 12n), detail: { root, watchers: 1, beat_ms: 60000 } }] });
+    assert.strictEqual(intake.proven, true, "the intake route's rule is unchanged: its rows are the session's own");
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('W-D9 (corrected): after a prune the kept session stays proven: the row that opens its watch is kept', () => {
+  const { watchFromEvents } = require('../src/opon/watch/from-events');
+  const { base, watch, prompt, write } = scene();
+  const home = path.join(base, 'home');
+  const prev = process.env.ORUNMILA_HOME;
+  process.env.ORUNMILA_HOME = home;
+  delete require.cache[require.resolve('../src/store/eventlog')];
+  try {
+    const eventlog = require('../src/store/eventlog');
+    fs.mkdirSync(home, { recursive: true });
+    const old = { ...prompt(1), session_id: 'ses_old' };
+    const evs = [watch(0, 'started'), old, prompt(30), write(40, 'a.js'), watch(60, 'tick')];
+    fs.writeFileSync(path.join(home, 'events.jsonl'), evs.map((e) => JSON.stringify(e) + '\n').join(''));
+    assert.strictEqual(watchFromEvents(eventlog.readAll(), SID).proven, true, 'proven before the prune');
+    eventlog.pruneToRecentSessions(1);
+    const left = eventlog.readAll();
+    assert.ok(!left.some((e) => e.session_id === 'ses_old'), 'the old session went');
+    assert.strictEqual(watchFromEvents(left, SID).proven, true, 'still proven after it: ' + JSON.stringify(left.map((e) => [e.type, e.says || ''])));
+  } finally {
+    if (prev === undefined) delete process.env.ORUNMILA_HOME;
+    else process.env.ORUNMILA_HOME = prev;
+    delete require.cache[require.resolve('../src/store/eventlog')];
+    rmrf(base);
+  }
+});
+
 // --- every surface reads the same answer ----------------------------------------
 
 it('W-D4: with no intake log, the session facts (trail page, orunmila html, the dashboard) read the rows from the event log: Clean when proven, Unproven when not', () => {
@@ -290,7 +339,7 @@ it('W-D9: prune keeps the watch rows from the earliest kept event on, so a kept 
     const res = eventlog.pruneToRecentSessions(1);
     assert.deepStrictEqual(res.removedSessions, ['old']);
     const left = eventlog.readAll();
-    assert.deepStrictEqual(left.map((x) => [x.type, x.says || x.session_id]), [['user_prompt', 'new'], ['sentinel_watch', 'tick']], 'rows before the kept window go; the one in it stays');
+    assert.deepStrictEqual(left.map((x) => [x.type, x.says || x.session_id, x.ts]), [['sentinel_watch', 'tick', ts(60)], ['user_prompt', 'new', ts(100)], ['sentinel_watch', 'tick', ts(120)]], 'rows before the kept window go, but the last one before it (it opens the watch covering the window), and the one in it stay');
   } finally {
     if (prev === undefined) delete process.env.ORUNMILA_HOME;
     else process.env.ORUNMILA_HOME = prev;

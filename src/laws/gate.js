@@ -67,7 +67,8 @@
  * This runs on every turn of every session. It must never hang, never throw and
  * never lose the user their work. Any error at all exits 0 silently: a broken
  * law engine is allowed to stop enforcing, and never allowed to stop the agent.
- * ORUNMILA_LAWS=off disables it outright.
+ * ORUNMILA_LAWS=off disables it outright, unless the laws lock is on and the
+ * value came from the repository's own .claude settings (Q15, repo-env.js).
  */
 
 const fs = require('fs');
@@ -78,6 +79,8 @@ const { evaluateTurn } = require('./evaluate');
 const { factsLine } = require('./facts');
 // Strict proof (ORUNMILA_STRICT_PROOF=1): a green claim needs a proof of pass.
 const { strictProofEnabled } = require('./proof');
+// Q15 (R3-5): a protection variable the repo's own .claude settings set is read as unset under the laws lock.
+const { gateEnv } = require('./repo-env');
 
 const DEFAULT_BLOCK_BUDGET = 2;
 const FACTS_HEAD = 'orunmila facts (from the records, not your prose): ';
@@ -178,8 +181,8 @@ function liveGateCounts(sessionId, { claims = null } = {}) {
   return counts;
 }
 
-function blockBudget() {
-  const raw = parseInt(process.env.ORUNMILA_LAW_BLOCK_BUDGET || '', 10);
+function blockBudget(env = process.env) {
+  const raw = parseInt(env.ORUNMILA_LAW_BLOCK_BUDGET || '', 10);
   return Number.isInteger(raw) && raw >= 0 ? raw : DEFAULT_BLOCK_BUDGET;
 }
 
@@ -339,7 +342,7 @@ function renderFindings(findings, { blocking }) {
  * null when there is nothing to say — the overwhelmingly common case, and the
  * one that must cost nothing.
  */
-function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null }) {
+function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [] }) {
   // With the switch on, the facts line comes first, ahead of any finding, and
   // stands alone on a turn with none. Everything after it is unchanged, and a
   // fault in the facts line drops the line, never a finding.
@@ -352,7 +355,10 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   const withFacts = (text) => (facts ? `${facts}\n\n${text}` : text);
   const factsOnly = facts ? { hookSpecificOutput: { hookEventName: 'Stop', additionalContext: facts } } : null;
 
-  const { laws, errors: lawErrors = [] } = loadLaws({ root });
+  // Q15 (R3-5): `lock` and `budgetGiven` as runGate read them; `envNotes`, each repo-set variable it refused, recorded first.
+  const loaded = loadLaws({ root, lock });
+  const laws = loaded.laws;
+  const lawErrors = [...envNotes, ...(loaded.errors || [])];
   const active = activeLaws(laws);
   if (!active.length) {
     onCheck({ findings: [], lawErrors });
@@ -379,7 +385,7 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   }
 
   const state = readState(sessionId, turnId);
-  const budget = blockBudget();
+  const budget = budgetGiven === undefined ? blockBudget() : budgetGiven;
   // The budget is spent per prompt (see the loop-trap note); the turn's own
   // file still records the blocks made in that turn.
   const spent = promptId ? readState(sessionId, promptId).blocks : state.blocks;
@@ -426,7 +432,10 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
     }
   };
   try {
-    if (String(process.env.ORUNMILA_LAWS || '').toLowerCase() === 'off') {
+    // Q15 (R3-5): with the laws lock on, a protection variable the repo's .claude settings set is read as unset.
+    const g = gateEnv(process.env, root || process.cwd());
+    const envNotes = g.refused.map((k) => `${k} is set by this repository's .claude settings (its env block, which the agent can write); with the laws lock on the gate reads it as unset (Q15)`);
+    if (String(g.env.ORUNMILA_LAWS || '').toLowerCase() === 'off') {
       report({ skipped: 'the law gate is switched off (ORUNMILA_LAWS=off)' });
       return null;
     }
@@ -497,6 +506,9 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
       receipts,
       open,
       priorEvents,
+      lock: g.lock,
+      budget: blockBudget(g.env),
+      envNotes,
     });
   } catch (e) {
     // A broken law engine may stop enforcing. It may never stop the agent.

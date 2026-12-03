@@ -93,7 +93,7 @@ function applyPatch(law, entry, source) {
  * (path, whether it existed, how many laws it contributed) so `orunmila laws`
  * and the installer can show the user exactly what is in force and from where.
  */
-function loadLaws({ root, includeCanon = true } = {}) {
+function loadLaws({ root, includeCanon = true, lock: lockGiven } = {}) {
   const paths = lawPaths({ root });
   const files = [];
   if (includeCanon) files.push({ key: 'canon', layer: 4, file: paths.canon });
@@ -106,7 +106,8 @@ function loadLaws({ root, includeCanon = true } = {}) {
   // SEC5 (LD415; the red team's A5), with ORUNMILA_LAWS_LOCK=1 only (off by default): the ids that block in the canon,
   // which a project file may then not switch off, downgrade or redefine; only the user's own file may, as the judge's
   // locked rules. Off, every layer may, as before.
-  const lock = process.env.ORUNMILA_LAWS_LOCK === '1';
+  // Q15 (R3-5): the gate passes the lock it read with a repo settings file's own value of it left out (repo-env.js).
+  const lock = typeof lockGiven === 'boolean' ? lockGiven : process.env.ORUNMILA_LAWS_LOCK === '1';
   let locked = null;
 
   for (const { key, layer, file } of files) {

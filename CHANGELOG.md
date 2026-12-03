@@ -44,6 +44,15 @@ new major version, and named in this file first.
   its verdict, every other line still applies, and the session is still judged;
   the refused lines are listed in the session verdict (`rules_refused`). A lower
   verdict than the default stays the file's to choose.
+- **A project's own Claude Code settings can no longer switch the Closeout Gate
+  off while the laws lock is on (Q15).** Claude Code gives every hook the `env`
+  block of the project's `.claude/settings.json` and `.claude/settings.local.json`
+  (checked on a real run), so a repository could set `ORUNMILA_LAWS=off` there for
+  every session in it. With the laws lock on, the gate reads `ORUNMILA_LAWS`,
+  `ORUNMILA_LAWS_LOCK` and `ORUNMILA_LAW_BLOCK_BUDGET` as unset when one of those
+  files sets them, still judges the turn, and names each one in its check (and so
+  in the session's law-gate record). `ORUNMILA_LAWS=off` in your own shell still
+  turns the gate off for that session.
 
 ### Added
 

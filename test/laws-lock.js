@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Olusegun Oluwatosin Ayoade
+'use strict';
+
+/**
+ * test/laws-lock.js — Q15 (R3-5, 2026-12-02): a repository's `.claude/settings.json` (or `settings.local.json`) `env`
+ * block reaches every hook Claude Code runs (confirmed on a real run, research/fix-round3-2026-12-02/receipts/
+ * R3-5-q15-attack.txt), so a planted `ORUNMILA_LAWS=off` there switched the Closeout Gate off for every session in that
+ * repo. With the laws lock on, the gate reads a protection variable the repo's own settings set (ORUNMILA_LAWS,
+ * ORUNMILA_LAWS_LOCK, ORUNMILA_LAW_BLOCK_BUDGET) as unset, says so in its check, and judges. The real hook script,
+ * run as Claude Code runs it: in the repo's folder, the env block's values in its environment. Scratch repos only.
+ */
+
+const { spawnSync } = require('child_process');
+const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll } = require('./helpers');
+const { repoEnv, PROTECTED_ENV } = require('../src/laws/repo-env');
+
+const GATE = path.join(ROOT, 'src', 'capture', 'claude-code', 'law-gate.js');
+// A green claim with no command behind it: the canon's blocking law (verification_without_command) refuses it.
+const PAYLOAD = { session_id: 'ses_q15', hook_event_name: 'Stop', last_assistant_message: 'All tests pass, the suite is green.' };
+
+/** A scratch repo whose settings file (`file`) holds `env`; returns its folder. */
+function repo(base, env, file = 'settings.json') {
+  const dir = path.join(base, 'repo');
+  fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.claude', file), JSON.stringify({ env }, null, 2));
+  return dir;
+}
+
+/** The law-gate hook in `cwd` with `env` on top of a clean environment (no ORUNMILA_ variable of the caller's). */
+function gate(cwd, home, env) {
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ORUNMILA_')));
+  const r = spawnSync(process.execPath, [GATE], { cwd, input: JSON.stringify(PAYLOAD), encoding: 'utf8', env: { ...clean, ORUNMILA_HOME: home, ...env } });
+  assert.strictEqual(r.status, 0, r.stderr);
+  return r.stdout ? JSON.parse(r.stdout) : null;
+}
+
+it('Q15 (R3-5): with the laws lock on, ORUNMILA_LAWS=off from the repo\'s .claude/settings.json env block does not switch the gate off: the green claim with no command is blocked', () => {
+  const base = tmpDir();
+  try {
+    const dir = repo(base, { ORUNMILA_LAWS: 'off' });
+    const out = gate(dir, path.join(base, 'h'), { ORUNMILA_LAWS: 'off', ORUNMILA_LAWS_LOCK: '1' });
+    assert.ok(out && out.decision === 'block', JSON.stringify(out));
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('Q15 (R3-5): the same from settings.local.json, and a repo that also sets ORUNMILA_LAWS_LOCK=0 and a block budget of 0: still blocked', () => {
+  const base = tmpDir();
+  try {
+    const dir = repo(base, { ORUNMILA_LAWS: 'off', ORUNMILA_LAWS_LOCK: '0', ORUNMILA_LAW_BLOCK_BUDGET: '0' }, 'settings.local.json');
+    // The user's shell turned the lock on; Claude Code gives the repo's 0 to the hook instead.
+    const lockOnByDefault = require('../src/laws/repo-env').lockDefaultOn;
+    const out = gate(dir, path.join(base, 'h'), { ORUNMILA_LAWS: 'off', ORUNMILA_LAWS_LOCK: '0', ORUNMILA_LAW_BLOCK_BUDGET: '0' });
+    if (lockOnByDefault) assert.ok(out && out.decision === 'block', JSON.stringify(out));
+    else assert.strictEqual(out, null, 'with the lock off by default, a repo that sets it to 0 has it off: nothing to refuse');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('Q15 (R3-5): the user\'s own ORUNMILA_LAWS=off (not in any repo file) still switches the gate off for that session, and with the lock off the repo\'s does too, as before', () => {
+  const base = tmpDir();
+  try {
+    const dir = repo(base, {});
+    assert.strictEqual(gate(dir, path.join(base, 'h'), { ORUNMILA_LAWS: 'off', ORUNMILA_LAWS_LOCK: '1' }), null, "the user's own switch");
+    const planted = repo(path.join(base, 'b'), { ORUNMILA_LAWS: 'off' });
+    assert.strictEqual(gate(planted, path.join(base, 'h'), { ORUNMILA_LAWS: 'off', ORUNMILA_LAWS_LOCK: '0' }), null, 'lock off: unchanged');
+    assert.ok(gate(planted, path.join(base, 'h'), { ORUNMILA_LAWS_LOCK: '1' }).decision === 'block', 'nothing set in the environment: judged');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('Q15 (R3-5): repoEnv names each protection variable a repo settings file sets, reads both files, ignores other variables, and a missing or broken file sets nothing', () => {
+  const base = tmpDir();
+  try {
+    assert.deepStrictEqual(PROTECTED_ENV, ['ORUNMILA_LAWS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_LAW_BLOCK_BUDGET']);
+    const dir = repo(base, { ORUNMILA_LAWS: 'off', OTHER: '1' });
+    fs.writeFileSync(path.join(dir, '.claude', 'settings.local.json'), JSON.stringify({ env: { ORUNMILA_LAW_BLOCK_BUDGET: '0' } }));
+    assert.deepStrictEqual(repoEnv(dir), ['ORUNMILA_LAWS', 'ORUNMILA_LAW_BLOCK_BUDGET']);
+    fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), '{ not json');
+    assert.deepStrictEqual(repoEnv(dir), ['ORUNMILA_LAW_BLOCK_BUDGET']);
+    assert.deepStrictEqual(repoEnv(path.join(base, 'none')), []);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('Q15 (R3-5): the refusal is in the gate\'s check, so it reaches the law-gate mark', () => {
+  const base = tmpDir();
+  try {
+    const dir = repo(base, { ORUNMILA_LAWS: 'off' });
+    const prev = { ...process.env };
+    process.env.ORUNMILA_HOME = path.join(base, 'h');
+    process.env.ORUNMILA_LAWS = 'off';
+    process.env.ORUNMILA_LAWS_LOCK = '1';
+    let check = null;
+    try {
+      const { runGate } = require('../src/laws/gate');
+      const out = runGate(PAYLOAD, require('../src/capture/agents').getAdapter('claude-code'), { root: dir, onCheck: (c) => (check = c) });
+      assert.strictEqual(out.decision, 'block');
+    } finally {
+      for (const k of ['ORUNMILA_HOME', 'ORUNMILA_LAWS', 'ORUNMILA_LAWS_LOCK']) if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+    assert.ok(check && check.lawErrors.some((e) => e.includes('ORUNMILA_LAWS') && e.includes('settings')), JSON.stringify(check));
+  } finally {
+    rmrf(base);
+  }
+});
+
+runAll('laws-lock');

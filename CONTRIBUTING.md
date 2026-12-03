@@ -62,7 +62,7 @@ flowchart LR
 | `src/reconcile/` | Claim and request extraction (fixed rules, no model) and the matcher that gives each claim its outcome |
 | `src/trail/` | The complete trail of a session (the glove) and its read-to-write lineage |
 | `src/laws/` | The Closeout Gate: the six laws, how a claim is read, what counts as proof, and the Stop hook's answer |
-| `src/opon/` | The intake (`intake/`), each session's hash-chained logs (`ledger/`), the engine that settles events into groups (`settle/`), and replay |
+| `src/opon/` | The intake (`intake/`), each session's hash-chained logs (`ledger/`), the engine that settles events into groups (`settle/`), whether the Sentinel's watch rows prove it was watching (`watch/`, `src/opon/watch/proof.js`), and replay |
 | `src/babalawo/` | The judge: its rules, its verdicts, the session report |
 | `src/verify/` | The hash chain and the record schemas `orunmila verify` checks |
 | `src/render/` | Every page and report: terminal, HTML, the trail page and its Graph and 3D Map |

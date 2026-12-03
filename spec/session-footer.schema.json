@@ -24,8 +24,8 @@
       "minLength": 1
     },
     "raw": {
-      "description": "The raw log's last line at the closeout's end (the sweep's exited mark).",
-      "$comment": "brief v4 line 454; agent's proposal (LD209)",
+      "description": "The raw log's last line at the closeout's end (the sweep's exited mark); or, when the footer was written again as the intake let the session go, the intake's closing note (its exited mark on the process `intake`), so the footer names the last line Orunmila wrote.",
+      "$comment": "brief v4 line 454; agent's proposal (LD209); written again at the closing note since SEC2 (LD415, 2026-12-01)",
       "$ref": "#/definitions/line"
     },
     "odu": {

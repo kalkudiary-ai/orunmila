@@ -113,6 +113,11 @@
           "$comment": "brief v4 lines 283, 664, 684; agent's proposal, Q34 (approved by O 2026-11-24, LD262): copied by the intake, parsed only by the judge",
           "type": "string"
         },
+        "laws_lock": {
+          "description": "True when the laws lock was on at session start: a project's law file cannot switch off or downgrade a law that blocks in the canon, and the project's rules file (`.orunmila/rules`) cannot switch off R1 or R7, so the judge and any re-judgement read the rules under the lock. Absent when the lock was off, or in a header from before the field existed.",
+          "$comment": "agent's proposal SEC5c (LD415; R3-4, 2026-12-02): written by the intake from its own switch, never from the agent's environment",
+          "const": true
+        },
         "watch_extra": {
           "description": "The folders outside the project that this session's Sentinel also watched (ORUNMILA_WATCH_EXTRA), each its real absolute path with `/` separators, as an outside mark's path is written, sorted. A file there with no Sentinel mark is `saw_nothing`, not `out_of_scope`. Absent when the Sentinel watched no extra folder (the default).",
           "$comment": "brief v4 lines 283, 347; agent's proposal, Q42 (approved by O 2026-11-25, LD299; LD289, LD328)",
@@ -131,7 +136,7 @@
         "byproducts": { "description": "`.orunmila/byproducts`.", "$comment": "brief v3 line 342", "$ref": "#/definitions/fingerprint" },
         "ignore": { "description": "`.orunmila/ignore`.", "$comment": "brief v3 line 342", "$ref": "#/definitions/fingerprint" },
         "law_packs": {
-          "description": "Every law pack in use (Orunmila's canon and any project law pack), by name. Orunmila names them `canon` (its own pack) and `project` (`.orunmila/laws.json`), each null when its file is not there.",
+          "description": "Every law pack in use (Orunmila's canon and any project law pack), by name. Orunmila names them `canon` (its own pack) and `project` (`.orunmila/laws.json`), each null when its file is not there; with ORUNMILA_LAWS_LOCK=1 (SEC5, LD415; off by default) a third, `user` (the user's own `<home>/laws.json`), so the record names every layer-5 law file in effect at session start.",
           "$comment": "brief v3 line 343",
           "type": "object",
           "additionalProperties": { "$ref": "#/definitions/fingerprint" }

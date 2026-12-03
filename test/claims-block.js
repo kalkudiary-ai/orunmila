@@ -80,4 +80,18 @@ it('MR1b1 (LD339; brief line 443, "the agent is asked to produce"): with ORUNMIL
   }
 });
 
+// R3e-2: the prompt hook's answer (the ask, as context) is JSON Claude Code reads whole or not at all.
+it("R3e-2: the prompt hook's answer reaches Claude Code whole through a pipe that takes nothing at once", () => {
+  const { slowPipe, rmrf, path, ROOT } = require('./helpers');
+  const home = tmpDir();
+  try {
+    const input = JSON.stringify({ session_id: 'r3e2', transcript_path: '/none', cwd: home, hook_event_name: 'UserPromptSubmit', prompt: 'go' });
+    const r = slowPipe(path.join(ROOT, 'src', 'capture', 'claude-code', 'user-prompt-submit.js'), [], { input, env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_CLAIMS_BLOCK: '1' } });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(parseClaimsBlock(JSON.parse(r.stdout.trim()).hookSpecificOutput.additionalContext) !== null, r.stdout);
+  } finally {
+    rmrf(home);
+  }
+});
+
 runAll('claims-block');

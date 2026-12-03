@@ -204,4 +204,26 @@ it("BB5b, line 678: install --intake turns on the gate's marks where the gate is
   }
 });
 
+// R3e-2: the gate's answer is the hook's whole output; cut short it is not JSON, and Claude Code reads no block at all.
+// Through a pipe that takes nothing at once (helpers.slowPipe), with and without the intake's send after it.
+it('R3e-2: the gate\'s block reaches Claude Code whole through a pipe that takes nothing at once, with --marks or without', () => {
+  const { slowPipe } = require('./helpers');
+  const home = fs.realpathSync(tmpDir());
+  const cwd = fs.realpathSync(tmpDir());
+  try {
+    const env = { ...process.env, ORUNMILA_HOME: home };
+    delete env.ORUNMILA_LAWS;
+    delete env.ORUNMILA_GATE_MARKS;
+    for (const args of [[], ['--marks']]) {
+      const input = JSON.stringify({ session_id: `slow${args.length}`, hook_event_name: 'Stop', last_assistant_message: 'I ran the tests and all tests pass.' });
+      const r = slowPipe(HOOK, args, { input, env, cwd });
+      assert.strictEqual(r.status, 0, r.stderr);
+      assert.strictEqual(JSON.parse(r.stdout).decision, 'block', `${args.join(' ')}: ${r.stdout}`);
+    }
+  } finally {
+    rmrf(home);
+    rmrf(cwd);
+  }
+});
+
 runAll('gate-marks');

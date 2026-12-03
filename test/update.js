@@ -40,8 +40,12 @@ function packed(base, version, { lie = null } = {}) {
   return fs.readFileSync(path.join(base, r.stdout.trim().split('\n').pop()));
 }
 
-/** A registry on 127.0.0.1 offering `latest` as `tgz`, its integrity `integrity` (npm's own by default). */
-async function registry(latest, tgz, integrity = sri(tgz)) {
+/**
+ * A registry on 127.0.0.1 offering `latest` as `tgz`, its integrity `integrity` (npm's own by default). SEC8 (R3-2):
+ * `attestations`, the document it serves at npm's attestations address for that version: by default an empty one, so the
+ * in-process tests reach their stubbed publisher check; `null` answers 404, as a registry with no provenance does.
+ */
+async function registry(latest, tgz, integrity = sri(tgz), { attestations = { attestations: [] } } = {}) {
   const hits = [];
   const server = http.createServer((req, res) => {
     hits.push(req.url);
@@ -51,6 +55,10 @@ async function registry(latest, tgz, integrity = sri(tgz)) {
       return res.end(JSON.stringify({ name: 'orunmila', 'dist-tags': { latest }, versions: { [latest]: { name: 'orunmila', version: latest, dist: { tarball: `http://127.0.0.1:${port}/orunmila/-/orunmila-${latest}.tgz`, integrity } } } }));
     }
     if (req.url === `/orunmila/-/orunmila-${latest}.tgz`) return res.end(tgz);
+    if (req.url === `/-/npm/v1/attestations/orunmila@${latest}` && attestations) {
+      res.setHeader('content-type', 'application/json');
+      return res.end(JSON.stringify(attestations));
+    }
     res.statusCode = 404;
     res.end();
   });
@@ -58,8 +66,8 @@ async function registry(latest, tgz, integrity = sri(tgz)) {
   return { url: `http://127.0.0.1:${server.address().port}`, hits, close: () => new Promise((r) => server.close(r)) };
 }
 
-/** `orunmila update` (async, so the registry in this process can answer). */
-function update(home, reg, extra = []) {
+/** `orunmila update` through the CLI (async, so the registry in this process can answer); the real publisher check runs. */
+function cli(home, reg, extra = []) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'update', ...extra], { env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_REGISTRY: reg.url, ORUNMILA_INTAKE_PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -67,6 +75,24 @@ function update(home, reg, extra = []) {
     child.stderr.on('data', (d) => (out += d));
     child.on('exit', (status) => resolve({ status, out }));
   });
+}
+
+// SEC8 (R3-2): a package packed here carries no provenance attestation, so the mechanics of an update (download, integrity,
+// self-check, switch, the wait for a held session) are driven in this process with the publisher check standing in as
+// passed; the check itself is tested below on the real public attestation of 1.0.1, and through the CLI, where it refuses.
+const PUBLISHED_BY_O = { ok: true, identity: { repository: 'https://github.com/RevSheggs/orunmila', workflow: 'https://github.com/RevSheggs/orunmila/.github/workflows/release.yml@refs/heads/main', run: 'https://github.com/RevSheggs/orunmila/actions/runs/1/attempts/1', issuer: 'https://token.actions.githubusercontent.com' }, log_index: '1' };
+const heldOf = (home) => async () => {
+  try {
+    const h = JSON.parse(fs.readFileSync(path.join(home, 'intake', 'held.json'), 'utf8'));
+    return Array.isArray(h) && h.length > 0;
+  } catch {
+    return false; // no held list: nothing to resume (as the CLI reads it with no intake running)
+  }
+};
+async function update(home, reg, { publisher = () => PUBLISHED_BY_O } = {}) {
+  const { updateNow } = require('../src/runtime/update');
+  const r = await updateNow({ home, registry: reg.url, held: heldOf(home), publisher });
+  return { status: r.status === 'refused' || r.status === 'failed' ? 1 : 0, out: `${r.status}: ${r.words}`, result: r };
 }
 const current = (home) => fs.readFileSync(path.join(home, 'runtime', 'current'), 'utf8').trim();
 const starterVersion = (home) => spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), 'bin/orunmila.js', '--version'], { encoding: 'utf8' }).stdout.trim();
@@ -94,9 +120,11 @@ it('PM2c1: a newer version offered, no session held: downloaded, integrity check
     const log = readUpdatesLog(home);
     assert.strictEqual(log.ok, true, log.words);
     assert.deepStrictEqual(log.updates.map((u) => [u.from, u.to, u.integrity, u.self_check, u.switched]), [[VERSION, '9.9.9', sri(good(keep)), 'pass', true]]);
-    assert.deepStrictEqual(reg.hits, ['/orunmila', '/orunmila/-/orunmila-9.9.9.tgz'], 'one lookup, one download: nothing else asked or sent');
+    assert.deepStrictEqual(log.updates[0].publisher, PUBLISHED_BY_O.identity, 'SEC8: the record names who published the version it switched to');
+    assert.deepStrictEqual(reg.hits, ['/orunmila', '/-/npm/v1/attestations/orunmila@9.9.9', '/orunmila/-/orunmila-9.9.9.tgz'], 'one lookup, one attestations lookup, one download: nothing else asked or sent');
     const again = await update(home, reg);
     assert.deepStrictEqual([again.status, again.out.includes('up to date')], [0, true], again.out);
+    assert.strictEqual(reg.hits.filter((h) => h.includes('attestations')).length, 1, 'up to date: no publisher check, nothing to install');
   } finally {
     await reg.close();
     rmrf(base);
@@ -163,19 +191,150 @@ it('PM2c1: a version whose self-check fails (its CLI names another version) is n
   }
 });
 
-it('PM2c1: an older or equal version offered changes nothing; with no copy installed, update says to install first', async () => {
+it('PM2c1: an older or equal version offered changes nothing; with no copy installed, update says to install first (through the CLI)', async () => {
   const base = tmpDir();
   const reg = await registry('0.0.1', good(keep));
   try {
     const home = path.join(base, 'h');
-    const none = await update(home, reg);
+    const none = await cli(home, reg);
     assert.deepStrictEqual([none.status, none.out.includes('orunmila install')], [1, true], none.out);
     installRuntime({ home, from: ROOT });
-    const r = await update(home, reg);
+    const r = await cli(home, reg);
     assert.deepStrictEqual([r.status, r.out.includes('up to date')], [0, true], r.out);
-    assert.deepStrictEqual(reg.hits.filter((h) => h.endsWith('.tgz')), [], 'nothing downloaded');
+    assert.deepStrictEqual(reg.hits.filter((h) => h.endsWith('.tgz') || h.includes('attestations')), [], 'nothing downloaded, no publisher asked for');
   } finally {
     await reg.close();
+    rmrf(base);
+  }
+});
+
+// SEC8 (R3-2, 2026-12-02; LD420, O: "build"): who published the version offered, checked before a byte of it is
+// downloaded. npm's registry serves a SLSA provenance attestation for each version published with provenance: a Sigstore
+// bundle whose certificate names the GitHub Actions run that published it. The one trusted publisher is a run of O's
+// repository, https://github.com/RevSheggs/orunmila. The fixture is the registry's own public document for 1.0.1,
+// fetched 2026-12-02 (test/cases/publisher/); the integrity string is that version's from the registry.
+const ATTESTED = JSON.parse(fs.readFileSync(path.join(__dirname, 'cases', 'publisher', 'attestations-orunmila-1.0.1.json'), 'utf8'));
+const INTEGRITY_1_0_1 = 'sha512-KaozVrrZpyunwJ21hZg8SIxzDAi9m/K7lJV5FJfdjp+6wsF74/uDle+Q+aqdKONvPhcnCUSz0hsbzwmC6Df5jg==';
+const attested = () => JSON.parse(JSON.stringify(ATTESTED));
+const provenanceOf = (doc) => doc.attestations.find((a) => a.predicateType === 'https://slsa.dev/provenance/v1');
+
+it("SEC8 (R3-2): the real attestation of 1.0.1 verifies offline against Sigstore's roots shipped in the package, and names O's repository, workflow and run", () => {
+  const { verifyProvenance, TRUSTED, ROOTS } = require('../src/runtime/publisher');
+  assert.strictEqual(ROOTS.length, 2, "the intermediate and the root, as Sigstore's trust bundle gives them");
+  const r = verifyProvenance({ attestations: attested(), name: 'orunmila', version: '1.0.1', integrity: INTEGRITY_1_0_1 });
+  assert.strictEqual(r.ok, true, r.reason);
+  assert.strictEqual(r.identity.repository, TRUSTED.repository);
+  assert.strictEqual(r.identity.issuer, TRUSTED.issuer);
+  assert.ok(r.identity.workflow.startsWith('https://github.com/RevSheggs/orunmila/.github/workflows/release.yml@'), r.identity.workflow);
+  assert.ok(r.identity.run.startsWith('https://github.com/RevSheggs/orunmila/actions/runs/'), r.identity.run);
+  assert.ok(/^[0-9]+$/.test(r.log_index), r.log_index);
+});
+
+it("SEC8 (R3-2): the check refuses, by name, another digest, a changed signature, no provenance, a certificate that is not a leaf, another trusted repository, another version, and a log time outside the certificate's life", () => {
+  const { verifyProvenance, ROOTS } = require('../src/runtime/publisher');
+  const check = (doc, over = {}) => verifyProvenance({ attestations: doc, name: 'orunmila', version: '1.0.1', integrity: INTEGRITY_1_0_1, ...over });
+  const refused = (r, words) => assert.ok(r.ok === false && r.reason.includes(words), `${words}: ${JSON.stringify(r)}`);
+  refused(check(attested(), { integrity: 'sha512-' + Buffer.alloc(64, 1).toString('base64') }), 'does not attest orunmila@1.0.1 with the digest');
+  let doc = attested();
+  const env = provenanceOf(doc).bundle.dsseEnvelope;
+  env.signatures[0].sig = Buffer.from(env.signatures[0].sig, 'base64').map((b, i) => (i === 10 ? b ^ 1 : b)).toString('base64');
+  refused(check(doc), 'signature does not verify');
+  doc = attested();
+  doc.attestations = doc.attestations.filter((a) => a.predicateType !== 'https://slsa.dev/provenance/v1');
+  refused(check(doc), 'no provenance attestation');
+  refused(check({ attestations: [] }), 'no provenance attestation');
+  refused(check(null), 'no provenance attestation');
+  doc = attested();
+  provenanceOf(doc).bundle.verificationMaterial.certificate.rawBytes = new crypto.X509Certificate(ROOTS[0]).raw.toString('base64');
+  refused(check(doc), 'issued for no identity provider');
+  doc = attested();
+  provenanceOf(doc).bundle.verificationMaterial.certificate.rawBytes = Buffer.from('not a certificate').toString('base64');
+  refused(check(doc), 'could not be read');
+  refused(check(attested(), { trusted: { repository: 'https://github.com/someone-else/orunmila', issuer: 'https://token.actions.githubusercontent.com' } }), 'not https://github.com/someone-else/orunmila');
+  refused(check(attested(), { trusted: { repository: 'https://github.com/RevSheggs/orunmila', issuer: 'https://accounts.google.com' } }), 'not https://accounts.google.com');
+  refused(check(attested(), { roots: [ROOTS[1]] }), "does not chain to Sigstore's public roots"); // the root alone cannot issue the leaf
+  refused(check(attested(), { version: '9.9.9' }), 'does not attest orunmila@9.9.9');
+  refused(check(attested(), { integrity: 'sha256-abc' }), 'does not attest');
+  doc = attested();
+  const entry = provenanceOf(doc).bundle.verificationMaterial.tlogEntries[0];
+  entry.integratedTime = String(Number(entry.integratedTime) + 3600);
+  refused(check(doc), "logged outside its certificate's validity");
+  doc = attested();
+  provenanceOf(doc).bundle.verificationMaterial.tlogEntries = [];
+  refused(check(doc), 'names no transparency log entry');
+  doc = attested();
+  const p = JSON.parse(Buffer.from(provenanceOf(doc).bundle.dsseEnvelope.payload, 'base64').toString('utf8'));
+  p.predicate.buildDefinition.externalParameters.workflow.repository = 'https://github.com/someone-else/orunmila';
+  provenanceOf(doc).bundle.dsseEnvelope.payload = Buffer.from(JSON.stringify(p)).toString('base64');
+  refused(check(doc), 'signature does not verify'); // the statement is signed whole: a changed repository breaks the signature first
+});
+
+it("SEC8 (R3-2): the bundle's other shapes and faults: a certificate chain in place of the one certificate verifies; no certificate, no envelope, an entry with no bundle, and a root that is not a certificate are each refused by name; a certificate with no SAN gives none; the root alone is a chain of one", () => {
+  const { verifyProvenance, sanUri, chainsToRoots, ROOTS } = require('../src/runtime/publisher');
+  const check = (doc, over = {}) => verifyProvenance({ attestations: doc, name: 'orunmila', version: '1.0.1', integrity: INTEGRITY_1_0_1, ...over });
+  const refused = (r, words) => assert.ok(r.ok === false && r.reason.includes(words), `${words}: ${JSON.stringify(r)}`);
+  let doc = attested();
+  const vm = provenanceOf(doc).bundle.verificationMaterial;
+  vm.x509CertificateChain = { certificates: [{ rawBytes: vm.certificate.rawBytes }] };
+  delete vm.certificate;
+  assert.strictEqual(check(doc).ok, true, 'the older bundle shape, a chain whose first certificate is the leaf');
+  doc = attested();
+  delete provenanceOf(doc).bundle.verificationMaterial.certificate;
+  refused(check(doc), 'no signing certificate');
+  doc = attested();
+  delete provenanceOf(doc).bundle.dsseEnvelope;
+  refused(check(doc), 'no signed statement');
+  doc = attested();
+  provenanceOf(doc).bundle.dsseEnvelope.signatures = [];
+  refused(check(doc), 'no signed statement');
+  doc = attested();
+  provenanceOf(doc).bundle = 'not a bundle';
+  refused(check(doc), 'no provenance attestation');
+  refused(check(attested(), { roots: ['not a certificate'] }), "could not be checked against Sigstore's roots");
+  const root = new crypto.X509Certificate(ROOTS[1]);
+  assert.strictEqual(sanUri(root), null, "Sigstore's root names no SAN URI");
+  assert.strictEqual(chainsToRoots(root, ROOTS), true, 'a root chains to itself');
+  assert.strictEqual(chainsToRoots(new crypto.X509Certificate(ROOTS[0]), [ROOTS[1]]), true, 'the intermediate chains to the root');
+  assert.strictEqual(chainsToRoots(new crypto.X509Certificate(ROOTS[0]), [ROOTS[0]]), false, 'the intermediate alone is not a root');
+});
+
+it('SEC8 (R3-2): the DER readers: an OID is encoded as Fulcio writes it, and an extension not in the certificate is null', () => {
+  const { derOid, extensionText, integrityHex } = require('../src/runtime/publisher');
+  assert.strictEqual(derOid('1.3.6.1.4.1.57264.1.1').toString('hex'), '060a2b0601040183bf300101');
+  assert.strictEqual(derOid('2.5.29.17').toString('hex'), '0603551d11');
+  const leaf = new crypto.X509Certificate(Buffer.from(provenanceOf(attested()).bundle.verificationMaterial.certificate.rawBytes, 'base64'));
+  assert.strictEqual(extensionText(leaf.raw, '1.3.6.1.4.1.57264.1.12'), 'https://github.com/RevSheggs/orunmila');
+  assert.strictEqual(extensionText(leaf.raw, '1.3.6.1.4.1.57264.1.1'), 'https://token.actions.githubusercontent.com', 'the raw-bytes form');
+  assert.strictEqual(extensionText(leaf.raw, '1.3.6.1.4.1.57264.1.8'), 'https://token.actions.githubusercontent.com', 'the UTF8String form');
+  assert.strictEqual(extensionText(leaf.raw, '1.3.6.1.4.1.57264.1.99'), null);
+  assert.strictEqual(integrityHex(INTEGRITY_1_0_1), '29aa3356bad9a72ba7c09db585983c488c730c08bd9bf2bb9495791497dd8e9fbac2c17be3fb8395ef90f9aa9d28e36f3e17270944b3d21b1bcf0982e837f98e');
+  assert.strictEqual(integrityHex('sha256-abc'), null);
+  assert.strictEqual(integrityHex('sha512-abc'), null, 'not 64 bytes');
+});
+
+it("SEC8 (R3-2): through the CLI, a version the registry publishes no provenance for is refused before any byte of it is downloaded, exit 1, naming the way round; one that attests another version's digest is refused too; the publisher check does not load the network file", async () => {
+  const base = tmpDir();
+  const none = await registry('9.9.9', good(keep), sri(good(keep)), { attestations: null }); // no provenance published: 404
+  const other = await registry('9.9.9', good(keep), sri(good(keep)), { attestations: attested() }); // 1.0.1's attestation, offered for 9.9.9
+  try {
+    const home = path.join(base, 'h');
+    const before = installRuntime({ home, from: ROOT }).folder;
+    const r = await cli(home, none);
+    assert.strictEqual(r.status, 1, r.out);
+    assert.ok(r.out.includes('no provenance attestation') && r.out.includes("Orunmila's trusted publisher") && r.out.includes('npm install -g orunmila@9.9.9'), r.out);
+    assert.deepStrictEqual(none.hits, ['/orunmila', '/-/npm/v1/attestations/orunmila@9.9.9'], 'the tarball was never asked for');
+    assert.strictEqual(current(home), before, 'nothing switched');
+    assert.deepStrictEqual(fs.readdirSync(path.join(home, 'runtime')).sort(), ['current', before].sort(), 'nothing kept');
+    const o = await cli(home, other);
+    assert.strictEqual(o.status, 1, o.out);
+    assert.ok(o.out.includes('does not attest orunmila@9.9.9'), o.out);
+    assert.deepStrictEqual(other.hits.filter((h) => h.endsWith('.tgz')), [], 'nothing downloaded');
+    assert.deepStrictEqual(readUpdatesLog(home).updates, [], 'a refusal before the download is in the words, not in the update log, whose records are self-checks');
+    const text = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'publisher.js'), 'utf8');
+    for (const m of ['https', 'http', 'net', 'tls', 'dns', 'child_process']) assert.ok(!text.includes(`require('${m}')`), `publisher.js loads ${m}`);
+  } finally {
+    await none.close();
+    await other.close();
     rmrf(base);
   }
 });
@@ -256,6 +415,30 @@ it('R1: the version is on the 1.x line, and the README leads its What\'s new wit
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const news = readme.slice(readme.indexOf("## What's new"));
   assert.ok(news.split('\n').find((l) => l.startsWith('**')).startsWith(`**${VERSION} `), "the first What's new entry");
+});
+
+// SEC6 (LD415; the red team's A14): an update comes over https. http is allowed only to a local mirror on loopback
+// (127.0.0.1, ::1 or localhost); any other http host, and so an https->http redirect to one, is refused before a byte.
+// 127.9.9.9 stands for a host not on that list: it is in the loopback range, so nothing leaves this machine in either
+// run (unpatched, the connection is refused by the port, which is not the https refusal).
+it("SEC6 (LD415; the red team's A14): an update over http is refused for any host but a loopback mirror, and a redirect to a remote http host is refused at the hop, each before a byte is read", async () => {
+  const reg = require('../src/runtime/registry');
+  const refused = (e) => /an update must come over https/.test(e.message);
+  await assert.rejects(reg.getJson('http://127.9.9.9:9/orunmila'), refused, 'a remote http registry');
+  await assert.rejects(reg.getBuffer('http://127.0.0.1:1/x'), (e) => !refused(e), 'a loopback mirror may be asked (the port refuses, not the rule)');
+  // SEC6b (the cold verifier's r4): Node's URL.hostname keeps an IPv6 literal's brackets, so ::1 must match as `[::1]`.
+  await assert.rejects(reg.getBuffer('http://[::1]:1/x'), (e) => !refused(e), 'a loopback mirror written [::1] may be asked too (the port refuses, not the rule)');
+  const server = http.createServer((req, res) => {
+    res.statusCode = 302;
+    res.setHeader('location', 'http://127.9.9.9:9/orunmila/-/orunmila-9.9.9.tgz');
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    await assert.rejects(reg.getBuffer(`http://127.0.0.1:${server.address().port}/orunmila/-/x.tgz`), refused, 'a redirect to a remote http host');
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
 });
 
 it('cleanup', () => rmrf(keep));

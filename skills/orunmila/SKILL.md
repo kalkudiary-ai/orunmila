@@ -50,12 +50,13 @@ mentioning — the more common and harder-to-spot failure).
    the read→write lineage, and the claim-vs-reality stains, in one page. The
    Report tab carries a copy-paste prompt that sends the agent back to fix every
    flagged item.
-6. Optional but worth it — run the independent disk observer alongside, which
+6. Run the independent disk observer alongside, in the project folder, which
    catches writes that never went through a tool call:
    ```bash
    npx orunmila watch
    ```
-   It is worth a measured +5.3 points of detection accuracy.
+   It is worth a measured +5.3 points of detection accuracy, and its watch rows
+   (start, a heartbeat each minute, stop) are what let a session read Clean.
 
 ## Want to show them before installing?
 
@@ -84,6 +85,11 @@ nothing touched in their real log.
 - **Sharing a report is safe by default.** The rendered copy collapses their home
   directory to `~` so their OS username doesn't ride along, and a
   `.orunmila/redact` file hides any path they list.
+- **A session reads Unproven, never Clean, unless the Sentinel's rows show it
+  watching whenever the agent edited a file**: keep `npx orunmila watch` running
+  in the project folder while the agent works. Those rows sit in the event log,
+  which keeps no chain; for a chained record: `npx orunmila install --intake`,
+  then `npx orunmila intake start`.
 - If they want the agent **stopped** rather than reported on, that is the second
   lens — the Closeout Gate. See the `closeout-gate-setup` skill, or
   `npx orunmila install --with-gate`.

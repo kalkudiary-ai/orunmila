@@ -73,4 +73,34 @@ it('MR4: `orunmila trailer --session ID` prints them from the session folder; --
   }
 });
 
+it('R3d-1 (F1): a judge\'s clean verdict the watch rows do not prove reads unproven in the trailer, as the report says; proven, it stays clean', () => {
+  const CLEAN = { verdict: 'clean', judge: { name: 'babalawo', version: '1.2.0' } };
+  for (const watch of [undefined, null, { proven: false, why: 'no_rows' }]) {
+    assert.deepStrictEqual(trailerLines({ sessionId: 's1', footer: FOOT, sessionVerdict: CLEAN, watch }), ['Orunmila-Session: s1', "Orunmila-Verdict: unproven (judge: clean, babalawo 1.2.0; the watch rows do not prove the Sentinel watched)", `Orunmila-Seal: ${FOOT.raw.hash}`], JSON.stringify(watch));
+  }
+  assert.strictEqual(trailerLines({ sessionId: 's1', footer: FOOT, sessionVerdict: CLEAN, watch: { proven: true } })[1], 'Orunmila-Verdict: clean (babalawo 1.2.0)');
+  assert.strictEqual(trailerLines({ sessionId: 's1', footer: FOOT, sessionVerdict: SV, watch: null })[1], 'Orunmila-Verdict: look_at_this (babalawo 1.2.0)', 'a verdict that is not clean is never changed');
+  const base = tmpDir();
+  try {
+    for (const rows of [false, true]) {
+      const home = path.join(base, rows ? 'rows' : 'none');
+      const s = makeLog(path.join(home, 'sessions'));
+      if (rows) s.append(M.watchStarted(0, s.root));
+      s.append(M.tick(20000));
+      const r = replayFolder(s.dir);
+      fs.writeFileSync(path.join(s.dir, 'odu.jsonl'), r.odu);
+      fs.writeFileSync(path.join(s.dir, 'verdict.jsonl'), r.verdict);
+      assert.strictEqual(r.verdict.split('\n').slice(0, -1).map((l) => JSON.parse(l)).pop().verdict, 'clean', 'the judge itself says clean');
+      const out = run('bin/orunmila.js', { args: ['trailer', '--session', 'ses_replay_test'], env: { ORUNMILA_HOME: home } });
+      assert.strictEqual(out.status, 0, out.stdout + out.stderr);
+      const rep = run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', 'ses_replay_test', '--json'], env: { ORUNMILA_HOME: home } });
+      const verdict = JSON.parse(rep.stdout).verdict;
+      assert.strictEqual(verdict, rows ? 'clean' : 'unproven');
+      assert.ok(out.stdout.split('\n')[1].startsWith(`Orunmila-Verdict: ${verdict} `), `the trailer says what the report says (${verdict}): ${out.stdout}`);
+    }
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('trailer');

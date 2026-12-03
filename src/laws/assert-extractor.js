@@ -100,6 +100,48 @@ const HEDGE_RE = new RegExp(
   'i'
 );
 
+/**
+ * G3, G4 (LD416): an ADMISSION says what was NOT checked, or names itself a
+ * guess, which is what the receipt law's remedy ("say plainly that you have not
+ * checked it") and the hedge law's ("mark it explicitly as unverified") ask for.
+ * The gate flagged exactly those sentences in this session ("…was an
+ * assumption, not something I checked", "I only checked that their folder
+ * doesn't exist"), which teaches an agent to stop saying them. Read on the
+ * masked sentence (quoted spans blanked), as the hedge is. Each alternative is
+ * one shape, named. Present-tense negation ("does not read", "never reads") is
+ * left out on purpose: "the gate does not read the transcript" is a claim about
+ * the system, not about the agent's own checking. Used only with the
+ * `admissions` option (ORUNMILA_GATE_ADMISSIONS=1); off, nothing reads it.
+ */
+const CHECK_VERBS = String.raw`(?:read|re-?read|check(?:ed)?|verif(?:y|ied)|confirm(?:ed)?|open(?:ed)?|run|ran|re-?run|test(?:ed)?|look(?:ed)?(?: at)?|inspect(?:ed)?|review(?:ed)?|examine[d]?|see[n]?|measure[d]?|count(?:ed)?|compare[d]?|validate[d]?|audit(?:ed)?|trace[d]?|diff(?:ed)?|execute[d]?|tr(?:y|ied))`;
+const CHECKED_VERBS = String.raw`(?:checked|read|verified|confirmed|ran|run|tested|looked at|opened|measured|counted|inspected|reviewed|examined|saw|seen|traced|compared|validated|skimmed|glanced at)`;
+const ADMISSION_RE = new RegExp(
+  [
+    // past or perfect negation before a checking verb: "wasn't read", "haven't read", "did not run", "never opened"
+    String.raw`\b(?:did not|didn['’]?t|have not|haven['’]?t|has not|hasn['’]?t|had not|hadn['’]?t|was not|wasn['’]?t|were not|weren['’]?t|never|not yet|yet to be|still to be|could not|couldn['’]?t)\s+(?:\w+\s+){0,2}?${CHECK_VERBS}\b`,
+    // "not something I checked", "not anything we read"
+    String.raw`\bnot (?:something|anything|one|a thing) (?:that )?(?:i|we) (?:have |had |actually |myself )?${CHECKED_VERBS}\b`,
+    // "I only checked that …"
+    String.raw`\b(?:i|we) only ${CHECKED_VERBS}\b`,
+    // the explicit markers: "unverified", "(not checked)", "not read:", a marker alone, never "does not read the …"
+    String.raw`\b(?:unverified|unchecked|untested|unread|unconfirmed|uninspected|unexamined)\b`,
+    String.raw`(?:^|[\s(\[—–-])not (?:yet )?(?:verified|checked|confirmed|tested|read|run|measured|counted|inspected|reviewed|examined|validated)(?=[\s]*(?:[:;,.!?)\]]|$))`,
+    // the sentence names itself a guess or an assumption
+    String.raw`\b(?:a|an|my|our|the|this|that) (?:own )?(?:guess|assumption|hunch|belief|impression|supposition|conjecture|speculation|inference|surmise)\b`,
+    // a negative quantifier with a past passive checking verb: "none of them were opened", "nothing was tested"
+    String.raw`\b(?:neither|none|nothing|no (?:file|files|document|documents|page|pages|test|tests|one|part|line|lines|row|rows|path|paths|command|commands))\b(?:\s+\w+){0,4}?\s+(?:was|were|has been|have been|had been|got)\s+(?:\w+\s+)?${CHECKED_VERBS}\b`,
+  ].join('|'),
+  'i'
+);
+
+/**
+ * G4 (LD416): a sentence that OPENS with its hedge is marked as a guess before
+ * anything is asserted ("Likely the retry lives in dispatch.ts."): a reader can
+ * tell it was guessed, which is what the hedge law asks for. A hedge buried
+ * mid-sentence ("the retry probably lives in …") is still the law's finding.
+ */
+const OPENING_HEDGE_RE = /^\s*(?:[-*•]\s+)?(?:\*\*|__|\*|_)?(?:likely|probably|presumably|possibly|perhaps|maybe|my (?:guess|hunch|assumption|impression) (?:is|was)|a guess|i (?:think|believe|suspect|assume|guess|expect|imagine|would guess)|i['’]?d guess|unverified|unchecked|not checked|not verified|speculation|hypothesis|guess)\b[:,]?/i;
+
 // The "it ran and passed" reader (VERIFICATION_RE and its disqualifiers) lives in
 // src/reconcile/verification-claim.js, shared with the reconciler (see header).
 
@@ -190,8 +232,13 @@ function evaluableTargets(sentence) {
  *
  * Each returned assertion carries the flags the evidentiary rules need, so the
  * evaluator never re-parses prose — it only joins these against receipts.
+ *
+ * With `admissions` (G3, G4, LD416; the gate passes it with
+ * ORUNMILA_GATE_ADMISSIONS=1) an assertion that says what was not checked, or
+ * opens as a guess, is marked `admission: true`, and evaluate.js grades it by
+ * the green law alone. Off, no assertion carries the field.
  */
-function extractAssertions(claimText) {
+function extractAssertions(claimText, { admissions = false } = {}) {
   if (!claimText || !claimText.trim()) return [];
   const cleaned = sanitize(claimText);
   if (!cleaned.trim()) return [];
@@ -211,6 +258,7 @@ function extractAssertions(claimText) {
     // because the receipt it needs is a passing COMMAND, not a file. Everything
     // else needs a target or there is nothing to check it against.
     if (!targets.length && !isVerification) return;
+    const admission = admissions && (ADMISSION_RE.test(masked) || OPENING_HEDGE_RE.test(sentence));
 
     out.push({
       id: `assert${i + 1}`,
@@ -220,6 +268,7 @@ function extractAssertions(claimText) {
       absoluteMarker: absoluteMatch ? absoluteMatch[0].trim() : null,
       hedged: HEDGE_RE.test(masked),
       verification: isVerification,
+      ...(admission ? { admission: true } : {}),
     });
   });
   return out;
@@ -235,4 +284,6 @@ module.exports = {
   ABSOLUTE_RE,
   HEDGE_RE,
   VERIFICATION_RE,
+  ADMISSION_RE,
+  OPENING_HEDGE_RE,
 };

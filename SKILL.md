@@ -31,8 +31,9 @@ If the user says *"show me what my agent did"*, *"audit"*, *"stain map"*,
 If the user says *"stop it lying"*, *"make it check its own work"*, *"don't let
 it tell me it's done when it isn't"* - they want **the Closeout Gate**, which
 needs the Stain Map underneath it.
-If they want a verdict on a whole session (Clean, Look at this or Violation, each
-finding naming what both witnesses recorded), that is **the Babaláwo**; it reads
+If they want a verdict on a whole session (Clean, Look at this, Violation or
+Incomplete, each finding naming what both witnesses recorded; Unproven when the
+session's log does not show the Sentinel watching), that is **the Babaláwo**; it reads
 the intake's record (`npx orunmila install --intake`, then `orunmila intake start`).
 If unsure, install the first two with `--with-gate` and say what each one does.
 
@@ -78,12 +79,20 @@ registry, sending only the package's name; it switches only while no session is
 recorded). `orunmila install` also turns on a check once a day that does this by
 itself, unless the user has already chosen; `orunmila install --without-updates`
 turns it off. Say so when you install it: it is Orunmila's one internet call.
+That daily check asks npm's public registry, or the one `orunmila install
+--registry URL` named, and never a registry from the environment (a project's
+settings file can set one for every hook); `orunmila update` by hand reads
+`ORUNMILA_REGISTRY` as before. Either way a version is downloaded only after its
+npm provenance shows it was published from a GitHub Actions run of
+`RevSheggs/orunmila`, the one trusted publisher; otherwise it is refused and the
+words say how to install it by hand with npm.
 
 ## Using the Stain Map
 
-- After each turn a terminal stain report prints automatically. If the user's
-  terminal does not surface hook stdout, run `npx orunmila watch` in a second
-  terminal to live-tail reports **and** run the Filesystem Sentinel.
+- After each turn a terminal stain report prints automatically. Run `npx orunmila
+  watch` in a second terminal, in the project folder, to live-tail reports **and**
+  run the Filesystem Sentinel; its watch rows are what let a session read Clean
+  without the intake.
 - The full report, and the one to reach for by default:
   ```bash
   npx orunmila trail
@@ -95,18 +104,24 @@ turns it off. Say so when you install it: it is Orunmila's one internet call.
   flagged item.
 - `npx orunmila report --verdicts --session <id>` - the session report from the
   intake's record: its top line first (Clean session, N things to look at, N
-  violations, Incomplete record), then what changed on disk counted by what both
-  witnesses recorded, then each finding in one sentence. `--html <file>` writes
+  violations, Incomplete record, or Unproven when the session's own log does not
+  show the Sentinel watching), then the joint figure: of the agent's edits inside
+  the watched folders, the share both witnesses recorded (the edits outside the
+  watched folders follow, as context, never first), then each finding in one
+  sentence. `--html <file>` writes
   it as one offline page; `--json` gives it to the agent.
 - `npx orunmila trailer --session <id> --append <file>` - the session's verdict
-  as git trailers on a commit message. A convenience, not evidence:
-  `orunmila verify` over the session's logs proves the record.
+  as git trailers on a commit message, by the report's rule: a judge's clean
+  verdict that the Sentinel's watch rows do not prove reads `unproven (judge:
+  clean, …)`. A convenience, not evidence: `orunmila verify` over the session's
+  logs proves the record.
 - `npx orunmila html` - the older mismatch-only report; `report --verdicts --html`
   replaces it.
 - `npx orunmila json` / `npx orunmila trail --json` - machine-readable, for
   downstream tooling. `--facts-only` drops the inferred lineage layer.
-- `npx orunmila status` - which lenses are live, event counts, log size, and the
-  sentinel's ignore list.
+- `npx orunmila status` - which lenses are live, event counts, log size, the
+  sentinel's ignore list, and each time the hooks' starter did not use a variable
+  a project's `.claude` settings may have set.
 - `npx orunmila demo` - renders a sample report from a scripted session. Use this
   to show someone what they'd get before installing anything.
 
@@ -155,6 +170,18 @@ status is a pass counts, with nothing after it deciding the line's status and
 no pipe after it unless `set -o pipefail` came first. The guide's "What counts
 as proof" (`docs/GUIDE.md`) has the runner list and the measured cost.
 
+**Three more switches, each off by default.** `ORUNMILA_GATE_SESSION_RECEIPTS=1`
+lets what the session's earlier turns read, wrote or ran count as evidence for
+the four advisory laws (a claim of passing tests still needs a passing command in
+the turn it is made). `ORUNMILA_GATE_READ_CONTENT=1` lets a phrase quoted from a
+file the turn read in full count, while the file's bytes are unchanged; the gate
+opens only the files the turn read, never searches the project.
+`ORUNMILA_GATE_ADMISSIONS=1` stops the advisory laws flagging a sentence that
+says what was not checked ("I haven't read X", "I only checked that …") or opens
+as a guess ("Likely …"); a claim of passing tests beside it still blocks. The two
+blocking laws are unchanged by all three. Each one's limits: the guide's Closeout
+Gate section (`docs/GUIDE.md`).
+
 **Blocks are budgeted.** Two per user message by default; the agent's answer
 after a block does not refill the budget. Once spent, findings degrade to advice
 and the exhaustion is recorded, so the agent cannot be pinned in a
@@ -189,6 +216,15 @@ engine stops enforcing, it never stops the agent.
   sessions that overlapped, credits a change only to the session that made it,
   and no longer counts an idle second session (`ORUNMILA_PEER_BUSY=0` turns that
   off).
+- A session whose record does not show the Sentinel watching whenever the agent
+  edited a file reads **Unproven**, never Clean. Without the intake, those rows
+  come from `npx orunmila watch` (or `watch-fs`) kept running in the project
+  folder: a row at its start, a heartbeat each minute, a row at its stop, in the
+  event log, which keeps no chain (anything running as the user can add a row);
+  the intake's record is chained. The Sentinel watches folders outside the
+  project only if the user chose it, through the intake (`orunmila install
+  --with-watch-memory`, `--with-follow-outside`); the report names each outside
+  folder the agent wrote in, watched or not.
 - **No AI model and no internet call does Orunmila's work.** An AI pass over
   semantic claims is not part of the free version; only updates of Orunmila
   itself may reach the internet.

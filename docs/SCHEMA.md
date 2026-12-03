@@ -227,6 +227,38 @@ The event log has no `schema_version` and is not yet fully specified here.
   `claim` or `response`. `text` is then `''`, never the transcript's last
   message, which can be an earlier message of the turn (N10). An empty final
   message gives `text: ''` with no `claim_unconfirmed`.
+- **`cwd`** (optional, on a `user_prompt` and a hook `file_write`): the real path
+  of the working folder the agent's hook payload names (Claude Code's `cwd`;
+  links, a Windows 8.3 short name and a drive letter's case resolved). Absent
+  when the payload names none. A session's project folder, for the watch proof,
+  is the first `cwd` its events record.
+- **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
+  standalone Sentinel's own watch rows, written by `orunmila watch` and
+  `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a
+  heartbeat each `beat_ms`) or `exited`; `root` the folder watched, as its real
+  path; `watched_as` `"project"`; `watchers` how many folders the watch holds
+  open (0: holding nothing); `pid`; on `started`, `beat_ms` and `exclusions`
+  (the folders it skips by design); on `exited`, `reason` ("stopped by SIGINT").
+  A session with no intake log is proven watched when these rows cover the time
+  of each of its agent edits inside its project folder and of each command it
+  ran (the intake's rule for the time between rows: two rows no more than twice
+  `beat_ms` plus 5 s apart). `orunmila prune` keeps the rows from its earliest
+  kept event on, and for each folder the last row before it.
+
+Only with `ORUNMILA_TURN_BLOCKS=1` or `ORUNMILA_KEEP_THINKING=1` (off by default):
+
+- **`turn_blocks`** (on a `turn_claim`): `{ thinking, thinking_with_text,
+  tool_uses, tool_results, without_result, read_at }`, each a whole number but
+  `read_at` (`"stop"`): what the agent's transcript held of the turn when its
+  Stop hook ran, besides the text. `thinking` counts every thinking block,
+  redacted ones included; `thinking_with_text` those whose text the transcript
+  keeps; `without_result` the tool calls with no result yet. The transcript can
+  lag the turn at that moment, so each is a floor. Absent when the transcript
+  has no prompt from a person.
+- **`thinking_path`** (on a `turn_claim`, only with `ORUNMILA_KEEP_THINKING=1` and
+  thinking text in the turn): the file holding that text, redacted whole,
+  `~/.orunmila/output/<session>/thinking-<turn>.txt`. The text itself is never in
+  the log.
 
 Only with `ORUNMILA_EXACT_CAPTURE=1` (off by default):
 

@@ -36,6 +36,18 @@
     },
     "self_check": { "description": "The new version's self-check: pass, or fail (it is then not switched to).", "$comment": "agent's proposal Q44 (a), approved by O (LD299): the self-check's result", "enum": ["pass", "fail"] },
     "switched": { "description": "Whether Orunmila now runs the new version.", "$comment": "agent's choice, LD329", "type": "boolean" },
+    "publisher": {
+      "description": "Who published the version, as its provenance attestation named them, checked before the download (SEC8): the source repository, the workflow and the run that published it, and the identity provider that vouched for them. Absent on a record from before the check, or on a failed self-check.",
+      "$comment": "agent's proposal SEC8 (LD420, O: \"build\"; R3-2, 2026-12-02): npm's SLSA provenance attestation, its Sigstore certificate chained to Sigstore's public roots; the trusted publisher is a GitHub Actions run of https://github.com/RevSheggs/orunmila",
+      "type": "object",
+      "required": ["repository", "issuer"],
+      "properties": {
+        "repository": { "description": "The source repository the certificate names (Fulcio's source repository URI extension).", "$comment": "agent's proposal SEC8 (LD420; R3-2, 2026-12-02)", "type": "string", "minLength": 1 },
+        "workflow": { "description": "The workflow reference the certificate names (its subject alternative name URI); null when it names none.", "$comment": "agent's proposal SEC8 (LD420; R3-2, 2026-12-02)", "type": ["string", "null"] },
+        "run": { "description": "The run that published it, when the certificate names one (Fulcio's run invocation URI extension); else null.", "$comment": "agent's proposal SEC8 (LD420; R3-2, 2026-12-02)", "type": ["string", "null"] },
+        "issuer": { "description": "The identity provider that vouched for the run: GitHub Actions' OIDC issuer.", "$comment": "agent's proposal SEC8 (LD420; R3-2, 2026-12-02)", "type": "string", "minLength": 1 }
+      }
+    },
     "prev_hash": { "description": "The previous record's hash.", "$comment": "brief v4 line 248; spec/hash-chain.md", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
     "hash": { "description": "This record's own hash.", "$comment": "brief v4 line 248; spec/hash-chain.md", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
   }

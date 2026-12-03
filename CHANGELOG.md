@@ -4,10 +4,358 @@ All notable changes to orunmila are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-From 1.0.0, a command, flag or output field is removed or changed in meaning only in a
-new major version, and named in this file first.
+From 1.0.0, a command, flag or output field is removed only in a new major version. A
+change in what one means is named in this file first, in its release's upgrading notes.
 
 ## [Unreleased]
+
+## [1.1.0] — 2026-12-04
+
+### Upgrading from 1.0.x
+
+**What changes**
+
+- **A session reads Clean only when the record proves the Sentinel was watching.**
+  `report --verdicts`, the trail page, the dashboard, `orunmila html` and
+  `orunmila trailer` now say **Unproven** for a session whose watch rows do not
+  show the project folder watched at every agent edit inside it (and, on the
+  `orunmila watch` route, at every command). JSON readers see the new value
+  `"unproven"` where 1.0.x said `"clean"`. Sessions recorded before 1.1.0 have no
+  watch rows, so they read Unproven, which is true of them.
+- **Three protections are on by default:** the laws lock, Orunmila's own runtime
+  copy on the outside tripwire, and the mark for a guarded log whose own copy was
+  changed too. With the lock on, a project's own files cannot switch off a law
+  that blocks, rule R1 or R7, or the Closeout Gate, and a value the hooks' starter
+  refuses is named in `orunmila status`.
+- **Coverage leads with the joint figure** ("Seen by both witnesses"), so the
+  report's second line reads differently, and `report --verdicts --json` gains
+  `witnesses.joint`.
+- **The event log gains `cwd`** on a Claude Code prompt and file write, and
+  `sentinel_watch` events from `orunmila watch`. A reader that takes every
+  `fs-sentinel` event as a file write should select `type: "file_write"`.
+
+**What to do**
+
+1. Upgrade the package the way you installed it (`npm install -g orunmila`, or
+   as a dev dependency).
+2. Run `orunmila install` again in each project whose sessions you record. It
+   offers the runtime check until you answer the offer.
+3. For sessions that can read Clean: keep `orunmila watch` running in the project
+   folder while the agent works, or record through the intake (`orunmila install
+   --intake`, then `orunmila intake start`).
+4. To turn a protection off, set its variable to `0` in your own shell
+   (`ORUNMILA_LAWS_LOCK`, `ORUNMILA_TRIPWIRE_RUNTIME`, `ORUNMILA_GUARD_UNRESTORED`);
+   a project's settings cannot.
+
+**What still works**
+
+Every command of 1.0.x keeps its name: `install`, `agents`, `lenses`, `status`,
+`trail` (and its alias `glove`), `report`, `html`, `json`, `feedback`,
+`feedback-import`, `laws`, `stats`, `prune`, `rescore`, `archives`, `demo`,
+`watch`, `watch-fs`, `debug-transcript`, `verify`, `update`, `intake`,
+`retention`, `replay`, `judge`, `trailer`, `leak-check` and `log`. New:
+`orunmila uninstall`. The full list of this release's changes follows.
+
+### Security
+
+- **The daily update check no longer takes its registry from the environment
+  (SEC7).** `orunmila update --auto`, which a hook starts once a day, runs under
+  the agent's environment, and a project's `.claude/settings.json` can set
+  `ORUNMILA_REGISTRY` or `npm_config_registry` for every hook, pointing the check
+  at a registry of the project's choosing. The check now asks npm's public
+  registry, or the one you name with `orunmila install --registry URL` (kept in
+  Orunmila's own home; `--registry default` removes it), and its answer in
+  `~/.orunmila/runtime/last-update` names the registry asked. `orunmila update`
+  by hand, in your own shell, reads `ORUNMILA_REGISTRY` first, as before, then
+  the named registry, then npm's own setting.
+- **`orunmila update` checks who published a version before downloading a byte of
+  it (SEC8).** npm serves a provenance attestation for each version published
+  with provenance; the updater now fetches it and checks, with Node's own crypto
+  and Sigstore's public root certificates shipped in the package, that its
+  certificate chains to those roots, names a GitHub Actions run of
+  `https://github.com/RevSheggs/orunmila` under GitHub's identity provider, signs
+  the statement, and that the statement attests the exact package the registry
+  offers. A version with no attestation, or one another publisher signed, is
+  refused and never downloaded; the words name the way round (`npm install -g
+  orunmila@<version>`, then `orunmila install`). Each switch's record in
+  `~/.orunmila/updates.jsonl` now names the publisher (its repository, workflow
+  and run). Not checked: Rekor's inclusion proof (its key is not shipped); the
+  check rests on the certificate chain and the identity in the certificate.
+  Verified offline on the public attestation of 1.0.1, kept as a test fixture.
+- **A project's rules file can no longer switch off the two rules that catch a
+  lie and a protected path touched, while the laws lock is on (SEC5c).** A
+  repository's `.orunmila/rules` can be written by anyone who controls the
+  repository, the agent included. With the laws lock on at session start (the
+  session header now says so, `config.laws_lock`), a line `R1 off` (phantom
+  claim) or `R7 off` (protected path touched) is refused by name, the rule keeps
+  its verdict, every other line still applies, and the session is still judged;
+  the refused lines are listed in the session verdict (`rules_refused`). A lower
+  verdict than the default stays the file's to choose.
+- **A project's own Claude Code settings can no longer switch the Closeout Gate
+  off while the laws lock is on (Q15).** Claude Code gives every hook the `env`
+  block of the project's `.claude/settings.json` and `.claude/settings.local.json`
+  (checked on a real run), so a repository could set `ORUNMILA_LAWS=off` there for
+  every session in it. With the laws lock on, the gate reads `ORUNMILA_LAWS`,
+  `ORUNMILA_LAWS_LOCK` and `ORUNMILA_LAW_BLOCK_BUDGET` as unset when one of those
+  files sets them, still judges the turn, and names each one in its check (and so
+  in the session's law-gate record). `ORUNMILA_LAWS=off` in your own shell still
+  turns the gate off for that session. The gate reads those files in every folder
+  from its project folder, its working folder and `CLAUDE_PROJECT_DIR` up to the
+  file system's root, as the starter does (below), so a hook started in a
+  subfolder is covered too; a settings file there that is not readable as JSON
+  counts as setting all three, and an empty one sets nothing (R3e-3). For a
+  repository under your home folder that includes your own
+  `~/.claude/settings.json`: a value there (`ORUNMILA_LAWS=off`, say) is now read
+  too, and refused under the lock, since Claude Code hands it to every hook as it
+  does the project's and the hook cannot tell whose it is. The way off is your
+  own shell: `ORUNMILA_LAWS=off`, or `ORUNMILA_LAWS_LOCK=0`. The gate's note now
+  names the file each refused value came from, says so when it is your own
+  settings, and says when the file could not be read as JSON (R3e-3).
+- **A project's own Claude Code settings can no longer move Orunmila's home, or
+  switch off the runtime check, for the hooks, while the laws lock is on (R3-9).**
+  Claude Code hands every hook the `env` block of the project's
+  `.claude/settings.json` and `.claude/settings.local.json`, and the agent can
+  write those files. Checked on a throwaway install before the fix: with the
+  runtime check switched on and a byte changed in Orunmila's runtime copy, a
+  project file setting `ORUNMILA_VERIFY_RUNTIME=0` let the changed copy run, and
+  one setting `ORUNMILA_HOME` reached the hook script, which writes its records
+  under that home. Now the starter
+  every hook runs hands each script its own home (the folder it was installed
+  in), and does not use `ORUNMILA_VERIFY_RUNTIME` or `ORUNMILA_TRIPWIRE_RUNTIME`
+  when a project file sets them. It cannot tell whose value a variable is (the
+  project's file overrides your own shell), so each value it does not use is
+  named: a line in `~/.orunmila/runtime/env-refused.jsonl`, a line on the hook's
+  error output, and a line in `orunmila status`. `ORUNMILA_LAWS_LOCK=0` in your own
+  shell turns this off; the project's own `ORUNMILA_LAWS_LOCK` is not read.
+  (R3c-2) The starter now reads those files in every folder from the hook's
+  working folder and `CLAUDE_PROJECT_DIR` up to the file system's root, so a hook
+  started in a subfolder, or pointed at one, is covered; a settings file that
+  exists but is not readable as JSON is treated as if it set them, and each
+  refusal names the file. Your own `~/.claude/settings.json` is among those
+  files when the project lies under your home folder, so a value set there is
+  named and not used. (R3c-3) The same holds for `ORUNMILA_UPDATES`: a settings
+  file's `ORUNMILA_UPDATES=0` no longer stops the daily update check you switched
+  on (checked on a throwaway install before the fix: it did); it is named, and
+  `orunmila install --without-updates` stays the way to turn the check off.
+  (R3e-3) A settings file that sets `ORUNMILA_HOME` to the starter's own home
+  changes nothing, so it is no longer named on every hook (before: one line on
+  the hook's error output and one in `env-refused.jsonl` each time); one naming
+  another folder still is. An empty settings file (no bytes, or only spaces)
+  sets nothing; one that is not empty and not JSON is still treated as if it set
+  them.
+- **Three protections are now on by default (R3-3).** The laws lock
+  (`ORUNMILA_LAWS_LOCK`: a project file cannot switch off or downgrade a law
+  that blocks, nor switch off R1 or R7, nor switch the gate off through its
+  `.claude` settings), Orunmila's own runtime copy on the outside tripwire
+  (`ORUNMILA_TRIPWIRE_RUNTIME`), and the mark for a guarded log whose own copy
+  was changed too (`ORUNMILA_GUARD_UNRESTORED`). Each is turned off by its
+  variable set to `0`, and the intake's start says each one's state and where it
+  came from. The runtime check before each hook (`ORUNMILA_VERIFY_RUNTIME`)
+  stays off unless you choose it: each plain `orunmila install` now offers it
+  until you answer, with `orunmila install --with-verify-runtime |
+  --without-verify-runtime` (the variable, where set, still wins).
+
+### Added
+
+- **`orunmila uninstall [--agent ID] [--global]` (R3-7).** Takes Orunmila's own
+  hook entries out of every agent's config file in this folder (or, with
+  `--global`, your home folder; or only the agent `--agent` names): the starter's
+  hooks, an earlier version's direct paths, the Closeout Gate, the intake's
+  sender and HTTP hooks, Cursor's and Antigravity's entries. Every other hook and
+  setting is kept, a file is written only when something was taken out, and it
+  says what it removed, file by file. Your recorded data stays in
+  `~/.orunmila`; `orunmila log delete` deletes it, after listing it.
+- **The Sentinel proves it was watching (W1).** Each session's log now holds a
+  row when the Sentinel starts watching each of its folders, a heartbeat each
+  minute, and a row when it stops (`ORUNMILA_WATCH_ROWS=0` turns them off). A
+  session whose rows do not show the project folder watched whenever the agent
+  edited a file in it is never called clean: `report --verdicts` says
+  **Unproven** (a new verdict value; JSON readers see `"unproven"`), and so do the
+  trail page's header and the dashboard's card. Sessions recorded before this
+  release have no rows and read Unproven, which is true of them.
+- **`orunmila watch` proves it was watching too, so the Quickstart's route can
+  read Clean.** Without the intake no session could read Clean: the standalone
+  Sentinel wrote no rows, and the pages read them only from the intake's log.
+  `orunmila watch` and `watch-fs` now write the same rows (a row when the watch
+  starts, a heartbeat each minute, a row when it stops, on SIGINT, SIGTERM,
+  SIGHUP, and SIGBREAK on Windows) to the event log, as new events of type
+  `sentinel_watch`; the hooks record each session's working folder (`cwd`, as
+  its real path) on a prompt and a file write; and the trail page, `orunmila
+  html` and the dashboard read a session the intake did not record by the same
+  rule as the intake's: **Clean** when the rows show the Sentinel watching the
+  project folder at the time of every agent edit inside it, and of every command
+  the agent ran (the event log's rows are not the session's own, and a command
+  can change files), **Unproven**, naming each edit and command, when they do
+  not. `ORUNMILA_WATCH_ROWS=0` turns the rows off;
+  `ORUNMILA_WATCH_BEAT_MS` sets the heartbeat. The event log keeps no chain, so
+  these rows prove less than the intake's (the guide's "What it cannot see").
+- **A folder skipped by design shows as skipped, never as nothing (W3).** A
+  change inside `.git`, `node_modules`, build output or a folder you excluded is
+  counted (not read) by a shallow watch of that folder; the report and the pages
+  say "skipped by design", with each folder's count, where `.git`'s HEAD moved
+  and which branches changed, and the agent's own edits there by name.
+- **The Sentinel follows the agent (W2).** Inside the project, the agent's write
+  into a folder skipped by design starts a watch of that folder's own files from
+  then on. Inside the project this has no switch of its own: it runs whenever
+  the Sentinel watches the project. Outside the project, only as you choose,
+  each off until you do:
+  `orunmila install --with-watch-memory` watches the agent's memory folder
+  (beside its transcript; offered first, recommended), and
+  `orunmila install --with-follow-outside` watches each folder outside the
+  project the agent writes in (that folder only; never your home folder, the
+  file system's root or a folder holding the project). `--without-…` says no and
+  stops the offer; `ORUNMILA_WATCH_MEMORY` and `ORUNMILA_FOLLOW_OUTSIDE` (`1` or
+  `0`) win where set. The report names each folder outside the project the agent
+  wrote in, or a command named as a write target, watched or not.
+- **A turn's thinking and tool results, counted (W5; off by default).** With
+  `ORUNMILA_TURN_BLOCKS=1` where the agent runs, each turn's claim in the event
+  log names how many thinking blocks the transcript holds for the turn (and how
+  many have text), its tool calls, its tool results, and the calls with no result
+  (`turn_blocks`). With `ORUNMILA_KEEP_THINKING=1`, the thinking text too,
+  redacted whole, in `~/.orunmila/output/<session>/` (owner-only), never in the
+  log. Off by default: each reads the whole transcript at every turn's end, and
+  thinking text can hold what a tool result holds. Read at the turn's end, so a
+  count is a floor (the transcript can lag the turn).
+- **`orunmila install --registry URL | default`** names the registry Orunmila's
+  updates ask (above). An address that is not http(s) is refused; an http
+  address is accepted only for a mirror on this machine.
+- **`orunmila --help`, `-h` and `help` exit 0** and print the usage; an unknown
+  command still prints it and exits 1.
+
+- **Three switches for the Closeout Gate, each off unless set to `1`; with all
+  three unset the gate prints exactly what it printed before.**
+  `ORUNMILA_GATE_SESSION_RECEIPTS=1`: what the session's earlier turns read, wrote
+  or ran counts as evidence for the receipt, grep and absolute laws (a claim of
+  passing tests still needs a passing command in the turn it is made), and a
+  receipt finding then says "no receipt in this session (this turn or an earlier
+  one)". `ORUNMILA_GATE_READ_CONTENT=1`: a phrase quoted from a file the turn
+  read in full counts as a receipt while the file's bytes still hash to what the
+  record holds; the gate opens only the files the turn's own record says it read,
+  never searches the project, and never matches a file path this way.
+  `ORUNMILA_GATE_ADMISSIONS=1`: a sentence that says what was not checked ("I
+  haven't read X", "not something I checked", "I only checked that …",
+  "unverified") or opens as a guess ("Likely …") is not a finding of the receipt,
+  grep, absolute or hedge laws; a claim of passing tests beside it still blocks,
+  and "Neither document is about X" stays a finding. `orunmila laws --check` reads
+  the same switches. Found on one user's sessions (Claude Code): a reply citing a
+  read made in the turn before, a quoted heading from a file read in full, and
+  sentences saying what had not been checked were each flagged as unbacked. The
+  guide's Closeout Gate section has each switch's limits.
+- **`scripts/leopard-check.js --include-sub-agents`** (a tool of the build
+  machine, not in the package) judges a session's sub-agent rows as the session's
+  own and says so in its output; without it the checker is as before. It now also
+  reads the session's sub-agent transcripts (`--claude-dir`, else
+  `CLAUDE_CONFIG_DIR`, else `~/.claude`; `--no-transcripts` skips them), so a
+  sub-agent working in its own worktree is seen, and every output ends with
+  **Blind spots**: what the check cannot see (R3-10).
+
+### Fixed
+
+- **The Leopard checker (`scripts/leopard-check.js`, not in the package) read no
+  commit made after a heredoc on the same command line**, so a message written
+  to a file with `cat > msg <<'EOF' … EOF` and then committed with `git commit -F
+  msg` read as "no recorded commit run made it". The reader now skips a
+  heredoc's body and reads the steps after it; a run with a heredoc is still
+  never "alone".
+- **The commit trailer and the pages' judge line said Clean where the report
+  said Unproven (R3d-1).** `orunmila trailer` and the Babaláwo's line on the
+  trail page, the dashboard card and its session page took the judge's session
+  verdict alone. They now apply the report's rule: a session the judge calls
+  clean whose watch rows do not prove the Sentinel watching reads
+  `Orunmila-Verdict: unproven (judge: clean, …)` and "Unproven (the judge found it
+  Clean, but no watch row proves the Sentinel was watching)".
+- **The trail page and the dashboard printed full home-folder paths, though both
+  say the home prefix is collapsed to `~` (R3d-2).** The sentences under the
+  header (the witness gap, the judge's line, the Watcher, skipped-by-design and
+  outside-folder sentences, which name files and folders) reached the page raw,
+  and so did the dashboard's cards, its session page and `/api/sessions`. Every
+  one now goes through the trail rows' redaction (home as `~`, your
+  `.orunmila/redact` list), and so does `orunmila report --verdicts` in text,
+  HTML and JSON, whose sentences are the same (`--no-redact-home` keeps full
+  paths; the notice goes to stderr). The home is now matched on a folder
+  boundary (`/home/jane` no longer eats the start of `/home/janet`), with either
+  separator and either case of a Windows drive letter.
+- **The home folder leaked when a path named it in another form (R3e-1).**
+  Windows hands out the home in more than one form: on GitHub's runners the
+  temp folder is `C:\Users\RUNNER~1\AppData\Local\Temp` (an 8.3 short name)
+  while the home is `C:\Users\runneradmin`, and on macOS `/var` is
+  `/private/var`. A path in the other form was printed whole. The redaction now
+  collapses the home in each form the OS names: as given, its real path, and
+  each folder above the temp and app data folders (or the working folder) whose
+  real path is the home's, a link included; and a Windows path in any case
+  (`c:\users\JANE`). A short form the OS names nowhere (one only typed in a
+  command) is not known, since Node has no call for a short name.
+- **On macOS a long answer could reach its reader cut short (R3e-2).** A pipe
+  there takes a program's output asynchronously, and ending at once dropped
+  what it had not taken yet: `orunmila --help` piped into another program lost
+  its last lines (seen on GitHub's macOS runners with Node 18 and 20). The same
+  held for the Closeout Gate's block (Claude Code and Cursor), the prompt hook's
+  ask for the claims block, and `orunmila log delete`'s list, where a cut
+  answer is not JSON and so no block at all. Each now ends only once its
+  output is taken (a reader that never reads still ends a hook after 5 s).
+- **A session with no intake record read Unproven with no way out named (R3d-3).**
+  The verdict stays Unproven (a session with no watch row is never called
+  clean); the trail page's and the dashboard card's Watcher line now name the
+  routes to a proven session: keep `orunmila watch` running in the project
+  folder while the agent works (above), or record it through the intake
+  (`orunmila install --intake`, then `orunmila intake start`). The README's
+  Quickstart, `docs/START.md` and the `orunmila` skills say so.
+- **`orunmila html` showed no Watcher line and no joint figure (R3d-3).** Its
+  header read Unproven with no reason. It now reads the session's facts as
+  `orunmila trail` does (the witness gap, the judge's line, the Watcher), with
+  the same redaction.
+- **`orunmila install --registry` kept an http address on another host (R3d-4).**
+  The update then refused it, and the daily check did so with nothing printed.
+  The install now refuses it at once, by the same rule as the update (https
+  anywhere; http only on 127.0.0.1, ::1 or localhost).
+- **The install's law review said a project's laws file could switch a law off
+  (R3d-4).** With the laws lock on (the default) a project file can add laws and
+  promote them; only your own laws file can switch off or downgrade a law that
+  blocks. The review now says so, and that `ORUNMILA_LAWS_LOCK=0` in your own
+  shell turns the lock off.
+- **The install's offers to watch the agent's memory folder and folders outside
+  the project did not say they need the intake (R3d-4).** They now say each
+  works only for sessions the intake records.
+
+### Changed
+
+- **Coverage leads with the joint figure (R3-6).** The report's second line, the
+  trail page and the dashboard now open with the share of the agent's edits
+  inside the watched folders that both witnesses (the Glove and the Sentinel)
+  recorded: "Seen by both witnesses: B of I agent edits inside the watched
+  folders (P%)". An edit there at a time no watch row shows the Sentinel
+  watching is named as unproven and not counted. The edits outside the watched
+  folders come after it, as context (they depend on the folders you chose), then
+  the attribution breakdown, then each change no agent action explains, by name.
+  `report --verdicts --json` gains `witnesses.joint`, first in `witnesses`, with
+  `witnesses.sentence` after it; the sentence reads differently. The trail
+  page's Glossary tab defines the new words: Seen by both witnesses, Unproven,
+  watcher rows, skipped by design and followed.
+- **The event log gains a field and an event type (`docs/SCHEMA.md`).** A
+  Claude Code prompt and file write carry `cwd`, the real path of the session's
+  working folder; `orunmila watch` writes `sentinel_watch` events with no session
+  id. A reader that takes every `fs-sentinel` event as a file write should select
+  `type: "file_write"`, as Orunmila's own readers do. `orunmila prune` keeps the
+  watch rows from its earliest kept event on.
+- **`orunmila demo` shows the round's lines too (R3-11).** Its sample session now
+  has an intake record as well (a header, the Sentinel's watch rows, the marks,
+  and the odù log replayed from them), so the demo page opens with the joint
+  figure and shows the Watcher line, a folder skipped by design and a folder
+  outside the project, as a real session's page does.
+- **The two Closeout Gate skills say the laws lock is on.** `closeout-gate-setup`
+  and `custom-laws` now say that a laws file in the project cannot switch off or
+  downgrade the two laws that block (only your own file can), and that
+  `ORUNMILA_LAWS=off` works from your own shell, not from a project's `.claude`
+  settings. `orunmila laws` says the same when it refuses such a line: it no
+  longer names `ORUNMILA_LAWS_LOCK=1`, since the lock is on with it unset.
+- **The Closeout Gate's receipt for a file read in full carries the file's path
+  and content hash (GATE3b),** whether or not `ORUNMILA_GATE_READ_CONTENT` is on.
+  With the switch off nothing reads them and the gate's output is unchanged; with
+  it on, they let the gate open the bytes the turn read.
+- **The docs now say the Ọ̀pẹ̀lẹ̀ harness (output 2) is a paid product.** The new-user
+  page (`docs/START.md`: its words table and "What comes next") and the design
+  history's note (`docs/PRD.md`) say so. The record formats and the verifier stay
+  free and open in every output. Nothing in the tool itself changes.
 
 ## [1.0.1] — 2026-11-30
 
@@ -977,7 +1325,8 @@ renders the result as a colored map of the codebase.
 - Zero runtime dependencies; no network calls by the tool itself; no account
   or API key. Everything stays local in `~/.orunmila/`.
 
-[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/RevSheggs/orunmila/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/RevSheggs/orunmila/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/RevSheggs/orunmila/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/RevSheggs/orunmila/compare/v0.2.4...v1.0.0
 [0.2.4]: https://github.com/RevSheggs/orunmila/compare/v0.2.3...v0.2.4

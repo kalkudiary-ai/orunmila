@@ -95,6 +95,25 @@ function isFailure(payload, adapter, response) {
   return code !== 0;
 }
 
+/**
+ * W-D3 (2026-12-03): the payload's working folder as its real path (fs.realpathSync.native: macOS's /var link, a
+ * Windows 8.3 short form and a drive letter's case come out as the standalone Sentinel's watch rows name them), or
+ * its resolved path when it cannot be resolved; null when the host gives none. Never throws.
+ */
+function realCwd(payload, adapter) {
+  try {
+    const c = typeof adapter.fields.cwd === 'function' ? adapter.fields.cwd(payload) : null;
+    if (!c) return null;
+    try {
+      return fs.realpathSync.native(c);
+    } catch {
+      return path.resolve(c);
+    }
+  } catch {
+    return null;
+  }
+}
+
 // --- lifecycle handlers -----------------------------------------------------
 
 /**
@@ -105,13 +124,16 @@ function isFailure(payload, adapter, response) {
 function handlePrompt(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
   const promptTurn = `t${bumpTurn(sessionId, { countPrompt: adapter.fields.promptFromHuman(payload) })}`;
-  append({
+  const event = {
     session_id: sessionId,
     turn_id: promptTurn,
     agent: adapter.id,
     type: TYPES.USER_PROMPT,
     text: adapter.fields.prompt(payload),
-  });
+  };
+  const cwd = realCwd(payload, adapter);
+  if (cwd) event.cwd = cwd; // W-D3: absent when the host gives none, so its events are as before
+  append(event);
 }
 
 /**
@@ -193,6 +215,8 @@ function handlePostTool(payload, adapter) {
     });
     const kinds = [...new Set(b.kinds.concat(a.kinds))];
     if (kinds.length) event.redactions = kinds;
+    const cwd = realCwd(payload, adapter);
+    if (cwd) event.cwd = cwd; // W-D3
     append(event);
     try {
       fs.rmSync(cacheSlot(sessionId, filePath), { force: true });
@@ -324,6 +348,35 @@ function handlePostTool(payload, adapter) {
 }
 
 /**
+ * W5 (fix round 3, R3-D23), OFF BY DEFAULT: with ORUNMILA_TURN_BLOCKS=1 the claim names what the transcript holds of
+ * the turn besides its text (`turn_blocks`: thinking blocks, those with text, tool calls, tool results, calls with no
+ * result yet; `read_at: 'stop'`, since at the Stop hook the transcript can still lag the turn, N10, so each count is a
+ * floor). With ORUNMILA_KEEP_THINKING=1 the counts too, and the thinking text, redacted whole, kept beside the log in the
+ * session's owner-only output folder (`thinking_path` names the file); never in the log itself. Off, the claim is as
+ * before and the transcript is not read here. Off because both read the whole transcript at every Stop (Claude Code's
+ * Stop never reads it otherwise), and thinking text can hold what tool results hold (SECURITY.md).
+ */
+function turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript) {
+  const keep = process.env.ORUNMILA_KEEP_THINKING === '1';
+  if (!keep && process.env.ORUNMILA_TURN_BLOCKS !== '1') return;
+  try {
+    const read = typeof transcript.turnBlocks === 'function' ? transcript.turnBlocks : defaultTranscript.turnBlocks;
+    const b = read(transcriptPath);
+    if (!b) return;
+    claim.turn_blocks = { thinking: b.thinking, thinking_with_text: b.thinking_with_text, tool_uses: b.tool_uses, tool_results: b.tool_results, without_result: b.without_result.length, read_at: 'stop' };
+    if (keep && b.thinking_texts.length) {
+      const dir = path.join(dataDir(), 'output', sessionId || 'unknown');
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const slot = path.join(dir, `thinking-${encodeURIComponent(turn)}.txt`);
+      fs.writeFileSync(slot, redactString(b.thinking_texts.join('\n\n---\n\n')).text + '\n', { mode: 0o600 });
+      claim.thinking_path = slot;
+    }
+  } catch {
+    /* observe-only: the claim is still written without them */
+  }
+}
+
+/**
  * stop phase: the turn is finished, so the agent's claim text exists for the
  * first time. Log the claim, backfill the prompt if the prompt hook never fired,
  * mark the turn end, reconcile, and return the rendered report for the caller to
@@ -348,6 +401,7 @@ function handleStop(payload, adapter) {
   } else {
     claim.text = payload.claim || payload.response || transcript.lastAssistantText(transcriptPath);
   }
+  turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript);
   append(claim);
 
   const existingPrompt = readTurn(sessionId, turn).find((e) => e.type === TYPES.USER_PROMPT);
@@ -417,6 +471,17 @@ const HANDLERS = {
   sessionEnd: handleSessionEnd,
 };
 
+// R3e-2 (CI on macOS, run 47121080354): end only once stdout has taken what was written. On macOS a pipe takes stdout
+// asynchronously, and process.exit drops what it has not taken: a long answer reached its reader cut short (not JSON, so
+// no block, no follow-up, no ask at all). An empty write's callback runs after every write before it; a reader that never
+// reads still ends the hook after 5 s, and one that closed its end at once.
+function exitAfterOutput(code) {
+  if (!process.stdout.writableLength) process.exit(code);
+  setTimeout(() => process.exit(code), 5000).unref();
+  process.stdout.on('error', () => process.exit(code)); // a reader that closed its end: nothing more to wait for
+  process.stdout.write('', () => process.exit(code));
+}
+
 function runHook(phase, adapter) {
   const raw = readStdin();
   let payload;
@@ -453,7 +518,7 @@ function runHook(phase, adapter) {
   } catch {
     /* observe-only: a capture error must never surface to the agent */
   }
-  process.exit(0);
+  exitAfterOutput(0);
 }
 
 module.exports = {

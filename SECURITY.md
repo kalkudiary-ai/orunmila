@@ -32,10 +32,22 @@ orunmila is designed to minimise its own attack surface:
   own account can rewrite that address file, as elsewhere it can replace the
   socket file.
 - **One network call, for Orunmila's own updates** — `orunmila update` asks the
-  npm registry (`ORUNMILA_REGISTRY`, else npm's own registry setting, else
+  npm registry (`ORUNMILA_REGISTRY`, else the registry `orunmila install
+  --registry URL` named, else npm's own registry setting, else
   `https://registry.npmjs.org`) for the latest version of the `orunmila`
-  package and downloads it. The request carries the package's name and nothing
-  else: no session data, nothing that identifies you or your machine. The
+  package and downloads it. The daily check (`orunmila update --auto`, started
+  from a hook) reads only the named registry or npm's public one, never the
+  environment: a project's `.claude/settings.json` can set an environment
+  variable for every hook, and must not be able to point the check at a
+  registry of its choosing (SEC7). The request carries the package's name and nothing
+  else: no session data, nothing that identifies you or your machine. Before a
+  byte of a newer version is downloaded, the updater fetches the registry's
+  provenance attestation for it and checks, with Node's own crypto and the
+  Sigstore root certificates shipped in the package, that it was signed from a
+  GitHub Actions run of `https://github.com/RevSheggs/orunmila` (Orunmila's
+  trusted publisher on npmjs.com) and attests that version's digest; a version
+  without that proof is refused and never downloaded, and the words name the way
+  round (`npm install -g orunmila@<version>`, then `orunmila install`) (SEC8). The
   download is checked against the integrity hash the registry gives, and the
   new version's self-check must pass before Orunmila switches to it, which it
   does only while no session is being recorded. Each switch, and each refused
@@ -48,7 +60,40 @@ orunmila is designed to minimise its own attack surface:
   nothing reaches the network unless you run `orunmila update` yourself.
   Orunmila does not need the internet to work, only to stay up to date. The
   code is one file, `src/runtime/registry.js`, and a test fails if anything
-  else in the package reaches the network.
+  else in the package reaches the network. The publisher check
+  (`src/runtime/publisher.js`) reads the attestation offline; it does not verify
+  Rekor's inclusion proof (Rekor's key is not shipped), so it rests on the
+  certificate chain and the identity Fulcio put in the certificate.
+- **A project cannot switch Orunmila's protections off** — a repository's
+  `.claude/settings.json` and `.claude/settings.local.json` are files the agent
+  can write, and Claude Code hands their `env` block to every hook. With the laws
+  lock on (`ORUNMILA_LAWS_LOCK`, on unless set to `0` in your own shell; the
+  project's own value of it is never read): a project's law file cannot switch
+  off or downgrade a law that blocks; its `.orunmila/rules` cannot switch off R1
+  (a claim with nothing behind it) or R7 (a protected path touched); its
+  `.claude` settings cannot switch the Closeout Gate off; and the starter every
+  hook runs hands each script Orunmila's own home, never the `ORUNMILA_HOME` the
+  environment gives, and does not use `ORUNMILA_VERIFY_RUNTIME`,
+  `ORUNMILA_TRIPWIRE_RUNTIME` or `ORUNMILA_UPDATES` (the daily update check's
+  switch) when a project file sets them. The starter cannot
+  tell whose value a variable is (the project's file overrides your own shell),
+  so each value it does not use is named, in
+  `~/.orunmila/runtime/env-refused.jsonl`, on the hook's error output and in
+  `orunmila status`. Also on unless set to `0`: Orunmila's own runtime copy on the
+  outside tripwire (`ORUNMILA_TRIPWIRE_RUNTIME`) and the mark for a guarded log
+  whose own copy was changed too (`ORUNMILA_GUARD_UNRESTORED`). The check of the
+  runtime copy before each hook (`ORUNMILA_VERIFY_RUNTIME`) is offered at install
+  (`orunmila install --with-verify-runtime`). The starter reads those settings
+  files in every folder from the hook's working folder, and from
+  `CLAUDE_PROJECT_DIR`, up to the file system's root, so a hook started in a
+  subfolder is covered, and so is your own `~/.claude/settings.json` when the
+  project lies under your home folder (a value set there is not used either, and
+  is named by its file; set it in your own shell, or use the install's switch).
+  A settings file that exists but cannot be read as JSON counts as setting them,
+  and is named. Not read: a settings file on neither of those ways up (Claude
+  Code started in one folder, the hook run in a second, `CLAUDE_PROJECT_DIR` set
+  to a third); whether a settings file can itself set `CLAUDE_PROJECT_DIR` for
+  the hooks is not checked.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
   It does not modify your source files. It writes only to its own data dir and
   to report files you explicitly ask for.

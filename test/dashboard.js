@@ -46,11 +46,11 @@ it('DOC3 (LD340): the dashboard\'s cards and session page give the witness gap, 
     const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
     const page = await get(port, '/');
     assert.strictEqual(page.status, 200);
-    assert.ok(page.body.includes('What changed on disk: 2 changes.'), 'the card gives the witness gap');
+    assert.ok(page.body.includes('Seen by both witnesses: 1 of 1 agent edit inside the watched folders (100%).') && page.body.includes('No agent action explains this change: src/hand.ts'), 'the card gives the witness gap, the joint figure first (R3-6)');
     assert.ok(!/fabricated|silently ignored/.test(page.body), 'neutral words');
     const session = await get(port, `/session/${SID}`);
     assert.strictEqual(session.status, 200);
-    assert.ok(session.body.includes('What changed on disk: 2 changes.'), 'the session page gives it too, as orunmila trail does');
+    assert.ok(session.body.includes('Seen by both witnesses: 1 of 1 agent edit inside the watched folders (100%).'), 'the session page gives it too, as orunmila trail does');
   } finally {
     child.kill('SIGKILL');
     rmrf(base);
@@ -86,6 +86,36 @@ it("PG1 (F33, F34, F37): the dashboard's card uses the trail page's header words
     assert.ok(!/s-reliability" style="color:var\(--green\)/.test(page), 'the score is not green beside an untracked write');
     const session = (await get(port, `/session/${SID}`)).body;
     assert.ok(session.includes('The Babaláwo&#39;s verdict on this session&#39;s whole record'), 'the session page gives it too, as orunmila trail does');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
+it("R3d-3 (F3), W-D3/W-D4: a card for a session with no session log, whose events name no working folder (recorded before the hooks did), says so, names orunmila watch, and still never reads Clean", async () => {
+  const base = tmpDir();
+  const h = path.join(base, 'home');
+  fs.mkdirSync(path.join(h, 'reports', SID), { recursive: true });
+  // A second session whose id is not safe as a folder name (a `+`; Windows accepts it in a file name): no record the
+  // proof can read, so its card gives the dashboard's own Watcher line, which must name both routes (mutant R3d-3-3).
+  const ODD = 'ab12+cd34';
+  fs.mkdirSync(path.join(h, 'reports', ODD), { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), [SID, ODD].map((id) => JSON.stringify({ session_id: id, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n').join(''));
+  fs.writeFileSync(path.join(h, 'reports', SID, 't1.json'), JSON.stringify({ summary: { verified: 2 } }));
+  fs.writeFileSync(path.join(h, 'reports', ODD, 't1.json'), JSON.stringify({ summary: { verified: 1 } }));
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const page = (await get(port, '/')).body;
+    const line = page.slice(page.indexOf('Watcher:'), page.indexOf('Watcher:') + 500);
+    assert.ok(page.includes('record names no project folder') && page.includes('keep orunmila watch running in the project folder'), line);
+    const { PROVEN_ROUTE } = require('../src/render/html');
+    assert.ok(page.includes(`Watcher: unproven: no record of this session to read the Sentinel&#39;s watch rows from. ${PROVEN_ROUTE}`), 'the card with no record to read names both routes');
+    assert.ok(page.includes('>Unproven<'), 'the card still says Unproven');
   } finally {
     child.kill('SIGKILL');
     rmrf(base);

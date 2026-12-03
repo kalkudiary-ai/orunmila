@@ -39,6 +39,19 @@ function resealed(dir, change) {
   const out = change(recordsOf(dir)).map((r) => (prev = seal({ ...r }, prev ? prev.hash : null)));
   fs.writeFileSync(file(dir), out.map((r) => canonicalize(r) + '\n').join(''));
 }
+/** Rewrite the raw log with `change` applied to its records (seq kept), every line sealed again, so its chain holds. */
+function resealedRaw(dir, change) {
+  const raw = path.join(dir, 'raw.jsonl');
+  const recs = fs.readFileSync(raw, 'utf8').split('\n').slice(0, -1).map((l) => JSON.parse(l));
+  change(recs);
+  let prev = null;
+  const out = recs.map((r) => {
+    const { prev_hash, hash, ...rest } = r; // eslint-disable-line no-unused-vars
+    prev = seal(rest, prev ? prev.hash : null);
+    return prev;
+  });
+  fs.writeFileSync(raw, out.map((r) => canonicalize(r) + '\n').join(''));
+}
 const withBase = (fn) => () => {
   const base = tmpDir();
   try {
@@ -101,6 +114,27 @@ it(
     const dir3 = oduFolder(path.join(base, 'c'));
     resealed(dir3, (recs) => recs.slice(1).map((r, i) => ({ ...r, seq: i }))); // renumbered, so the chain holds
     assert.strictEqual(verifySession(dir3).words, 'Record broken at line 1 of the odù log: the odù log does not begin with its header.');
+  }),
+);
+
+it(
+  "SEC3 (LD415; the red team's A3): an odù whose witness slot disagrees with the raw mark it names breaks the record, naming the witness and the field (a raw mark edited after the odù sealed, the raw chain re-sealed so it still verifies)",
+  withBase((base) => {
+    const dir = oduFolder(base);
+    // The odù of src/a.ts carries the Sentinel's fingerprint of the change (M.disk). Edit that raw mark's fingerprint and
+    // re-seal the raw chain: it verifies as a chain, and the odù log is untouched, so only the slot disagrees.
+    const odu = recordsOf(dir).find((r) => r.record === 'odu' && r.witness_status.sentinel.status === 'saw' && (r.witness_status.sentinel.slots || []).some((s) => 'fingerprint' in s));
+    assert.ok(odu, 'an odù with a Sentinel slot carrying a fingerprint');
+    const slot = odu.witness_status.sentinel.slots.find((s) => 'fingerprint' in s);
+    resealedRaw(dir, (recs) => {
+      const m = recs.find((r) => r.seq === slot.seq);
+      assert.strictEqual(m.detail.fingerprint, slot.fingerprint, 'the raw mark and the slot agree before the edit');
+      m.detail.fingerprint = 'sha256:' + 'f'.repeat(64);
+    });
+    const v = verifySession(dir);
+    assert.strictEqual(v.ok, false, v.words);
+    const line = recordsOf(dir).findIndex((x) => x.record === 'odu' && x.odu_id === odu.odu_id) + 1;
+    assert.strictEqual(v.words, `Record broken at line ${line} of the odù log: its sentinel record of mark ${slot.seq} disagrees with the raw log (fingerprint).`);
   }),
 );
 

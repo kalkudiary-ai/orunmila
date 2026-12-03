@@ -290,6 +290,51 @@ it(
   }),
 );
 
+// SEC2 (LD415; the red team's A1): a closeout with no footer, and the footer re-written at the intake's closing note.
+const closeoutMark = (says) => ({ schema_version: 1, session_id: 'ses_test_0001', source: 'process', agent: null, turn: null, sub_agent: null, observed_at: '2026-12-01T09:00:00.000Z', mono_ns: '7000000000', cause_hint: null, target: { kind: 'process', name: 'closeout' }, says, detail: says === 'exited' ? { exit_status: 'pass' } : {} });
+const intakeNote = () => ({ ...closeoutMark('exited'), target: { kind: 'process', name: 'intake' }, detail: { exit_status: 'pass', reason: 'released: no payload for 30 minutes' } });
+
+it(
+  'SEC2: a raw log holding a closeout\'s end with no session footer beside it is "Record incomplete", exit 1; with the footer back it is intact; a log never closed out keeps its words and the JSON says so',
+  withSession(({ dir }) => {
+    const before = JSON.parse(verify(dir, ['--json']).stdout);
+    assert.deepStrictEqual(before.footer, { present: false, closed_out: false }, 'never closed out: no footer is owed');
+    addTo(path.join(dir, 'raw.jsonl'), closeoutMark('started'));
+    const end = addTo(path.join(dir, 'raw.jsonl'), closeoutMark('exited'));
+    const r = verify(dir);
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.strictEqual(r.stdout.trim(), 'Record incomplete: the raw log holds a closeout\'s end (line 5 of the raw log) but no session footer is beside the logs, so where each log ended at the close cannot be checked: the footer was removed, or the logs were cut after it, or it was never written (the error log would say).');
+    const j = JSON.parse(verify(dir, ['--json']).stdout);
+    assert.deepStrictEqual([j.ok, j.footer], [false, { present: false, closed_out: true }]);
+    fs.writeFileSync(path.join(dir, 'footer.json'), canonicalize({ schema_version: 1, record: 'session_footer', session_id: 'ses_test_0001', raw: { seq: end.seq, hash: end.hash }, odu: null, verdict: null }) + '\n');
+    const ok = verify(dir);
+    assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+    assert.strictEqual(ok.stdout.trim(), 'Record intact: 4 marks, 1 quarantined input, 1 kept file, unbroken; the session footer matches the raw log.');
+  }),
+);
+
+it(
+  "SEC2: a footer naming the intake's closing note (written again when the intake let the session go) is intact; the raw log cut back to the closeout's line is then broken, named by the footer",
+  withSession(({ dir }) => {
+    const raw = path.join(dir, 'raw.jsonl');
+    addTo(raw, closeoutMark('started'));
+    const end = addTo(raw, closeoutMark('exited'));
+    const note = addTo(raw, intakeNote());
+    const foot = (line) => fs.writeFileSync(path.join(dir, 'footer.json'), canonicalize({ schema_version: 1, record: 'session_footer', session_id: 'ses_test_0001', raw: { seq: line.seq, hash: line.hash }, odu: null, verdict: null }) + '\n');
+    foot(end);
+    assert.strictEqual(verify(dir).stdout.trim(), "Record intact: 5 marks, 1 quarantined input, 1 kept file, unbroken; the session footer matches the raw log; 1 record after the footer's line in the raw log (written after its closeout).", 'the closeout\'s footer, before the intake let go');
+    foot(note);
+    const r = verify(dir);
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.strictEqual(r.stdout.trim(), 'Record intact: 5 marks, 1 quarantined input, 1 kept file, unbroken; the session footer matches the raw log.', 'the footer names the closing note: nothing after it');
+    const ls = rawLines(dir);
+    fs.writeFileSync(raw, ls.slice(0, -2).join('\n') + '\n'); // the closing note cut away: the log ends at the closeout's line again
+    const cut = verify(dir);
+    assert.strictEqual(cut.status, 1);
+    assert.strictEqual(cut.stdout.trim(), 'Record broken: the session footer names line 6 of the raw log, which the log does not hold.');
+  }),
+);
+
 it('the verifier stays small and separate: src/verify/session.js loads nothing outside src/verify (brief line 699)', () => {
   const { spawnSync } = require('child_process');
   const probe = "require('./src/verify/session'); process.stdout.write(JSON.stringify(Object.keys(require.cache)))";

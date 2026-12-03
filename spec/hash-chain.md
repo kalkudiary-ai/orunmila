@@ -80,7 +80,10 @@ verifier, not continued.
 
 - **Lines removed from the end.** A log cut short still checks as an unbroken chain. The session
   footer (`footer.json`, `session-footer.schema.json`), written at the closeout's end with the last
-  line of each log by `seq` and `hash`, is what shows this.
+  line of each log by `seq` and `hash`, and written again when the intake lets the session go (its
+  closing note), is what shows this. A raw log that holds a closeout's end with no footer beside it
+  is reported as incomplete, never intact; a log never closed out has no footer, and a cut at its
+  end does not show.
 - **A whole log rewritten from the start.** Anyone can compute a new valid chain. The chain makes
   tampering visible against a hash recorded elsewhere (the footer, and later off-machine
   registration); it is not a signature.

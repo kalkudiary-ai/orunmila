@@ -169,7 +169,13 @@ it(
 it(
   'silence: over a fuzzed batch, every input lands exactly once, in the raw log or the quarantine log, and both chains verify',
   withLog((log, dir) => {
-    const names = Object.keys(SPEC.good);
+    // SEC2 (LD415): a closeout's end mark owes a footer beside the logs, so a hand-built log that holds one with no
+    // footer is "Record incomplete", not intact. This fuzz of landing and chaining never writes a footer, so it leaves
+    // the closeout-end marks out: they only appear in live-path sessions, which foot the logs (live.js writeFooter).
+    const names = Object.keys(SPEC.good).filter((n) => {
+      const m = SPEC.good[n];
+      return !(m.says === 'exited' && m.source === 'process' && m.target && m.target.kind === 'process' && m.target.name === 'closeout');
+    });
     let seed = 42;
     const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
     const inputs = [];

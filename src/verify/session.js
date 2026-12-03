@@ -119,6 +119,8 @@ const ODU_KINDS = {
   odu_header: [load('odu-header.schema.json'), 'odù log header'],
   odu: [load('odu.schema.json'), 'odù'],
 };
+// SEC3 (LD415): each witness slot is a verbatim subset of the raw mark it names (src/opon/settle/engine.js slotsOf).
+const SLOT_FIELDS = ['exit_status', 'read_kind', 'result', 'fingerprint_before', 'fingerprint'];
 
 /**
  * V1 (test 29): the odù log, whenever the folder holds one (not only when a footer names it). Its chain, read a line
@@ -135,6 +137,7 @@ function odusOf(dir, raw) {
   if (!chain.ok && !chain.cut) return broken(chain.line, chainWords(chain.reason, chain.line, 'odù log', 1));
   const head = raw.records.length && raw.records[0].part === 1 && raw.records[0].line === 1 ? raw.records[0].rec : null;
   const seqs = new Set(raw.records.filter((r) => !isContinuation(r) && r.rec && Number.isInteger(r.rec.seq)).map((r) => r.rec.seq));
+  const bySeq = new Map(raw.records.filter((r) => !isContinuation(r) && r.rec && Number.isInteger(r.rec.seq)).map((r) => [r.rec.seq, r.rec]));
   let odus = 0;
   for (let i = 0; i < chain.records.length; i++) {
     const r = chain.records[i];
@@ -149,6 +152,23 @@ function odusOf(dir, raw) {
     odus++;
     const missing = r.mark_seqs.find((s) => !seqs.has(s));
     if (missing !== undefined) return broken(i + 1, `this odù points to evidence that does not exist (mark ${missing})`);
+    // SEC3 (LD415; the red team's A3): each witness slot carries, verbatim, the key detail of the raw mark it names, so
+    // a raw mark edited after the odù sealed (a lazy rewrite: raw re-chained, the odù log left as it was) leaves the slot
+    // disagreeing with the raw log, which the chain and mark_seqs never notice. A full, consistent rewrite that
+    // regenerates the odù log too is not caught here (only an off-machine anchor can; not built).
+    const ws = r.witness_status && typeof r.witness_status === 'object' ? r.witness_status : {};
+    for (const wname of ['glove', 'sentinel', 'git', 'law_gate']) {
+      const w = ws[wname];
+      if (!w || w.status !== 'saw' || !Array.isArray(w.slots)) continue;
+      for (const slot of w.slots) {
+        if (!slot || typeof slot !== 'object') continue;
+        const m = bySeq.get(slot.seq);
+        const d = m && m.detail && typeof m.detail === 'object' ? m.detail : null;
+        for (const k of SLOT_FIELDS) {
+          if (k in slot && (!d || d[k] !== slot[k])) return broken(i + 1, `its ${wname} record of mark ${slot.seq} disagrees with the raw log (${k})`);
+        }
+      }
+    }
   }
   return { present: true, ok: true, odus, ...(chain.ok ? {} : { cut: chain.line }) };
 }
@@ -179,7 +199,10 @@ function footerOf(dir, raw) {
   const rawProblem = named(recs, f.raw, 'raw log');
   if (rawProblem) return { ok: false, words: rawProblem };
   const end = recs.find((x) => x && x.seq === f.raw.seq);
-  if (!(end.says === 'exited' && end.source === 'process' && end.target && end.target.kind === 'process' && end.target.name === 'closeout')) {
+  // SEC2 (LD415): the footer names the closeout's end, or the intake's closing note when the footer was written again as
+  // the intake let the session go (a release or a stop), so it names the last line Orunmila wrote.
+  const closes = end.says === 'exited' && end.source === 'process' && end.target && end.target.kind === 'process' && (end.target.name === 'closeout' || end.target.name === 'intake');
+  if (!closes) {
     return { ok: false, words: `Record broken: the session footer names line ${f.raw.seq + 1} of the raw log, which is not the closeout's end.` };
   }
   if (f.odu) {
@@ -378,6 +401,10 @@ function verifySession(dir) {
   }
 
   const footer = footerOf(dir, raw);
+  // SEC2 (LD415): a closeout's end in the raw log means a footer was written beside the logs (the live path writes one
+  // at every closeout's end); with none there, where each log ended at the close cannot be checked, and the record is
+  // incomplete, never intact. The last closeout's end is named.
+  const closedOut = marks.reduce((at, { rec, part, line }) => (rec && rec.says === 'exited' && rec.source === 'process' && rec.target && rec.target.kind === 'process' && rec.target.name === 'closeout' ? { part, line } : at), null);
   const qProblem = quarantine.ok ? quarantineProblem(quarantine) : null;
   const odus = odusOf(dir, raw);
   const verdicts = verdictsOf(dir);
@@ -400,6 +427,11 @@ function verifySession(dir) {
     const d = rec && rec.says === 'tampered' && rec.detail && typeof rec.detail === 'object' ? rec.detail : null;
     if (d && d.what === 'intake_stop' && typeof d.signal === 'string') {
       tampers.push(`the intake was stopped by ${d.signal}, which no one asked for (${where('raw log', part, line)})`); // TE2 (LD283)
+      continue;
+    }
+    if (d && d.what === 'intake_stop' && d.asked === 'socket') {
+      // SEC1 (LD415): the record ends where the witness was stopped over its socket; who asked is not known to it.
+      tampers.push(`the intake was stopped over its socket while this session was held (${where('raw log', part, line)})`);
       continue;
     }
     if (!d || d.what !== 'log_location' || typeof d.change !== 'string') continue;
@@ -434,6 +466,8 @@ function verifySession(dir) {
     words = verdicts.words;
   } else if (footer && !footer.ok) {
     words = footer.words;
+  } else if (!footer && closedOut) {
+    words = `Record incomplete: the raw log holds a closeout's end (${where('raw log', closedOut.part, closedOut.line)}) but no session footer is beside the logs, so where each log ended at the close cannot be checked: the footer was removed, or the logs were cut after it, or it was never written (the error log would say).`;
   } else {
     const cuts = [
       ...raw.cuts.map((c) => `${where('raw log', c.part, c.line)} was cut by a crash and continues in part ${c.part + 1}`),
@@ -456,7 +490,18 @@ function verifySession(dir) {
       `Record intact: ${plural(counts.marks, 'mark', 'marks')}, ${plural(counts.quarantined, 'quarantined input', 'quarantined inputs')}, ` +
       `${plural(counts.kept_files, 'kept file', 'kept files')}, unbroken${[...cuts, ...gapAt, ...other, ...tampers, ...fields, ...base, ...oduWords, ...judged, ...foot].map((c) => `; ${c}`).join('')}.`;
   }
-  return { ok: raw.ok && schema.ok && quarantine.ok && !qProblem && files.bad.length === 0 && odus.ok && verdicts.ok && (!footer || footer.ok), words, counts, raw: summary(raw), schema, quarantine: summary(quarantine), files, undeclared, gaps };
+  return {
+    ok: raw.ok && schema.ok && quarantine.ok && !qProblem && files.bad.length === 0 && odus.ok && verdicts.ok && (!footer || footer.ok) && !(!footer && closedOut),
+    words,
+    counts,
+    raw: summary(raw),
+    schema,
+    quarantine: summary(quarantine),
+    files,
+    undeclared,
+    gaps,
+    footer: { present: footer !== null, closed_out: closedOut !== null }, // SEC2 (LD415)
+  };
 }
 
 /**

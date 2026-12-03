@@ -29,6 +29,7 @@
  *   compare, drops touch-without-modify) -> append file_write event.
  */
 
+const fs = require('fs');
 const path = require('path');
 const { append, TYPES } = require('../../store/eventlog');
 const { unifiedDiff } = require('../../reconcile/difftool');
@@ -126,9 +127,42 @@ function startSentinel(opts = {}) {
   );
   log(`[fs-sentinel] ignoring: ${ignoreList.join('  ')}`);
 
-  function stop() {
+  // W1 on the hooks' route (2026-12-03, research/fix-watch-2026-12-03 W-D1, W-D2): with `rows: { beatMs }`, the
+  // Sentinel's own watch rows in the event log: `started` now, a `tick` heartbeat every beatMs, `exited` at stop; each
+  // names the folder by its real path (the hooks record theirs the same way, so the two match on every OS), and how
+  // many folders it holds open (0: holding nothing). src/opon/watch/from-events.js reads them. Off unless asked for.
+  const rows = opts.rows && Number.isInteger(opts.rows.beatMs) && opts.rows.beatMs > 0 ? opts.rows : null;
+  let realRoot = root;
+  try {
+    realRoot = fs.realpathSync.native(root);
+  } catch {
+    /* a folder that cannot be resolved keeps its resolved path */
+  }
+  let rowFailed = false;
+  function row(says, extra = {}) {
+    try {
+      append({ session_id: null, turn_id: null, agent: 'fs-sentinel', source: 'fs-sentinel', type: TYPES.SENTINEL_WATCH, says, root: realRoot, watched_as: 'project', watchers: walker.watcherCount(), pid: process.pid, ...extra });
+    } catch (err) {
+      // A row that cannot be written leaves a gap the proof reads as unproven; the watch itself goes on.
+      if (!rowFailed) log(`[fs-sentinel] a watch row could not be written (${err.message}); the time it covers reads as unproven`);
+      rowFailed = true;
+    }
+  }
+  let beat = null;
+  if (rows) {
+    row('started', { beat_ms: rows.beatMs, exclusions: ignoreList });
+    beat = setInterval(() => row('tick'), rows.beatMs);
+    if (beat.unref) beat.unref();
+  }
+
+  function stop(reason = 'stopped') {
     for (const t of pending.values()) clearTimeout(t);
     pending.clear();
+    if (beat) {
+      clearInterval(beat);
+      beat = null;
+      row('exited', { reason }); // before the walker closes, so it still names what the watch held
+    }
     walker.close();
   }
 

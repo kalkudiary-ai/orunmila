@@ -93,7 +93,7 @@ function applyPatch(law, entry, source) {
  * (path, whether it existed, how many laws it contributed) so `orunmila laws`
  * and the installer can show the user exactly what is in force and from where.
  */
-function loadLaws({ root, includeCanon = true } = {}) {
+function loadLaws({ root, includeCanon = true, lock: lockGiven } = {}) {
   const paths = lawPaths({ root });
   const files = [];
   if (includeCanon) files.push({ key: 'canon', layer: 4, file: paths.canon });
@@ -103,6 +103,12 @@ function loadLaws({ root, includeCanon = true } = {}) {
   const byId = new Map();
   const errors = [];
   const layers = [];
+  // SEC5 (LD415; the red team's A5), on unless ORUNMILA_LAWS_LOCK=0 (on by default since R3-3): the ids that block in the canon,
+  // which a project file may then not switch off, downgrade or redefine; only the user's own file may, as the judge's
+  // locked rules. Off (=0), every layer may, as before.
+  // Q15 (R3-5): the gate passes the lock it read with a repo settings file's own value of it left out (repo-env.js).
+  const lock = typeof lockGiven === 'boolean' ? lockGiven : process.env.ORUNMILA_LAWS_LOCK !== '0'; // on by default since R3-3 (R3-D8)
+  let locked = null;
 
   for (const { key, layer, file } of files) {
     const { entries, errors: readErrors, present } = readLawFile(file);
@@ -112,6 +118,18 @@ function loadLaws({ root, includeCanon = true } = {}) {
     for (const entry of entries) {
       const id = entry && typeof entry.id === 'string' ? entry.id.trim() : '';
       const isPatch = id && byId.has(id) && !entry.detect;
+
+      if (lock && key === 'project' && locked && locked.has(id)) {
+        // SEC5: refused loud, the law left as it was; a patch to its wording still applies. SEC5b (the cold verifier's
+        // r5): activeLaws keeps a law by truthiness, so any `enabled` that is not exactly true (false, 0, null, "") is a
+        // switch-off and is refused, as is any severity but `block`.
+        const has = (k) => Object.prototype.hasOwnProperty.call(entry, k);
+        const downgrade = !entry.detect && ((has('enabled') && entry.enabled !== true) || (has('severity') && entry.severity !== 'block'));
+        if (entry.detect || downgrade) {
+          errors.push(`${file}: law "${id}" blocks in the canon and a project file cannot ${entry.detect ? 'redefine it' : 'switch it off or downgrade it'} (the laws lock is on, as it is by default; ORUNMILA_LAWS_LOCK=0 in your own shell turns it off); only ${paths.user} can; the law stays as it was`);
+          continue;
+        }
+      }
 
       if (isPatch) {
         byId.set(id, applyPatch(byId.get(id), entry, file));
@@ -137,6 +155,7 @@ function loadLaws({ root, includeCanon = true } = {}) {
     }
 
     layers.push({ key, layer, file, present, contributed });
+    if (lock && key === 'canon') locked = new Set([...byId.values()].filter((l) => l.severity === 'block').map((l) => l.id)); // SEC5
   }
 
   return { laws: [...byId.values()], errors, layers };

@@ -13,7 +13,9 @@
  *     header    the raw log's session header; its config.rules, the rules file as it was at session start, judges
  *               the session (line 283); with none, the default rules
  *     oduText   the odù log's text: it must verify as a hash chain, or nothing is judged (guarantee 7)
- *     rulesText a rules file named for a re-judgement (`orunmila judge --rules`), instead of the header's
+ *     rulesText a rules file named for a re-judgement (`orunmila judge --rules`), instead of the header's; with the
+ *               header's config.laws_lock true (SEC5c, R3-4) either is read under the lock (rules/index.js (d)), and
+ *               the lines it refused are the session verdict's `rules_refused`
  *     prior     the verdict log's records so far (a re-judgement, or a closeout after a resumed session): each new
  *               verdict that differs from the odù's latest is appended and `supersedes` it; an unchanged one is not
  *               written again; old verdicts are never edited (line 684)
@@ -43,7 +45,7 @@ function judge({ header, oduText, rulesText, prior = [], diffs = {} }) {
   const fromHeader = header.config && typeof header.config.rules === 'string';
   const source = typeof rulesText === 'string' ? 'file' : fromHeader ? 'header' : 'default';
   const text = source === 'file' ? rulesText : source === 'header' ? header.config.rules : DEFAULT_RULES;
-  const loaded = loadRules(text);
+  const loaded = loadRules(text, { lock: Boolean(header.config && header.config.laws_lock === true) }); // SEC5c (R3-4)
   if (!loaded.ok) return { ok: false, words: `Not judged: the rules (${source === 'header' ? 'from the session header' : source === 'file' ? 'the file named' : 'the defaults'}) could not be read: ${loaded.errors.join('; ')}.` };
 
   const { verdicts, session } = judgeOdus({ header, odus: odus.slice(1).filter((o) => o.record === 'odu'), rules: loaded.rules, diffs });
@@ -76,9 +78,9 @@ function judge({ header, oduText, rulesText, prior = [], diffs = {} }) {
     put({ schema_version: 1, record: 'verdict', session_id: header.session_id, verdict_id: vid(++n), ...v, supersedes: was ? was.verdict_id : null, rules: loaded.fingerprint });
   }
   const last = odus[odus.length - 1];
-  const s = { verdict: session.verdict, reasons: session.reasons, counts: session.counts, law_gate: session.law_gate, judged: { seq: last.seq, hash: last.hash }, judge: { name: NAME, version: VERSION }, rules: loaded.fingerprint, rules_source: source };
-  const sKey = (r) => ({ verdict: r.verdict, reasons: r.reasons, counts: r.counts, law_gate: r.law_gate, judged: r.judged, judge: r.judge, rules: r.rules, rules_source: r.rules_source });
-  if (!lastSession || added.some((r) => r.record === 'verdict') || !same(sKey(lastSession), s)) {
+  const s = { verdict: session.verdict, reasons: session.reasons, counts: session.counts, law_gate: session.law_gate, judged: { seq: last.seq, hash: last.hash }, judge: { name: NAME, version: VERSION }, rules: loaded.fingerprint, rules_source: source, ...(loaded.refused.length ? { rules_refused: loaded.refused } : {}) };
+  const sKey = (r) => ({ verdict: r.verdict, reasons: r.reasons, counts: r.counts, law_gate: r.law_gate, judged: r.judged, judge: r.judge, rules: r.rules, rules_source: r.rules_source, rules_refused: r.rules_refused || null });
+  if (!lastSession || added.some((r) => r.record === 'verdict') || !same(sKey(lastSession), sKey(s))) {
     put({ schema_version: 1, record: 'session_verdict', session_id: header.session_id, verdict_id: vid(n + 1), ...s, supersedes: lastSession ? lastSession.verdict_id : null });
   }
   return { ok: true, records, added, text: records.map((r) => canonicalize(r) + '\n').join('') };

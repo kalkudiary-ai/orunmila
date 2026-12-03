@@ -36,17 +36,22 @@ it('EU3: orunmila prune names what replaces it for the intake\'s logs (retention
 
 it("EU3: the changelog has a section for the version package.json names, and the release it belongs to (x.y.0) has upgrade notes (what changes, what to do, what still works) naming every S4.9 command", () => {
   // Read from [Unreleased] until 1.0.0 was dated (LD395); the notes ship with the version the package says it is. A
-  // patch (1.0.1, O, 2026-11-30) changes no command, so its users read the notes of the x.y.0 release it patches.
+  // patch (1.0.1, O, 2026-11-30) changes no command, so its users read the notes of the x.y.0 release it patches. Each
+  // x.y.0 has its own notes, from the line before it (1.0.0: "Upgrading from 0.2.x"; 1.1.0, O, 2026-12-04: "Upgrading
+  // from 1.0.x", where what reads differently is named, as the changelog's opening promises).
   const text = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
   const version = require('../package.json').version;
   assert.ok(text.includes(`## [${version}]`), `the changelog has a ## [${version}] section`);
   const head = `## [${version.split('.').slice(0, 2).join('.')}.0]`;
   assert.ok(text.includes(head), `the changelog has a ${head} section`);
   const unreleased = text.slice(text.indexOf(head), text.indexOf('\n## [', text.indexOf(head) + 5));
-  const notes = unreleased.slice(unreleased.indexOf('### Upgrading from 0.2.x'));
-  assert.ok(unreleased.includes('### Upgrading from 0.2.x'), 'the section');
+  const notes = unreleased.slice(unreleased.indexOf('### Upgrading from '));
+  assert.ok(unreleased.includes('### Upgrading from '), `the ${head} section has its "### Upgrading from" notes`);
   for (const part of ['**What changes**', '**What to do**', '**What still works**']) assert.ok(notes.includes(part), part);
-  const still = notes.slice(notes.indexOf('**What still works**'));
+  // Only the "What still works" part itself, up to the next heading: a command named again further down the section
+  // (watch-fs, in 1.1.0's own entries) must not stand in for one left out of the list (the cold verify's C4).
+  const fromStill = notes.slice(notes.indexOf('**What still works**'));
+  const still = fromStill.slice(0, fromStill.indexOf('\n### ') >= 0 ? fromStill.indexOf('\n### ') : fromStill.length);
   const missing = S49.filter((c) => !still.includes('`' + c + '`'));
   assert.deepStrictEqual(missing, [], 'every command users may depend on is named');
 });

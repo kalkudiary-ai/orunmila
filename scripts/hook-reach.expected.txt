@@ -15,6 +15,7 @@ src/laws/facts.js
 src/laws/gate.js
 src/laws/load.js
 src/laws/proof.js
+src/laws/repo-env.js
 src/laws/schema.js
 src/reconcile/claim-extractor.js
 src/reconcile/difftool.js

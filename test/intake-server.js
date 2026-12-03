@@ -268,7 +268,7 @@ it(
       const st = run('bin/orunmila.js', { args: ['intake', 'status'], env });
       assert.strictEqual(st.status, 0, st.stdout + st.stderr);
       await send(p.sock, req('payload', cc(project).start()) + req('payload', cc(project).prompt('then stop')));
-      assert.ok(await until(() => raw(home, 'ses_s1').length === 2));
+      assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'prompted'))); // W1: after the Sentinel's started row
     } finally {
       const stopped = run('bin/orunmila.js', { args: ['intake', 'stop'], env });
       assert.strictEqual(stopped.status, 0, stopped.stdout + stopped.stderr);
@@ -598,8 +598,8 @@ it(
         c.stdout.on('data', (d) => (out += d));
         c.on('exit', () => resolve(Number(out)));
       });
-      assert.ok(await until(() => raw(home, 'ses_s1').length >= 2, 5000));
-      const mark = raw(home, 'ses_s1')[1];
+      assert.ok(await until(() => raw(home, 'ses_s1').some((m) => m.says === 'prompted'), 5000));
+      const mark = raw(home, 'ses_s1').find((m) => m.says === 'prompted'); // W1: the Sentinel's started row comes first
       assert.deepStrictEqual([mark.says, mark.detail.channel, mark.detail.sender_pid], ['prompted', 'http', pid], JSON.stringify(mark));
     } finally {
       rmrf(base);

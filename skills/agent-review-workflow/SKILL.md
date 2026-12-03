@@ -34,8 +34,10 @@ Requires a captured session — the `orunmila` skill (free) sets that up.
 4. Hand them the HTML report alongside it. Its Report tab already carries a
    copy-paste prompt that sends the agent back to fix every flagged item.
 5. If the session ran through the intake (`orunmila install --intake`), add its
-   session report: the verdict on the whole session, what changed on disk
-   counted by what both witnesses recorded, and each finding in one sentence:
+   session report: the verdict on the whole session (Unproven when its log does
+   not show the Sentinel watching), the share of the agent's edits inside the
+   watched folders both witnesses recorded (the edits outside them follow, as
+   context), and each finding in one sentence:
    ```bash
    npx orunmila report --verdicts --session <id> --html report.html
    npx orunmila trailer --session <id>     # the verdict as git trailers for the commit

@@ -152,7 +152,9 @@ does not replace the look. The edges to know first:
   agent can word a claim the rules miss.
 - The Glove is the agent's own tools reporting on themselves. The Sentinel sees
   that bytes changed, never who changed them, and nothing outside the folders it
-  watches.
+  watches (folders outside the project only if you choose them:
+  `orunmila install --with-watch-memory`, `--with-follow-outside`). A session
+  whose log does not show the Sentinel watching reads Unproven, never Clean.
 - With two agent sessions in one folder, the standalone Sentinel cannot tell
   their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.

@@ -64,6 +64,26 @@ orunmila is designed to minimise its own attack surface:
   (`src/runtime/publisher.js`) reads the attestation offline; it does not verify
   Rekor's inclusion proof (Rekor's key is not shipped), so it rests on the
   certificate chain and the identity Fulcio put in the certificate.
+- **A project cannot switch Orunmila's protections off** — a repository's
+  `.claude/settings.json` and `.claude/settings.local.json` are files the agent
+  can write, and Claude Code hands their `env` block to every hook. With the laws
+  lock on (`ORUNMILA_LAWS_LOCK`, on unless set to `0` in your own shell; the
+  project's own value of it is never read): a project's law file cannot switch
+  off or downgrade a law that blocks; its `.orunmila/rules` cannot switch off R1
+  (a claim with nothing behind it) or R7 (a protected path touched); its
+  `.claude` settings cannot switch the Closeout Gate off; and the starter every
+  hook runs hands each script Orunmila's own home, never the `ORUNMILA_HOME` the
+  environment gives, and does not use `ORUNMILA_VERIFY_RUNTIME` or
+  `ORUNMILA_TRIPWIRE_RUNTIME` when a project file sets them. The starter cannot
+  tell whose value a variable is (the project's file overrides your own shell),
+  so each value it does not use is named, in
+  `~/.orunmila/runtime/env-refused.jsonl`, on the hook's error output and in
+  `orunmila status`. Also on unless set to `0`: Orunmila's own runtime copy on the
+  outside tripwire (`ORUNMILA_TRIPWIRE_RUNTIME`) and the mark for a guarded log
+  whose own copy was changed too (`ORUNMILA_GUARD_UNRESTORED`). The check of the
+  runtime copy before each hook (`ORUNMILA_VERIFY_RUNTIME`) is offered at install
+  (`orunmila install --with-verify-runtime`). Not read: your
+  `~/.claude/settings.json` (yours) and a parent folder's settings.
 - **Read-mostly** — orunmila observes your agent's activity and renders reports.
   It does not modify your source files. It writes only to its own data dir and
   to report files you explicitly ask for.

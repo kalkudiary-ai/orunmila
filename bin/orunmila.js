@@ -2664,7 +2664,8 @@ The Closeout Gate — read and tune what it enforces
                                                   ORUNMILA_LAWS=off disables the gate for one session
 
 Both lenses
-  orunmila status [--agent ID]                    which lenses are live, event log location, size, counts
+  orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each
+                                                  variable the hooks' starter did not use from a project's .claude settings
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole and recorded first
@@ -2691,7 +2692,9 @@ Both lenses
   orunmila replay <session-folder> [--expect file]  the Opon's settled groups for a session log, replayed (Phase 2)
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
   orunmila report --verdicts --session ID [--html FILE] [--json]
-                                                  the session report: top line, each finding naming both witnesses
+                                                  the session report: top line (Unproven when the log does not show the
+                                                  Sentinel watching), the share of the agent's edits inside the watched
+                                                  folders both witnesses recorded, each finding naming both witnesses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify proves the record)
 

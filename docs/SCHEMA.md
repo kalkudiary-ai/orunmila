@@ -228,6 +228,21 @@ The event log has no `schema_version` and is not yet fully specified here.
   message, which can be an earlier message of the turn (N10). An empty final
   message gives `text: ''` with no `claim_unconfirmed`.
 
+Only with `ORUNMILA_TURN_BLOCKS=1` or `ORUNMILA_KEEP_THINKING=1` (off by default):
+
+- **`turn_blocks`** (on a `turn_claim`): `{ thinking, thinking_with_text,
+  tool_uses, tool_results, without_result, read_at }`, each a whole number but
+  `read_at` (`"stop"`): what the agent's transcript held of the turn when its
+  Stop hook ran, besides the text. `thinking` counts every thinking block,
+  redacted ones included; `thinking_with_text` those whose text the transcript
+  keeps; `without_result` the tool calls with no result yet. The transcript can
+  lag the turn at that moment, so each is a floor. Absent when the transcript
+  has no prompt from a person.
+- **`thinking_path`** (on a `turn_claim`, only with `ORUNMILA_KEEP_THINKING=1` and
+  thinking text in the turn): the file holding that text, redacted whole,
+  `~/.orunmila/output/<session>/thinking-<turn>.txt`. The text itself is never in
+  the log.
+
 Only with `ORUNMILA_EXACT_CAPTURE=1` (off by default):
 
 - **`command_run.exit_code`** on a failed Claude Code command: the code its

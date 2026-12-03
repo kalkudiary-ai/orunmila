@@ -53,6 +53,22 @@ new major version, and named in this file first.
   files sets them, still judges the turn, and names each one in its check (and so
   in the session's law-gate record). `ORUNMILA_LAWS=off` in your own shell still
   turns the gate off for that session.
+- **A project's own Claude Code settings can no longer move Orunmila's home, or
+  switch off the runtime check, for the hooks, while the laws lock is on (R3-9).**
+  Claude Code hands every hook the `env` block of the project's
+  `.claude/settings.json` and `.claude/settings.local.json`, and the agent can
+  write those files. Checked on a throwaway install before the fix: with the
+  runtime check switched on and a byte changed in Orunmila's runtime copy, a
+  project file setting `ORUNMILA_VERIFY_RUNTIME=0` let the changed copy run, and
+  one setting `ORUNMILA_HOME` reached the hook script, which writes its records
+  under that home. Now the starter
+  every hook runs hands each script its own home (the folder it was installed
+  in), and does not use `ORUNMILA_VERIFY_RUNTIME` or `ORUNMILA_TRIPWIRE_RUNTIME`
+  when a project file sets them. It cannot tell whose value a variable is (the
+  project's file overrides your own shell), so each value it does not use is
+  named: a line in `~/.orunmila/runtime/env-refused.jsonl`, a line on the hook's
+  error output, and a line in `orunmila status`. `ORUNMILA_LAWS_LOCK=0` in your own
+  shell turns this off; the project's own `ORUNMILA_LAWS_LOCK` is not read.
 - **Three protections are now on by default (R3-3).** The laws lock
   (`ORUNMILA_LAWS_LOCK`: a project file cannot switch off or downgrade a law
   that blocks, nor switch off R1 or R7, nor switch the gate off through its
@@ -75,6 +91,39 @@ new major version, and named in this file first.
   setting is kept, a file is written only when something was taken out, and it
   says what it removed, file by file. Your recorded data stays in
   `~/.orunmila`; `orunmila log delete` deletes it, after listing it.
+- **The Sentinel proves it was watching (W1).** Each session's log now holds a
+  row when the Sentinel starts watching each of its folders, a heartbeat each
+  minute, and a row when it stops (`ORUNMILA_WATCH_ROWS=0` turns them off). A
+  session whose rows do not show the project folder watched whenever the agent
+  edited a file in it is never called clean: `report --verdicts` says
+  **Unproven** (a new verdict value; JSON readers see `"unproven"`), and so do the
+  trail page's header and the dashboard's card. Sessions recorded before this
+  release have no rows and read Unproven, which is true of them.
+- **A folder skipped by design shows as skipped, never as nothing (W3).** A
+  change inside `.git`, `node_modules`, build output or a folder you excluded is
+  counted (not read) by a shallow watch of that folder; the report and the pages
+  say "skipped by design", with each folder's count, where `.git`'s HEAD moved
+  and which branches changed, and the agent's own edits there by name.
+- **The Sentinel follows the agent (W2).** Inside the project, the agent's write
+  into a folder skipped by design starts a watch of that folder's own files from
+  then on. Outside the project, only as you choose, each off until you do:
+  `orunmila install --with-watch-memory` watches the agent's memory folder
+  (beside its transcript; offered first, recommended), and
+  `orunmila install --with-follow-outside` watches each folder outside the
+  project the agent writes in (that folder only; never your home folder, the
+  file system's root or a folder holding the project). `--without-…` says no and
+  stops the offer; `ORUNMILA_WATCH_MEMORY` and `ORUNMILA_FOLLOW_OUTSIDE` (`1` or
+  `0`) win where set. The report names each folder outside the project the agent
+  wrote in, or a command named as a write target, watched or not.
+- **A turn's thinking and tool results, counted (W5; off by default).** With
+  `ORUNMILA_TURN_BLOCKS=1` where the agent runs, each turn's claim in the event
+  log names how many thinking blocks the transcript holds for the turn (and how
+  many have text), its tool calls, its tool results, and the calls with no result
+  (`turn_blocks`). With `ORUNMILA_KEEP_THINKING=1`, the thinking text too,
+  redacted whole, in `~/.orunmila/output/<session>/` (owner-only), never in the
+  log. Off by default: each reads the whole transcript at every turn's end, and
+  thinking text can hold what a tool result holds. Read at the turn's end, so a
+  count is a floor (the transcript can lag the turn).
 - **`orunmila install --registry URL | default`** names the registry Orunmila's
   updates ask (above). An address that is not http(s) is refused; an http
   address is accepted only for a mirror on this machine.
@@ -102,7 +151,11 @@ new major version, and named in this file first.
   guide's Closeout Gate section has each switch's limits.
 - **`scripts/leopard-check.js --include-sub-agents`** (a tool of the build
   machine, not in the package) judges a session's sub-agent rows as the session's
-  own and says so in its output; without it the checker is as before.
+  own and says so in its output; without it the checker is as before. It now also
+  reads the session's sub-agent transcripts (`--claude-dir`, else
+  `CLAUDE_CONFIG_DIR`, else `~/.claude`; `--no-transcripts` skips them), so a
+  sub-agent working in its own worktree is seen, and every output ends with
+  **Blind spots**: what the check cannot see (R3-10).
 
 ### Fixed
 
@@ -115,6 +168,20 @@ new major version, and named in this file first.
 
 ### Changed
 
+- **Coverage leads with the joint figure (R3-6).** The report's second line, the
+  trail page and the dashboard now open with the share of the agent's edits
+  inside the watched folders that both witnesses (the Glove and the Sentinel)
+  recorded: "Seen by both witnesses: B of I agent edits inside the watched
+  folders (P%)". An edit there at a time no watch row shows the Sentinel
+  watching is named as unproven and not counted. The edits outside the watched
+  folders come after it, as context (they depend on the folders you chose), then
+  the attribution breakdown, then each change no agent action explains, by name.
+  `report --verdicts --json` gains `witnesses.joint`; `witnesses.sentence` reads
+  differently.
+- **The Closeout Gate's receipt for a file read in full carries the file's path
+  and content hash (GATE3b),** whether or not `ORUNMILA_GATE_READ_CONTENT` is on.
+  With the switch off nothing reads them and the gate's output is unchanged; with
+  it on, they let the gate open the bytes the turn read.
 - **The docs now say the Ọ̀pẹ̀lẹ̀ harness (output 2) is a paid product.** The new-user
   page (`docs/START.md`: its words table and "What comes next") and the design
   history's note (`docs/PRD.md`) say so. The record formats and the verifier stay

@@ -102,8 +102,11 @@ words say how to install it by hand with npm.
   flagged item.
 - `npx orunmila report --verdicts --session <id>` - the session report from the
   intake's record: its top line first (Clean session, N things to look at, N
-  violations, Incomplete record), then what changed on disk counted by what both
-  witnesses recorded, then each finding in one sentence. `--html <file>` writes
+  violations, Incomplete record, or Unproven when the session's own log does not
+  show the Sentinel watching), then the joint figure: of the agent's edits inside
+  the watched folders, the share both witnesses recorded (the edits outside the
+  watched folders follow, as context, never first), then each finding in one
+  sentence. `--html <file>` writes
   it as one offline page; `--json` gives it to the agent.
 - `npx orunmila trailer --session <id> --append <file>` - the session's verdict
   as git trailers on a commit message. A convenience, not evidence:
@@ -112,8 +115,9 @@ words say how to install it by hand with npm.
   replaces it.
 - `npx orunmila json` / `npx orunmila trail --json` - machine-readable, for
   downstream tooling. `--facts-only` drops the inferred lineage layer.
-- `npx orunmila status` - which lenses are live, event counts, log size, and the
-  sentinel's ignore list.
+- `npx orunmila status` - which lenses are live, event counts, log size, the
+  sentinel's ignore list, and each time the hooks' starter did not use a variable
+  a project's `.claude` settings may have set.
 - `npx orunmila demo` - renders a sample report from a scripted session. Use this
   to show someone what they'd get before installing anything.
 
@@ -208,6 +212,10 @@ engine stops enforcing, it never stops the agent.
   sessions that overlapped, credits a change only to the session that made it,
   and no longer counts an idle second session (`ORUNMILA_PEER_BUSY=0` turns that
   off).
+- A session whose log does not show the Sentinel watching reads **Unproven**,
+  never Clean. The Sentinel watches folders outside the project only if the user
+  chose it (`orunmila install --with-watch-memory`, `--with-follow-outside`); the
+  report names each outside folder the agent wrote in, watched or not.
 - **No AI model and no internet call does Orunmila's work.** An AI pass over
   semantic claims is not part of the free version; only updates of Orunmila
   itself may reach the internet.

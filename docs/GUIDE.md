@@ -237,6 +237,16 @@ in the [changelog](../CHANGELOG.md)):
   says it read the session log.
 - **The judge's report groups repeats.** A finding the judge made many times
   shows once, with its count; the JSON for the agent keeps every one.
+- **Coverage leads with both witnesses.** The report, the trail page and the
+  dashboard open with the share of the agent's edits inside the watched folders
+  that the Glove and the Sentinel both recorded; the edits outside them follow,
+  as context (Session verdicts, below).
+- **The Sentinel proves it was watching, and follows the agent.** A session whose
+  log does not show the Sentinel watching reads Unproven, never Clean; a folder
+  skipped by design shows as skipped, with its count; a folder skipped by design
+  that the agent writes in is watched from then on, and folders outside the
+  project are watched only if you choose (`orunmila install --with-watch-memory`,
+  `--with-follow-outside`).
 - **Dashboard default port → 3773.** `node bin/dashboard.js` now serves on
   `http://localhost:3773` by default (was 3000). Override with
   `PORT=… node bin/dashboard.js` if you need something else.
@@ -710,10 +720,26 @@ orunmila judge --session <id> --rules my-rules          # judge again; new verdi
 orunmila verify ~/.orunmila/sessions/<id>               # checks the verdict log too
 ```
 
-The report's second line is the **witness gap**: every file change in the
-session, counted by what both witnesses recorded of it (both; the Sentinel
-alone, which nothing the agent did explains; the Glove alone, outside the
-watched folders). The trail page shows it under its header.
+The report's second line is the **witness gap**, and it opens with the joint
+figure: of the agent's edits inside the folders the Sentinel watched, the share
+both witnesses (the Glove and the Sentinel) recorded, "Seen by both witnesses: B
+of I agent edits inside the watched folders (P%)". An edit there at a time no
+watch row shows the Sentinel watching is named as unproven and not counted.
+After it come the edits the Sentinel did not record while watching, by name; the
+breakdown by the odù's attribution (an edit tool, a command, another agent
+action); the edits outside the watched folders, which depend on the folders you
+chose, so they never come first; those in folders skipped by design; and each
+change no agent action explains, by name. The trail page and the dashboard show
+the same sentence under their header, and `--json` gives the counts as
+`witnesses.joint`.
+
+A session whose own log does not show the Sentinel watching (a row when it
+starts watching each folder, a heartbeat each minute, a row when it stops) is
+never called clean: its verdict is **Unproven**, on the report, the trail page
+and the dashboard. A change inside a folder the Sentinel skips by design
+(`.git`, `node_modules`, build output, your own exclusions) is counted, not
+read, and the report says "skipped by design" with each folder's count, where
+`.git`'s HEAD moved and which branches changed.
 
 Rule R27, **tests weakened**, is a **Look at this** when the agent deletes a
 test file, adds skip or only markers to one, or removes more assertions from one
@@ -739,10 +765,12 @@ its own **Look at this**, never Incomplete).
 
 ### Switches for the intake
 
-Each is off unless set to `1`, except five: the log guard, a peer's busy
-notes, the command facts and the git, pull-request and CI state on a command's
-mark are on unless set to `0`, and the daily update check is on once
-`orunmila install` has run. `orunmila intake run` says at its start which of
+Each is off unless set to `1`, except these: the log guard, a peer's busy
+notes, the command facts, the git, pull-request and CI state on a command's
+mark, and the Sentinel's watch rows are on unless set to `0`, and the daily
+update check is on once `orunmila install` has run. (The laws lock, the runtime
+tripwire and the unrestored-log mark, on unless set to `0`, are in
+[SECURITY.md](../SECURITY.md).) `orunmila intake run` says at its start which of
 these is on, and why. Set them where the intake starts (`orunmila intake agent install` copies each one
 that is set into the launch agent on macOS, or into the Startup-folder script on
 Windows, so it survives restarts and logins).
@@ -760,6 +788,9 @@ Windows, so it survives restarts and logins).
 | `ORUNMILA_PEER_BUSY` | **On by default; `=0` turns it off.** Notes in each session's record when another session in the same folder is working: from its prompt to the end of its turn, and for the rest of its session once it leaves work running in the background. A change made while this session's command runs and every other session is idle is then credited to that command (at medium confidence), not left unexplained. While another session is working, only a direct cause credits a change, as always. |
 | `ORUNMILA_SENTINEL_MAX_PENDING` | A number: the most changed paths the Sentinel holds waiting at once under one folder (no limit unless set). Past it, the rest of that flood is dropped and one gap in each session's record says so, so the session is never read as complete; the closeout's full rescan reads the folder again and finds what changed. A drop inside the operating system itself (Linux's inotify queue overflowing, macOS coalescing events) is not reported to the Sentinel, with or without this switch: only the rescan finds that change. |
 | `ORUNMILA_COMMAND_FACTS` | **On by default; `=0` turns it off.** Reads two facts from each command's own text onto its mark: every host the command line names (a URL's host, and a `user@host` given to ssh, scp, sftp, rsync or git), and that a step of it starts with `sudo`, `doas`, `su`, `pkexec`, `runas` or `gsudo`. It also reads a test runner's own pass, fail and skip counts from a test run's output (node:test, jest, vitest, mocha, pytest, go, cargo), so "all tests pass" beside a skipped test shows. Around an install command (npm, yarn, pnpm or bun installing, adding, updating or removing), the intake reads npm's lock file (`npm-shrinkwrap.json`, else `package-lock.json`) at the project's root before and after it, and names the packages it gained, changed and lost, each with its version and whether it runs an install script; another manager's lock file is named as not read. Where the closeout runs (`ORUNMILA_OPON_LIVE=1`), a tripwire fingerprints the files outside the watched folders that run code as you (shell start-up files, git and ssh config, ssh's `authorized_keys`, `~/.npmrc`, the agents' own user hook settings, and the start-up folders: macOS's LaunchAgents, Linux's systemd user units and autostart, Windows's Startup folder and PowerShell profiles) at session start and again at the closeout, and names each one that changed, by path only. The closeout also checks the record against the agent's own transcript: every tool call it shows since the session started is looked for by its call id, and each with no mark is named. The session report then names the commands that asked for administrator rights, the hosts the commands named, each test run's counts, each install's packages and each outside file that changed, and the calls with no mark, as plain lines, never a verdict. Testimony from the command line: a command can reach a host it never names, and what a `sudo` command did with its rights is outside what Orunmila sees; a count is what the runner printed, not proof of which tests exist; a package list is what the lock file says, not what is under `node_modules/`; the tripwire reads its files twice, so a change put back in between is not seen, and it does not say who made a change; the transcript is the agent's testimony too, so a call it leaves out is not seen. |
+| `ORUNMILA_WATCH_ROWS` | **On by default; `=0` turns it off.** Writes the Sentinel's own rows in each session's log: when it starts watching each folder (`started`, with how it was chosen: the project, an extra folder, a followed one or the agent's memory folder), a heartbeat each minute, and when it stops. A session with no such row, or an agent edit at a time no row shows the project watched, reads **Unproven**, never Clean. |
+| `ORUNMILA_FOLLOW_OUTSIDE` | Watches each folder outside the project the agent writes in, from its first write there: that folder's own files, not what is under it; never your home folder or above it, the file system's root, or a folder holding the project. `=1` or `=0` here wins over `orunmila install --with-follow-outside` and `--without-follow-outside`. Inside the project, a folder skipped by design is always followed the same way once the agent writes in it. |
+| `ORUNMILA_WATCH_MEMORY` | Watches the agent's memory folder (`memory/` beside the session's transcript) for every session. `=1` or `=0` here wins over `orunmila install --with-watch-memory` and `--without-watch-memory`; a plain install offers it first, as recommended. |
 | `ORUNMILA_VCS_MARKS` | **On by default; `=0` turns it off.** Puts the git, pull-request and CI state a `git` or `gh` command's output shows (its branch and commit, each pull request and its state, each set of checks) on that command's mark in the session's record, as the event log has always kept it. It is the agent's command output, read as testimony, not git's own record. |
 
 Always on, no switch: `orunmila intake stop` asks the intake to stop over its own
@@ -775,6 +806,23 @@ script is missing (a package cache that was cleared) and exits 1. `orunmila
 judge` will not re-judge a session the intake still holds (it is free 30 minutes
 after its last payload). `orunmila report --verdicts --html` replaces `orunmila
 html`, which keeps working in 1.x and is removed no sooner than 2.0.0.
+
+### Switches for the hooks
+
+Set these where the agent runs (its hooks read them):
+
+| Variable | What it does when on |
+|---|---|
+| `ORUNMILA_TURN_BLOCKS` | Off by default. At each turn's end, the claim in the event log names what the agent's transcript holds of the turn besides its text (`turn_blocks`): its thinking blocks and how many have text, its tool calls, its tool results, and the calls with no result. Read at the turn's end, so each count is a floor: the transcript can lag the turn. Off because it reads the whole transcript at every turn's end. |
+| `ORUNMILA_KEEP_THINKING` | Off by default. The counts above, and the thinking text too, redacted whole, kept in `~/.orunmila/output/<session>/thinking-<turn>.txt` (owner-only) and named by the claim's `thinking_path`; never in the event log. Thinking text can hold what a tool result holds, so it is your choice. |
+
+With the laws lock on (the default), the starter every hook runs never takes
+Orunmila's home, or the runtime check's switches (`ORUNMILA_VERIFY_RUNTIME`,
+`ORUNMILA_TRIPWIRE_RUNTIME`), from a project's `.claude/settings.json` or
+`.claude/settings.local.json`: Claude Code hands every hook those files' `env`
+block, and the agent can write them. Each value it does not use is named, in
+`~/.orunmila/runtime/env-refused.jsonl`, on the hook's error output and in
+`orunmila status`.
 
 ## Supported agents
 

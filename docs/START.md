@@ -34,10 +34,12 @@ report under the agent's answer. For the whole session as one page:
 orunmila trail
 ```
 
-For the second witness, run `orunmila watch` in another terminal while you work.
-Without the intake (below), the page reads **Unproven**, never Clean: only the
-intake's record holds the Sentinel's rows that prove it was watching. For a
-proven session: `orunmila install --intake`, then `orunmila intake start`.
+For the second witness, run `orunmila watch` in another terminal, in the project
+folder, while you work. It writes its own rows (one when it starts, a heartbeat
+each minute, one when it stops), and those rows are what let the page read
+**Clean**: an agent edit at a time no row shows the Sentinel watching makes the
+session **Unproven**, never Clean. Those rows go to the event log, which keeps no
+chain; the intake (below) keeps a chained record.
 
 For a record anyone can check, the **intake** (optional; it records Claude Code
 sessions): `orunmila install --intake`, then `orunmila intake start`. Each session then gets its own
@@ -83,9 +85,9 @@ How to read it:
 - **The first line is the session's verdict:** Clean, Look at this, Violation,
   Incomplete or Unproven. Incomplete means evidence is missing, so the record
   cannot be called clean; here the law gate kept no record. Unproven means the
-  session's own log does not show the Sentinel watching whenever the agent
+  session's record does not show the Sentinel watching whenever the agent
   edited a file, so a quiet record cannot be told from a blind one (a session
-  recorded without the intake reads Unproven).
+  recorded with neither the intake nor `orunmila watch` running reads Unproven).
 - **The second line is the joint figure:** of the agent's edits inside the
   folders the Sentinel watched, the share both witnesses recorded. "Both" is the
   normal case. After it come what caused them, and each change no agent action

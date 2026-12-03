@@ -128,12 +128,12 @@ it('R3d-1 (F1): session facts (the trail page, the dashboard card and its sessio
   }
 });
 
-it('R3d-3 (F3): with no session log, the trail page\'s Watcher line names the route to a proven session (the intake), and the header still says Unproven', () => {
+it('R3d-3 (F3), W-D7: with no record to read, the trail page\'s Watcher line names the routes to a proven session (orunmila watch, then the intake), and the header still says Unproven', () => {
   const { renderSessionHtml } = require('../src/render/html');
   const reports = [{ turn_id: 't1', summary: { verified: 1 }, claims: [], subtasks: [], undisclosed_changes: [], untracked_writes: [] }];
   const html = renderSessionHtml('ses_wp', reports, null, { witnesses: null, judge: null, watch: null });
   assert.ok(html.includes('>Unproven</span>'), 'the verdict is unchanged: Unproven (W1)');
-  assert.ok(html.includes('For a proven session, record it through the intake: <code>orunmila install --intake</code>, then <code>orunmila intake start</code>.'), html.slice(html.indexOf('Watcher:'), html.indexOf('Watcher:') + 400));
+  assert.ok(html.includes('For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>).'), html.slice(html.indexOf('Watcher:'), html.indexOf('Watcher:') + 400));
 });
 
 runAll('watch-proof');

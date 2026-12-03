@@ -90,10 +90,11 @@ orunmila report
 ```
 
 Then:
-- `orunmila watch` runs the Sentinel while you work.
+- `orunmila watch` runs the Sentinel while you work. Keep it running in the project folder: its watch rows (one at the
+  start, a heartbeat each minute, one at the stop) are what let a session read **Clean**. A session whose record does
+  not show the Sentinel watching every agent edit reads **Unproven**, never Clean.
 - `orunmila trail` makes one offline page for the whole session.
-- Without the intake a session reads **Unproven**, never Clean: only the intake's record holds the Sentinel's rows
-  that prove it watched. For a proven session: `orunmila install --intake`, then `orunmila intake start`.
+- For a chained record anyone can verify: `orunmila install --intake`, then `orunmila intake start`.
 
 **What install writes.**
 - Hooks in your agent's settings for this project. `orunmila agents` shows where.
@@ -187,8 +188,10 @@ does not replace the look. The edges to know first:
 - The Glove is the agent's own tools reporting on themselves. The Sentinel sees
   that bytes changed, never who changed them, and nothing outside the folders it
   watches (folders outside the project only if you choose them:
-  `orunmila install --with-watch-memory`, `--with-follow-outside`). A session
-  whose log does not show the Sentinel watching reads Unproven, never Clean.
+  `orunmila install --with-watch-memory`, `--with-follow-outside`, with the intake). A
+  session whose record does not show the Sentinel watching reads Unproven, never Clean.
+  The event log `orunmila watch` writes its rows to keeps no chain: anything running as
+  you can add a row there. The intake's record is chained.
 - With two agent sessions in one folder, the standalone Sentinel cannot tell
   their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.

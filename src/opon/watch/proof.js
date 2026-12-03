@@ -162,7 +162,12 @@ function outsideOf(root, marks, watches) {
   return [...out.values()];
 }
 
-function watchProof({ header, marks }) {
+/**
+ * `route` (2026-12-03, W-D4): 'intake' (the default) for a session the intake recorded; 'watch' for one recorded by the
+ * hooks with the standalone Sentinel (`orunmila watch`; src/opon/watch/from-events.js). The rule is the same; three
+ * sentences name that route's own way to a proof: no row, no project folder, and the outside-folder offer (intake only).
+ */
+function watchProof({ header, marks }, { route = 'intake' } = {}) {
   const root = header && typeof header.project_root === 'string' ? header.project_root : null;
   const exclusions = header && header.config && Array.isArray(header.config.exclusions) ? header.config.exclusions : [];
   const { rows, roots } = spansOf(marks || []);
@@ -180,8 +185,13 @@ function watchProof({ header, marks }) {
   const why = !project ? 'no_rows' : unproven.length ? 'edits_outside_watch' : null;
   const list = (a) => (a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', '));
   const beats = project ? project.beats : 0;
+  const watchRoute = route === 'watch';
   const sentence =
-    why === 'no_rows'
+    why === 'no_rows' && watchRoute && root === null
+      ? "Watcher: unproven: this session's record names no project folder (sessions recorded before the hooks recorded the working folder, or by an agent whose hooks give none), so no watch row can be matched to it. The hooks record it when the agent's payload gives it (Claude Code's does); keep orunmila watch running in the project folder while the agent works."
+      : why === 'no_rows' && watchRoute
+      ? "Watcher: unproven: no row in the record shows the Sentinel watching this session's project folder, so a change it did not record cannot be told from a change that did not happen. Keep orunmila watch running in the project folder while the agent works (with ORUNMILA_WATCH_ROWS=0 it writes no rows)."
+      : why === 'no_rows'
       ? "Watcher: unproven: no row in this session's log shows the Sentinel watching its project folder, so a change it did not record cannot be told from a change that did not happen (sessions recorded before watch rows, or with ORUNMILA_WATCH_ROWS=0, have none)."
       : why === 'edits_outside_watch'
         ? `Watcher: unproven for ${unproven.length} agent ${unproven.length === 1 ? 'edit' : 'edits'} inside the project: at ${unproven.length === 1 ? 'its time' : 'their times'} no row shows the Sentinel watching (${list(unproven)}).`
@@ -197,10 +207,14 @@ function watchProof({ header, marks }) {
   // W2: the folders outside the project the agent wrote in, watched or not.
   const outside = outsideOf(root, marks || [], [...roots.values()]);
   const word = (o) => (o.how === 'named' ? "named as a write target in a command's text, not seen written; " : '') + (o.watched ? `watched: ${o.watched}` : 'not watched');
+  const offer = watchRoute
+    ? " A folder outside the project is watched only for sessions the intake records, and only if you choose: orunmila install --intake, then orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder)."
+    : " A folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder).";
   const outsideSentence = outside.length
-    ? `Outside the project the agent wrote in ${outside.length} ${outside.length === 1 ? 'folder' : 'folders'}: ${outside.map((o) => `${o.folder} (${word(o)})`).join(', ')}.${outside.some((o) => !o.watched) ? " A folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent's memory folder)." : ''}`
+    ? `Outside the project the agent wrote in ${outside.length} ${outside.length === 1 ? 'folder' : 'folders'}: ${outside.map((o) => `${o.folder} (${word(o)})`).join(', ')}.${outside.some((o) => !o.watched) ? offer : ''}`
     : null;
   return {
+    route: watchRoute ? 'watch' : 'intake',
     rows,
     roots: [...roots.values()].map((r) => ({ root: r.root, watched_as: r.watched_as, spans: r.spans.length, beats: r.beats })),
     proven: why === null,

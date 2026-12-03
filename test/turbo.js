@@ -1077,7 +1077,8 @@ it('T18 Sentinel: with the ignore file the driver writes, a write in .turbo/ or 
         fs.writeFileSync(path.join(r, 'build', 'b.txt'), 'b\n');
       }
     });
-    const seen = (r) => [...new Set(rows.filter((e) => e.source === 'fs-sentinel' && e.path.startsWith(r + path.sep)).map((e) => path.relative(r, e.path)))].sort();
+    // The Sentinel's file writes only: since W-D1 (2026-12-03) `watch-fs` also writes its watch rows, which name no path.
+    const seen = (r) => [...new Set(rows.filter((e) => e.source === 'fs-sentinel' && e.type === 'file_write' && e.path.startsWith(r + path.sep)).map((e) => path.relative(r, e.path)))].sort();
     assert.deepStrictEqual(seen(watched), [path.join('.turbo', 'scratch', 's.txt'), path.join('build', 'b.txt')]);
     assert.deepStrictEqual(seen(control), [], 'the control root recorded a write its defaults ignore, so the test proves nothing');
   } finally {

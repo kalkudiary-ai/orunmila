@@ -71,7 +71,9 @@ function witnessWords(ws, bySeq) {
         ? 'the Sentinel recorded no change while it was watching'
         : s.status === 'down'
           ? 'the Sentinel was down'
-          : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
+          : s.scope === 'excluded'
+            ? 'the Sentinel skips this folder by design (it does not look inside it)' // W3 (fix round 3): never "saw nothing"
+            : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
   return `${glove}; ${sentinel}.`;
 }
 
@@ -410,6 +412,7 @@ function lines(rep) {
   const out = [rep.top_line];
   if (rep.witnesses) out.push(rep.witnesses.sentence); // MR3 (LD316): the witness gap, second
   if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
+  if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
   if (rep.judged_now) out.push('(judged now: this session has no verdict log, so nothing here is recorded; the judge was off when it closed)');
   if (rep.experimental) out.push(`This session's agent (${rep.experimental}) is experimental: built, tested only with sample data; results may be wrong.`);
   if (rep.findings.length) out.push(`In all: ${summaryWords(rep.findings)}.`, '');

@@ -844,6 +844,21 @@
           "description": "On a watch row that starts a watch: why the folder is watched for this session. `project`: its project folder; `extra`: a folder the user named for every session (ORUNMILA_WATCH_EXTRA); `memory`: the agent's memory folder, which the user chose to have watched; `followed`: a folder the agent wrote in, watched from then on (inside the project, a folder the Sentinel otherwise skips; outside it, only when the user chose so).",
           "$comment": "agent's choice (W1 and W2, fix round 3, 2026-12-02; LD416 item 15: the user decides about folders outside the project)",
           "enum": ["project", "extra", "memory", "followed"]
+        },
+        "skipped": {
+          "description": "On a watch row of the project folder: for each folder at its top the Sentinel skips by design (.git, node_modules, .hg, .svn, the build folders, the user's own), how many changes its own shallow watch has counted since the Sentinel began watching the project, never what changed (nothing inside is hashed or diffed). A reader takes a session's own count as its last row's less its first. Absent when none was counted.",
+          "$comment": "agent's choice (W3, fix round 3, 2026-12-02): a write into a skipped folder shows as skipped by design, never as nothing",
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "git": {
+          "description": "On a watch row of a project with a .git folder: what its HEAD names now (`head`: a ref such as refs/heads/main, or a commit) and the refs under refs/heads, and packed-refs, that changed since the Sentinel began watching (`refs`, at most 20, sorted). A summary from the folder's own files, not git's record of what moved them.",
+          "$comment": "agent's choice (W3, fix round 3, 2026-12-02): .git's ref and HEAD changes recorded as a summary",
+          "type": "object",
+          "properties": {
+            "head": { "description": "What .git/HEAD names now: a ref (refs/heads/x) or a commit.", "$comment": "agent's choice (W3)", "type": "string" },
+            "refs": { "description": "The refs that changed since the watch began, at most 20, sorted.", "$comment": "agent's choice (W3)", "type": "array", "items": { "type": "string" } }
+          }
         }
       },
       "allOf": [

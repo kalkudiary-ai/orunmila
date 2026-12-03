@@ -23,6 +23,11 @@
  *     .unwatch(root)        one user fewer; the last closes the watcher
  *     .roots()              the roots watched, sorted
  *     .health(root)         W1 (fix round 3): { watchers }, the folders its watch holds open now (0: not watched)
+ *     .summary(root)        W3 (fix round 3): { skipped: { folder: changes }, git: { head, refs } | null }, counted
+ *                           since root's watch began: each folder at the top of root that the Sentinel skips by design
+ *                           (.git, node_modules, .hg, .svn, the build folders, the user's own) has one shallow watch of
+ *                           its own, its changes counted, never hashed or diffed; for .git, what HEAD names now and
+ *                           the refs under refs/heads (and packed-refs) that changed, at most 20 named
  *     .stop()               close every watcher
  *
  * Each content change becomes one `sentinel` mark (created, modified or
@@ -49,6 +54,20 @@ const { readRegular } = require('./regular-file');
 
 const DEBOUNCE_MS = 150;
 const WATCHED_ANYWAY = '.orunmila'; // N3
+const MAX_REFS = 20;
+
+/** W3: the folders at the top of a root the Sentinel skips by design (single-name entries of its ignore list). */
+const topSkipped = (ignore) => [...new Set(ignore.map((e) => String(e).replace(/\/+$/, '').replace(/^\.\//, '')).filter((n) => n && !n.includes('/')))];
+
+/** W3: what .git's HEAD names: a ref (refs/heads/x) or a commit; null when it cannot be read. */
+function readHead(gitDir) {
+  try {
+    const t = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    return t.startsWith('ref: ') ? t.slice(5) : t.slice(0, 40) || null;
+  } catch {
+    return null;
+  }
+}
 
 function countLines(diff) {
   let added = 0;
@@ -132,11 +151,12 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       return;
     }
     const ignore = ignoreFor(root);
-    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null };
+    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: topSkipped(ignore), git: { head: null, refs: new Set() } };
     watched.set(root, w);
     w.walker = createWalker({
       root,
       isIgnored: (rel) => isIgnored(rel, ignore),
+      onSkipped: (abs) => skippedChange(root, w, abs), // W3
       onPath: (abs) => {
         const at = clock(); // the last raw event of a burst stamps the mark
         const prev = w.pending.get(abs);
@@ -161,12 +181,76 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       const s = initial && initial.has(f) ? initial.get(f) : snap(f, limit);
       if (s) w.store.set(f, s);
     }
+    for (const name of w.skipNames) skipWatch(root, w, name); // W3
+  }
+
+  /** W3: a change under a skipped folder at the top of root, from root's own watch: counted, and its shallow watch begun. */
+  function skippedChange(root, w, abs) {
+    const name = path.relative(root, abs).split(path.sep)[0];
+    if (!w.skipNames.includes(name)) return; // a skipped name deeper in the tree: not summarised
+    bump(w, name);
+    skipWatch(root, w, name);
+  }
+  const bump = (w, name) => w.skipped.set(name, (w.skipped.get(name) || 0) + 1);
+
+  /** W3: one shallow watch on root/name, a folder skipped by design: each change counted; .git's HEAD and refs read. */
+  function skipWatch(root, w, name) {
+    if (w.skipWatchers.some((x) => x.name === name)) return;
+    const dir = path.join(root, name);
+    try {
+      if (!fs.statSync(dir).isDirectory()) return;
+    } catch {
+      return; // not there yet: root's own watch sees it appear (skippedChange)
+    }
+    const add = (d, on) => {
+      try {
+        const fw = fs.watch(d, { persistent: true }, (ev, f) => {
+          if (watched.get(root) !== w) return;
+          bump(w, name);
+          on(f ? String(f) : null);
+        });
+        fw.on('error', () => {
+          try {
+            fw.close(); // a folder removed or not readable: its changes are no longer counted
+          } catch {
+            /* already closed */
+          }
+        });
+        w.skipWatchers.push({ name, fw });
+      } catch {
+        /* not watchable: its changes are not counted */
+      }
+    };
+    if (name !== '.git') return add(dir, () => {});
+    w.git.head = readHead(dir);
+    add(dir, (f) => {
+      if (f === 'HEAD') w.git.head = readHead(dir);
+      if (f === 'packed-refs') w.git.refs.add('packed-refs');
+    });
+    const heads = path.join(dir, 'refs', 'heads');
+    if (fs.existsSync(heads)) add(heads, (f) => f && w.git.refs.add(`refs/heads/${f.split(path.sep).join('/')}`));
+  }
+
+  /** W3: the counts and .git's state since root's watch began. */
+  function summary(root) {
+    const w = watched.get(root);
+    if (!w) return { skipped: {}, git: null };
+    const skipped = Object.fromEntries([...w.skipped].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+    const git = w.git.head !== null || w.git.refs.size ? { ...(w.git.head !== null ? { head: w.git.head } : {}), refs: [...w.git.refs].sort().slice(0, MAX_REFS) } : null;
+    return { skipped, git };
   }
 
   function close(root, w) {
     for (const p of w.pending.values()) clearTimeout(p.timer);
     w.pending.clear();
     w.walker.close();
+    for (const { fw } of w.skipWatchers) {
+      try {
+        fw.close();
+      } catch {
+        /* already gone */
+      }
+    }
     watched.delete(root);
   }
 
@@ -188,7 +272,7 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, stop, ignoreFor, health };
+  return { watch, unwatch, roots, stop, ignoreFor, health, summary };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS };

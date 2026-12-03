@@ -1342,7 +1342,7 @@
       "mono_ns": "5000000000",
       "target": { "kind": "process", "name": "sentinel" },
       "says": "tick",
-      "detail": { "root": "/r/project", "watchers": 4 },
+      "detail": { "root": "/r/project", "watchers": 4, "skipped": { ".git": 12, "node_modules": 0 }, "git": { "head": "refs/heads/main", "refs": ["refs/heads/main"] } },
       "cause_hint": null,
       "prev_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
@@ -3920,6 +3920,13 @@
     {"name": "a watch row that names no folder (W1)", "from": "process_sentinel_tick", "set": {}, "unset": ["/detail/root"], "error": {"path": "/detail/root", "keyword": "required"}},
     {"name": "a watch row with no folder count (W1)", "from": "process_sentinel_exited", "set": {}, "unset": ["/detail/watchers"], "error": {"path": "/detail/watchers", "keyword": "required"}},
     {"name": "a watch row from the Glove (W1)", "from": "process_sentinel_started", "set": {"/source": "hook"}, "unset": [], "error": {"path": "/source", "keyword": "const"}},
-    {"name": "a watch row that says a file changed (W1)", "from": "process_sentinel_tick", "set": {"/says": "modified"}, "unset": [], "error": {"path": "/says", "keyword": "enum"}}
+    {"name": "a watch row that says a file changed (W1)", "from": "process_sentinel_tick", "set": {"/says": "modified"}, "unset": [], "error": {"path": "/says", "keyword": "enum"}},
+    {"name": "a skipped count that is not a whole number (W3)", "from": "process_sentinel_tick", "set": {"/detail/skipped": {".git": "12"}}, "unset": [], "error": {"path": "/detail/skipped/.git", "keyword": "type"}},
+    {"name": "a skipped count below zero (W3)", "from": "process_sentinel_tick", "set": {"/detail/skipped": {".git": -1}}, "unset": [], "error": {"path": "/detail/skipped/.git", "keyword": "minimum"}},
+    {"name": "skipped counts that are not an object (W3)", "from": "process_sentinel_tick", "set": {"/detail/skipped": [12]}, "unset": [], "error": {"path": "/detail/skipped", "keyword": "type"}},
+    {"name": "a git summary that is not an object (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": "main"}, "unset": [], "error": {"path": "/detail/git", "keyword": "type"}},
+    {"name": "a HEAD that is not text (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": {"head": 7, "refs": []}}, "unset": [], "error": {"path": "/detail/git/head", "keyword": "type"}},
+    {"name": "changed refs that are not a list (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": {"head": "refs/heads/main", "refs": "refs/heads/main"}}, "unset": [], "error": {"path": "/detail/git/refs", "keyword": "type"}},
+    {"name": "a changed ref that is not text (W3)", "from": "process_sentinel_tick", "set": {"/detail/git": {"head": "refs/heads/main", "refs": [7]}}, "unset": [], "error": {"path": "/detail/git/refs/0", "keyword": "type"}}
   ]
 }

@@ -298,6 +298,11 @@ function createRouter(o) {
   const beatMs = o.watchBeatMs === undefined ? 60000 : o.watchBeatMs;
   const beatNs = BigInt(beatMs) * NS_PER_MS;
   const watchedRoots = (s) => [[s.root, 'project'], ...(s.extras || []).map((x) => [x, 'extra'])];
+  /** W3: a watch row's counts of what changed in the folders skipped by design, and .git's state, when there is any. */
+  function summaryOf(root) {
+    const s = sentinels.summary(root);
+    return { ...(Object.keys(s.skipped).length ? { skipped: s.skipped } : {}), ...(s.git ? { git: s.git } : {}) };
+  }
   function rowMark(id, says, detail) {
     const now = clock();
     return { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'sentinel' }, says, detail, cause_hint: null };
@@ -305,17 +310,17 @@ function createRouter(o) {
   function rowsStart(id, s) {
     if (!watchRows || !s.watched || s.rows || s.ended) return;
     s.rows = { beat: BigInt(clock().mono) };
-    for (const [root, as] of watchedRoots(s)) engine.receive(rowMark(id, 'started', { root, watched_as: as, watchers: sentinels.health(root).watchers, beat_ms: beatMs }), {});
+    for (const [root, as] of watchedRoots(s)) engine.receive(rowMark(id, 'started', { root, watched_as: as, watchers: sentinels.health(root).watchers, beat_ms: beatMs, ...summaryOf(root) }), {});
   }
   function rowsBeat(id, s, now) {
     if (!s.rows || now - s.rows.beat < beatNs) return;
     s.rows.beat = now;
-    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'tick', { root, watchers: sentinels.health(root).watchers }), {});
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'tick', { root, watchers: sentinels.health(root).watchers, ...summaryOf(root) }), {});
   }
   function rowsEnd(id, s, reason) {
     if (!s.rows) return;
     s.rows = null;
-    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'exited', { root, exit_status: 'pass', reason, watchers: sentinels.health(root).watchers }), {});
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'exited', { root, exit_status: 'pass', reason, watchers: sentinels.health(root).watchers, ...summaryOf(root) }), {});
   }
   function unwatchFor(s) {
     if (!sentinels || !s.watched) return;

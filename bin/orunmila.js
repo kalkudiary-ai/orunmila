@@ -429,7 +429,23 @@ function installVerifyRuntime(on) {
   if (process.env.ORUNMILA_VERIFY_RUNTIME === '1' || process.env.ORUNMILA_VERIFY_RUNTIME === '0') console.log(`Note: ORUNMILA_VERIFY_RUNTIME=${process.env.ORUNMILA_VERIFY_RUNTIME} is set in this shell, and wins over the switch where it is set.`);
 }
 
+/**
+ * W2 (fix round 3; LD416 item 15: the user decides about folders outside the project): `install --with-follow-outside |
+ * --without-follow-outside` and `--with-watch-memory | --without-watch-memory`, each a switch in Orunmila's home, off until
+ * chosen; a plain install offers both while unset, the agent's memory folder first.
+ */
+function installOutside(key, on) {
+  const sw = require('../src/opon/intake/switches');
+  const file = key === 'memory' ? sw.setWatchMemory(orunmilaHome(), on) : sw.setFollowOutside(orunmilaHome(), on);
+  const what = key === 'memory' ? "the agent's memory folder (memory/ beside its transcript) is watched for every session" : 'a folder outside the project the agent writes in is watched from then on (that folder only; never your home folder, the file system root, or one holding the project)';
+  console.log(on ? `On (${file}): ${what}. It takes effect at the intake's next start.` : `Off (${file}): ${key === 'memory' ? "the agent's memory folder is not watched" : 'folders outside the project are not followed'}; each such write is still recorded by the Glove and named in the session report.`);
+  const v = key === 'memory' ? 'ORUNMILA_WATCH_MEMORY' : 'ORUNMILA_FOLLOW_OUTSIDE';
+  if (process.env[v] === '1' || process.env[v] === '0') console.log(`Note: ${v}=${process.env[v]} is set in this shell, and wins over the switch where it is set.`);
+}
+
 function cmdInstall() {
+  if (args.includes('--with-watch-memory') || args.includes('--without-watch-memory')) return installOutside('memory', args.includes('--with-watch-memory'));
+  if (args.includes('--with-follow-outside') || args.includes('--without-follow-outside')) return installOutside('outside', args.includes('--with-follow-outside'));
   if (args.includes('--with-verify-runtime') || args.includes('--without-verify-runtime')) return installVerifyRuntime(args.includes('--with-verify-runtime'));
   if (args.includes('--with-judge') || args.includes('--without-judge')) return installJudge(args.includes('--with-judge'));
   if (args.includes('--with-updates') || args.includes('--without-updates')) return installUpdates(args.includes('--with-updates'));
@@ -478,6 +494,18 @@ function cmdInstall() {
     console.log("Offer: the runtime check fingerprints Orunmila's runtime copy before each hook runs it, and refuses a copy whose bytes");
     console.log('were changed after install (a few milliseconds per hook). Turn it on with: orunmila install --with-verify-runtime');
     console.log('(or say no, and stop this offer, with: orunmila install --without-verify-runtime)\n');
+  }
+  // W2 (LD416 item 15): folders outside the project are the user's choice; offered while unset, the memory folder first.
+  {
+    const sw = require('../src/opon/intake/switches');
+    if (sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
+      console.log("Offer (recommended): watch the agent's memory folder too, so a change to what it remembers is seen by both witnesses:");
+      console.log('  orunmila install --with-watch-memory      (no, and stop this offer: --without-watch-memory)');
+    }
+    if (sw.followOutsideOn({}, orunmilaHome()).from === 'default') {
+      console.log('Offer: watch each folder outside the project the agent writes in, from its first write there (that folder only):');
+      console.log('  orunmila install --with-follow-outside    (no, and stop this offer: --without-follow-outside)\n');
+    }
   }
   // F28: every hook that names this copy's own files, as an earlier version's install wrote it, is rewritten in place to
   // run the starter, keeping its event, matcher and arguments, so it keeps working when this copy goes.
@@ -1997,7 +2025,7 @@ async function cmdIntake() {
   if (sub === 'run') {
     const { createRouter } = require('../src/opon/intake/router');
     const { nowMono } = require('../src/opon/intake/mono');
-    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn, watchRowsOn } = require('../src/opon/intake/switches');
+    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn, watchRowsOn, followOutsideOn, watchMemoryOn } = require('../src/opon/intake/switches');
     const judge = judgeOn(process.env, home); // BJ1 (LD326): the install's switch, the environment winning where set
     const livePath = livePathOn(process.env, home); // F38 (LD382): ORUNMILA_OPON_LIVE where set, else the judge's switch
     const logGuard = logGuardOn(process.env); // MR7: on unless ORUNMILA_LOG_GUARD=0
@@ -2008,6 +2036,8 @@ async function cmdIntake() {
     const lawsLock = lawsLockOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_LAWS_LOCK=0
     const tripwireRuntime = tripwireRuntimeOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_TRIPWIRE_RUNTIME=0
     const watchRows = watchRowsOn(process.env); // W1 (R3-D17): the Sentinel's own rows; on unless ORUNMILA_WATCH_ROWS=0
+    const followOutside = followOutsideOn(process.env, home); // W2 (R3-D21): the user's choice, off until made
+    const watchMemory = watchMemoryOn(process.env, home); // W2 (R3-D21): the user's choice, off until made
     const router = createRouter({
       home,
       clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }),
@@ -2017,6 +2047,8 @@ async function cmdIntake() {
       installKey: readInstallKey(home),
       sentinel: true, // the Sentinel runs inside the intake (B4, LD145)
       watchRows: watchRows.on, // W1 (R3-D17): started, heartbeat and exited rows per watched folder in each session's log
+      followOutside: followOutside.on, // W2 (R3-D21): follow a folder outside the project the agent writes in
+      watchMemory: watchMemory.on, // W2 (R3-D21): watch the agent's memory folder
       baseline: livePath.on, // the Ọpọ́n's live path: the baseline at session start (N1b, LD170), stations 2-6 and odu.jsonl (L1c, LD200); ORUNMILA_OPON_LIVE where set, else on with the judge (F38)
       guard: logGuard.on, // TE1 (LD279): every session's logs watched for a change Orunmila did not make, and put back; on by default since MR7
       guardUnrestored: guardUnrestored.on, // SEC3b (LD415): a log whose copy was changed too is still marked; on by default since R3-3
@@ -2094,6 +2126,8 @@ async function cmdIntake() {
     console.log(lawsLock.on ? `orunmila intake: the laws lock is on: a project file cannot switch off or downgrade a law that blocks, nor switch off R1 or R7 in its rules file, and the project's .claude settings cannot switch the gate off (${dflt('ORUNMILA_LAWS_LOCK', lawsLock)})` : 'orunmila intake: the laws lock is off (ORUNMILA_LAWS_LOCK=0)'); // SEC5, SEC5c, Q15
     console.log(tripwireRuntime.on ? `orunmila intake: Orunmila's own runtime copy is on the outside tripwire, named at each closeout if it changed (${dflt('ORUNMILA_TRIPWIRE_RUNTIME', tripwireRuntime)})` : "orunmila intake: Orunmila's own runtime copy is not on the outside tripwire (ORUNMILA_TRIPWIRE_RUNTIME=0)"); // SEC4
     console.log(watchRows.on ? `orunmila intake: each session's log shows the Sentinel watching its folders: a row when a watch starts, a heartbeat each minute, a row when it stops; a session with none reads as unproven, never clean (${dflt('ORUNMILA_WATCH_ROWS', watchRows)})` : "orunmila intake: the Sentinel writes no watch rows (ORUNMILA_WATCH_ROWS=0): every session reads as unproven, never clean"); // W1
+    const chosen = (sw, v, k) => (sw.from === 'environment' ? `${v}=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${switchesFile(home)}` : `your choice: orunmila install --with-${k}`);
+    console.log(`orunmila intake: folders outside the project the agent writes in are ${followOutside.on ? '' : 'not '}followed (${chosen(followOutside, 'ORUNMILA_FOLLOW_OUTSIDE', 'follow-outside')}); the agent's memory folder is ${watchMemory.on ? '' : 'not '}watched (${chosen(watchMemory, 'ORUNMILA_WATCH_MEMORY', 'watch-memory')})`); // W2
     console.log(peerBusy.on ? `orunmila intake: each session's log notes when a peer sharing its folder is working (${dflt('ORUNMILA_PEER_BUSY', peerBusy)})` : "orunmila intake: a peer's busy time is not noted (ORUNMILA_PEER_BUSY=0)");
     // DF1 (LD395): the two switches on by default for 1.0.0, each with where its state came from.
     console.log(vcsMarks.on ? `orunmila intake: a git or gh command's mark carries the git, pull-request and CI state its output shows (${dflt('ORUNMILA_VCS_MARKS', vcsMarks)})` : "orunmila intake: git, pull-request and CI state is not put on a command's mark (ORUNMILA_VCS_MARKS=0)");
@@ -2579,6 +2613,10 @@ Install
   orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one
   orunmila install --with-verify-runtime | --without-verify-runtime
                                                   each hook fingerprints Orunmila's runtime copy first, refusing a changed one (offered at install)
+  orunmila install --with-watch-memory | --without-watch-memory
+                                                  watch the agent's memory folder too (offered at install; off until you choose)
+  orunmila install --with-follow-outside | --without-follow-outside
+                                                  watch each folder outside the project the agent writes in (offered; off until you choose)
   orunmila uninstall [--agent ID] [--global]      take Orunmila's own hooks out of every agent's config here (or one agent's),
                                                   saying what it removed; every other hook and all recorded data kept
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now

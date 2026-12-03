@@ -80,6 +80,17 @@
  *                       folders the watch holds open, and `exited` when it stops: after the session's end mark, before
  *                       the intake's release note, or before the closing note of a stop. A session resumed after its
  *                       end, released, or reopened after a restart gets a new `started`. No rows after the end.
+ *   followOutside, watchMemory
+ *                       W2 (fix round 3; LD416 item 15; each off unless the user chose it: orunmila install
+ *                       --with-follow-outside, --with-watch-memory): the Sentinel follows the agent. Inside the project,
+ *                       the agent's write into a folder the Sentinel skips by design starts a watch of that folder (its
+ *                       own files, not what is under it), always. Outside it, with followOutside, the folder of each
+ *                       file the agent writes is watched the same way, unless it is too broad (tooBroad: the file
+ *                       system's root, the home folder or above it, the project or above it); with watchMemory, the
+ *                       agent's memory folder (`memory/` beside the session's transcript) is watched whole from the
+ *                       session's first payload, or from the agent's first write in it. Each such watch has its own
+ *                       rows (watched_as followed or memory), and a change there is a Sentinel mark on its path (an
+ *                       outside one absolute, as an extra folder's)
  *   router.watching()   the folders the Sentinel watches, sorted (slice
  *                       B4, LD145): with `sentinel: true`, each session's root
  *                       is watched from its first payload until it is released,
@@ -135,6 +146,20 @@ const { canonicalize } = require('../../verify/canonical');
 const { installManager, readLock, lockChange } = require('../../capture/package-lock');
 const { tripwirePaths, tripwireFingerprints, tripwireChanges } = require('../../capture/outside-tripwire');
 const { readTranscriptCalls, completeness } = require('../../capture/completeness');
+const { isIgnored } = require('../../capture/fs-sentinel/ignore');
+
+/**
+ * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
+ * home folder or one above it, the project or one above it. Watching one would read every file in it at the start.
+ */
+function tooBroad(dir, { root, home }) {
+  const r = path.resolve(dir);
+  const holds = (outer, inner) => inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : outer + path.sep);
+  if (path.parse(r).root === r) return true;
+  if (home && holds(r, path.resolve(home))) return true;
+  if (root && holds(r, path.resolve(root))) return true;
+  return false;
+}
 const crypto = require('crypto');
 
 const CC = getAdapter('claude-code');
@@ -268,7 +293,7 @@ function createRouter(o) {
         maxPending: o.sentinelMaxPending, // T32 (LD374): no limit unless set
         emit: (root, mark, keep) => {
           for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-            if (s.watched && s.root !== root && (s.extras || []).includes(root)) {
+            if (s.watched && s.root !== root && ((s.extras || []).includes(root) || (s.follows && s.follows.has(root)))) {
               // Q12 (a): a file under an extra folder, by its absolute path (normalise marks it outside).
               const abs = mark.target && mark.target.kind === 'file' ? { ...mark, target: { ...mark.target, path: path.join(root, mark.target.path) } } : mark;
               engine.receive(normalise(s, { ...abs, session_id: id }), {}, keep);
@@ -297,7 +322,7 @@ function createRouter(o) {
   const watchRows = Boolean(sentinels) && o.watchRows === true;
   const beatMs = o.watchBeatMs === undefined ? 60000 : o.watchBeatMs;
   const beatNs = BigInt(beatMs) * NS_PER_MS;
-  const watchedRoots = (s) => [[s.root, 'project'], ...(s.extras || []).map((x) => [x, 'extra'])];
+  const watchedRoots = (s) => [[s.root, 'project'], ...(s.extras || []).map((x) => [x, 'extra']), ...(s.follows || new Map())];
   /** W3: a watch row's counts of what changed in the folders skipped by design, and .git's state, when there is any. */
   function summaryOf(root) {
     const s = sentinels.summary(root);
@@ -327,6 +352,36 @@ function createRouter(o) {
     s.watched = false;
     sentinels.unwatch(s.root);
     for (const x of s.extras || []) sentinels.unwatch(x);
+    for (const d of (s.follows || new Map()).keys()) sentinels.unwatch(d); // W2: a return starts them again as the agent writes
+    s.follows = new Map();
+  }
+
+  /** W2: the agent's memory folder for a session: `memory/` beside its transcript (Claude Code's projects folder). */
+  const memoryDir = (s) => (typeof s.transcriptPath === 'string' && s.transcriptPath ? path.join(path.dirname(s.transcriptPath), 'memory') : null);
+  /** W2: start watching `dir` for session `s` (once), with its started row when the session's rows have begun. */
+  function follow(id, s, dir, as) {
+    try {
+      dir = fs.realpathSync(dir);
+    } catch {
+      return; // not there: nothing to watch
+    }
+    s.follows = s.follows || new Map();
+    if (dir === s.root || s.follows.has(dir) || (s.extras || []).includes(dir)) return;
+    s.follows.set(dir, as);
+    sentinels.watch(dir, s.limit, null, { depth: as === 'followed' ? 'folder' : 'tree' });
+    if (s.rows) engine.receive(rowMark(id, 'started', { root: dir, watched_as: as, watchers: sentinels.health(dir).watchers, beat_ms: beatMs }), {});
+  }
+  /** W2: the agent wrote `abs`: inside the project, a folder skipped by design is followed; outside it, only as chosen. */
+  function followWrite(id, s, abs) {
+    if (!sentinels || !s.watched) return;
+    const rel = path.relative(s.root, abs);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+      if (isIgnored(rel.split(path.sep).join('/'), s.exclusions || [])) follow(id, s, path.dirname(abs), 'followed');
+      return;
+    }
+    const mem = memoryDir(s);
+    if (o.watchMemory === true && mem && (abs === mem || abs.startsWith(mem + path.sep))) return follow(id, s, mem, 'memory');
+    if (o.followOutside === true && !tooBroad(path.dirname(abs), { root: s.root, home: o.outsideHome || os.homedir() })) follow(id, s, path.dirname(abs), 'followed');
   }
 
   const ensureDir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 });
@@ -731,6 +786,7 @@ function createRouter(o) {
     const tp = CC.fields.transcriptPath(p);
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
+    if (o.watchMemory === true && sentinels && memoryDir(s) && fs.existsSync(memoryDir(s))) follow(id, s, memoryDir(s), 'memory'); // W2
     // What was frozen at session start, fingerprinted again at every payload (B3, LD147).
     const tampered = s.tamper.check().map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));
     const ev = p.hook_event_name;
@@ -809,6 +865,7 @@ function createRouter(o) {
       };
       results.push(engine.receive(normalise(s, gap), {}));
     }
+    if (abs && kind === 'write' && ev === 'PostToolUse') followWrite(id, s, abs); // W2: follow the agent
     if (ev === 'Stop') s.open = false;
     if (ev === 'SessionEnd') {
       rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
@@ -915,4 +972,4 @@ function createRouter(o) {
   return { payload, poll, resume, stop, error, gap, held: engine.held, watching };
 }
 
-module.exports = { createRouter, RELEASE_MS, gitChanged };
+module.exports = { createRouter, RELEASE_MS, gitChanged, tooBroad };

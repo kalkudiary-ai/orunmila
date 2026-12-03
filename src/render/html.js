@@ -402,7 +402,7 @@ function renderJudge(judge, sessionId) {
 function renderWatch(watch) {
   if (watch === undefined) return '';
   if (watch === null) return '<p class="gap gap-none">Watcher: unproven: this session has no session log to read the Sentinel\'s watch rows from.</p>';
-  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}`;
+  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}`;
 }
 
 function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch } = {}) {

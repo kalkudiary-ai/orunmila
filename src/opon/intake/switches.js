@@ -191,6 +191,31 @@ function writeSwitches(home, next) {
   return file;
 }
 
+/**
+ * W2 (fix round 3, 2026-12-02; LD416 item 15: the user decides about folders outside the project): two choices, each off
+ * until the user makes it, kept in this file: `follow_outside` (a folder outside the project the agent writes in is
+ * watched from then on: `orunmila install --with-follow-outside | --without-follow-outside`) and `watch_memory` (the
+ * agent's memory folder, beside its transcript, is watched for every session: `--with-watch-memory |
+ * --without-watch-memory`). ORUNMILA_FOLLOW_OUTSIDE and ORUNMILA_WATCH_MEMORY, 1 or 0, win where set.
+ *   setFollowOutside(home, on), setWatchMemory(home, on) -> file
+ *   followOutsideOn(env, home), watchMemoryOn(env, home) -> { on, from: 'environment' | 'switch' | 'default' }
+ */
+function choice(env, home, variable, key) {
+  const v = env && env[variable];
+  if (v === '0' || v === '1') return { on: v === '1', from: 'environment' };
+  const { obj, problem } = readObject(home);
+  if (!problem && typeof obj[key] === 'boolean') return { on: obj[key], from: 'switch' };
+  return { on: false, from: 'default' };
+}
+const followOutsideOn = (env, home) => choice(env, home, 'ORUNMILA_FOLLOW_OUTSIDE', 'follow_outside');
+const watchMemoryOn = (env, home) => choice(env, home, 'ORUNMILA_WATCH_MEMORY', 'watch_memory');
+function setChoice(home, key, on) {
+  const { obj, problem } = readObject(home);
+  return writeSwitches(home, { ...(problem ? {} : obj), [key]: on === true });
+}
+const setFollowOutside = (home, on) => setChoice(home, 'follow_outside', on);
+const setWatchMemory = (home, on) => setChoice(home, 'watch_memory', on);
+
 function setRegistry(home, url) {
   const { obj, problem } = readObject(home);
   const next = { ...(problem ? {} : obj) };
@@ -208,4 +233,4 @@ function registryFor(env, home, { auto = false } = {}) {
   return { url: DEFAULT_REGISTRY, from: 'default' };
 }
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, followOutsideOn, watchMemoryOn, setFollowOutside, setWatchMemory, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };

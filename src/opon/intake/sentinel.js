@@ -18,8 +18,10 @@
  *                       list (src/capture/fs-sentinel/ignore.js) less
  *                       `.orunmila/`, which is watched (N3); the logs live
  *                       outside the project, so watching it cannot loop
- *     .watch(root, limit)   start (or count one more user of) root's watcher;
- *                           `limit` is the header's diff_size_limit_bytes
+ *     .watch(root, limit, initial?, { depth }?)
+ *                           start (or count one more user of) root's watcher;
+ *                           `limit` is the header's diff_size_limit_bytes; W2 (fix round 3): depth 'folder' watches
+ *                           root's own files only, not the folders under it (a folder the agent wrote in, followed)
  *     .unwatch(root)        one user fewer; the last closes the watcher
  *     .roots()              the roots watched, sorted
  *     .health(root)         W1 (fix round 3): { watchers }, the folders its watch holds open now (0: not watched)
@@ -144,18 +146,26 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
   }
 
   /** `initial` (SN1, LD294): abs -> state, read off the intake's thread; a file it does not hold is read here. */
-  function watch(root, limit, initial = null) {
+  function watch(root, limit, initial = null, { depth = 'tree' } = {}) {
     const have = watched.get(root);
     if (have) {
       have.users++;
       return;
     }
-    const ignore = ignoreFor(root);
-    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: topSkipped(ignore), git: { head: null, refs: new Set() } };
+    const folderOnly = depth === 'folder'; // W2: this folder's own files; nothing under it, and no summary
+    const isDir = (rel) => {
+      try {
+        return fs.statSync(path.join(root, rel)).isDirectory();
+      } catch {
+        return false;
+      }
+    };
+    const ignore = folderOnly ? [] : ignoreFor(root);
+    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() } };
     watched.set(root, w);
     w.walker = createWalker({
       root,
-      isIgnored: (rel) => isIgnored(rel, ignore),
+      isIgnored: folderOnly ? (rel) => rel.includes(path.sep) || isDir(rel) : (rel) => isIgnored(rel, ignore),
       onSkipped: (abs) => skippedChange(root, w, abs), // W3
       onPath: (abs) => {
         const at = clock(); // the last raw event of a burst stamps the mark

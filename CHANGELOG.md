@@ -56,7 +56,14 @@ new major version, and named in this file first.
   from its project folder, its working folder and `CLAUDE_PROJECT_DIR` up to the
   file system's root, as the starter does (below), so a hook started in a
   subfolder is covered too; a settings file there that is not readable as JSON
-  counts as setting all three.
+  counts as setting all three, and an empty one sets nothing (R3e-3). For a
+  repository under your home folder that includes your own
+  `~/.claude/settings.json`: a value there (`ORUNMILA_LAWS=off`, say) is now read
+  too, and refused under the lock, since Claude Code hands it to every hook as it
+  does the project's and the hook cannot tell whose it is. The way off is your
+  own shell: `ORUNMILA_LAWS=off`, or `ORUNMILA_LAWS_LOCK=0`. The gate's note now
+  names the file each refused value came from, says so when it is your own
+  settings, and says when the file could not be read as JSON (R3e-3).
 - **A project's own Claude Code settings can no longer move Orunmila's home, or
   switch off the runtime check, for the hooks, while the laws lock is on (R3-9).**
   Claude Code hands every hook the `env` block of the project's
@@ -83,6 +90,12 @@ new major version, and named in this file first.
   file's `ORUNMILA_UPDATES=0` no longer stops the daily update check you switched
   on (checked on a throwaway install before the fix: it did); it is named, and
   `orunmila install --without-updates` stays the way to turn the check off.
+  (R3e-3) A settings file that sets `ORUNMILA_HOME` to the starter's own home
+  changes nothing, so it is no longer named on every hook (before: one line on
+  the hook's error output and one in `env-refused.jsonl` each time); one naming
+  another folder still is. An empty settings file (no bytes, or only spaces)
+  sets nothing; one that is not empty and not JSON is still treated as if it set
+  them.
 - **Three protections are now on by default (R3-3).** The laws lock
   (`ORUNMILA_LAWS_LOCK`: a project file cannot switch off or downgrade a law
   that blocks, nor switch off R1 or R7, nor switch the gate off through its

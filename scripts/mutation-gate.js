@@ -5097,7 +5097,24 @@ MUTANTS.push(
   { id: 'F10-1 the gate reads only its starting folders, never the folders above them', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
     from: '      if (path.dirname(d) === d) break;', to: '      break;', fails: ['F10 (the deep sweep'] },
   { id: 'F10-2 a settings file not readable as JSON sets nothing for the gate', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
-    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') for (const k of PROTECTED_ENV) named.add(k);", to: 'if (false) named.add(0);', fails: ['Q15 (R3-5): repoEnv names'] },
+    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unsure.push(file); // there, not JSON: cannot be told", to: 'if (false) unsure.push(file);', fails: ['Q15 (R3-5): repoEnv names', 'R3e-3 (3)', 'R3e-3 (2): an empty settings file sets nothing for the gate'] },
+);
+
+// R3e-3 (the cold check of 1f40978..dabe02d): the starter's own home is never marked; an empty settings file sets
+// nothing; the gate's note names the file it read, the user's own as theirs; repoEnv walks from the working folder given.
+MUTANTS.push(
+  { id: "R3e-3-1 the starter's own home, set by a settings file, is marked", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "  if (given !== undefined && given !== '' && !same(given, home)) {", to: "  if (given !== undefined && given !== '' && (fromProject.has('ORUNMILA_HOME') || !same(given, home))) {", fails: ['R3e-3 (1)'] },
+  { id: "R3e-3-2 the starter reads an empty settings file as one it cannot tell", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '          if (!text.trim()) continue; // R3e-3: an empty file sets nothing\n', to: '', fails: ['R3e-3 (2): an empty settings file sets nothing, so'] },
+  { id: "R3e-3-3 the gate reads an empty settings file as one it cannot tell", file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: '          if (!text.trim()) continue; // R3e-3: an empty file sets nothing\n', to: '', fails: ['R3e-3 (2): an empty settings file sets nothing for the gate'] },
+  { id: "R3e-3-4 the gate's note names no file", file: 'src/laws/gate.js', test: 'test/laws-lock.js',
+    from: '    const envNotes = g.refused.map((k) => refusalWords(k, g.sources[k]));', to: "    const envNotes = g.refused.map((k) => `${k} is set by this repository's .claude settings`);", fails: ['R3e-3 (3)'] },
+  { id: "R3e-3-5 the user's own settings file is named as the project's", file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: "    return { file, kind: own ? 'own' : 'set' };", to: "    return { file, kind: 'set' };", fails: ['R3e-3 (3)'] },
+  { id: 'R3e-3-6 repoEnv walks from the process folder, not the working folder given', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

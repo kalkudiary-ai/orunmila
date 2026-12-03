@@ -145,7 +145,8 @@ function verifyRuntime(home, env = process.env) {
  * project, or pointed at one, still reads the project's files (and, for a project under the home folder, the user's own
  * ~/.claude/settings.json, whose value is refused and named by its file too: R3-D30). A settings file that exists but
  * cannot be read as JSON cannot be told from one that sets these variables, so it counts as setting the switches and
- * the lock, and is named (R3-D31).
+ * the lock, and is named (R3-D31); an empty one (no bytes, or only whitespace) sets nothing (R3e-3). An ORUNMILA_HOME
+ * that names the starter's own home changes nothing, so it is never named, whoever set it (R3e-3).
  * Stated limits: a value the user's own shell set is lost when a settings file sets the same variable; a settings file
  * on neither folder's way up (Claude Code started in one folder, the hook run in another, CLAUDE_PROJECT_DIR set to a
  * third) is not read; whether a settings env block can itself set CLAUDE_PROJECT_DIR for the hooks is not checked; an
@@ -182,7 +183,9 @@ function projectEnvFiles(env) {
         const file = path.join(d, '.claude', name);
         let obj;
         try {
-          obj = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const text = fs.readFileSync(file, 'utf8');
+          if (!text.trim()) continue; // R3e-3: an empty file sets nothing
+          obj = JSON.parse(text);
         } catch (e) {
           if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unsure.push(file); // there, but not readable as JSON
           continue;
@@ -216,7 +219,8 @@ function starterEnv(home, env) {
     }
   }
   const given = out.ORUNMILA_HOME;
-  if (given !== undefined && given !== '' && (fromProject.has('ORUNMILA_HOME') || !same(given, home))) {
+  // R3e-3: the starter's own home, whoever set it, changes nothing, so it is not named.
+  if (given !== undefined && given !== '' && !same(given, home)) {
     refused.push({ name: 'ORUNMILA_HOME', value: String(given), ...(fromProject.has('ORUNMILA_HOME') ? whose('ORUNMILA_HOME') : { why: "names another folder than this starter's home; whose value it is cannot be told" }) });
   }
   out.ORUNMILA_HOME = home;

@@ -4820,7 +4820,7 @@ MUTANTS.push(
 // SW5 (the close-out's sweep, 2026-11-29): a link's #anchor names a heading its file has.
 MUTANTS.push(
   { id: "SW5-1 the README's changelog link names 1.0.0's old date", file: 'README.md', test: 'test/docs-surfaces.js',
-    from: '[changelog](CHANGELOG.md#100--2026-11-29).', to: '[changelog](CHANGELOG.md#100--2026-11-28).', fails: ['SW5'] },
+    from: '[Changelog](CHANGELOG.md#100--2026-11-29).', to: '[Changelog](CHANGELOG.md#100--2026-11-28).', fails: ['SW5'] },
 );
 
 // B1f on Windows (CI test (node 18 / windows-latest) on 838638f): a moment's failure on the lock path (EPERM on an open

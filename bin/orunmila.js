@@ -650,6 +650,99 @@ function cmdInstall() {
 }
 
 /**
+ * R3-7 (fix round 3, 2026-12-02): `orunmila uninstall [--agent ID] [--global]` takes Orunmila's own hook entries out of
+ * every agent's config file it could have written in this folder (or, with --global, the home folder), or the one agent
+ * --agent names, and nothing else: an entry is Orunmila's when the script its command runs is the starter
+ * (`orunmila-start.js`) or lies under a `src/capture/` folder (an earlier version's direct path), or it is the intake's
+ * HTTP hook (127.0.0.1:<port>/hook), or Antigravity's `orunmila` block. Each file's other entries and keys are kept, and
+ * a file is written only when something was taken out. It says what it removed, file by file, and keeps every
+ * recorded byte in Orunmila's home, naming `orunmila log delete` for that. Paths of every OS (`/` or `\`, quoted with
+ * spaces) are read the same way.
+ *   ourHook(h) -> boolean;  removeOurHooks(settings) -> { settings, removed: [{ event, command }] }
+ */
+function ourCommand(command) {
+  const { words, at } = scriptOf(command);
+  if (at < 0) return false;
+  return path.basename(words[at]) === 'orunmila-start.js' || /(^|[\\/])src[\\/]capture[\\/]/.test(words[at]);
+}
+function ourHook(h) {
+  if (!h || typeof h !== 'object') return false;
+  if (h.type === 'http') return /^http:\/\/127\.0\.0\.1:[0-9]+\/hook$/.test(String(h.url || ''));
+  return typeof h.command === 'string' && ourCommand(h.command);
+}
+function removeOurHooks(settings) {
+  const removed = [];
+  const out = settings && typeof settings === 'object' && !Array.isArray(settings) ? { ...settings } : {};
+  if (out.orunmila && typeof out.orunmila === 'object') {
+    for (const ev of Object.keys(out.orunmila)) removed.push({ event: ev, command: 'the orunmila block' });
+    delete out.orunmila;
+  }
+  const hooks = out.hooks && typeof out.hooks === 'object' && !Array.isArray(out.hooks) ? { ...out.hooks } : null;
+  if (hooks) {
+    for (const [ev, v] of Object.entries(hooks)) {
+      if (typeof v === 'string') {
+        if (ourCommand(v)) {
+          removed.push({ event: ev, command: v });
+          delete hooks[ev];
+        }
+        continue;
+      }
+      if (!Array.isArray(v)) continue;
+      const kept = [];
+      for (const entry of v) {
+        if (entry && Array.isArray(entry.hooks)) {
+          const left = entry.hooks.filter((h) => {
+            if (!ourHook(h)) return true;
+            removed.push({ event: ev, command: h.type === 'http' ? h.url : h.command });
+            return false;
+          });
+          if (left.length) kept.push({ ...entry, hooks: left });
+        } else if (ourHook(entry)) removed.push({ event: ev, command: entry.command });
+        else kept.push(entry);
+      }
+      if (kept.length) hooks[ev] = kept;
+      else delete hooks[ev];
+    }
+    out.hooks = hooks;
+  }
+  return { settings: out, removed };
+}
+function cmdUninstall() {
+  const global = args.includes('--global');
+  const asked = flag('agent', null);
+  if (asked && !getAdapter(asked)) {
+    console.error(`Unknown agent "${asked}". Try: orunmila agents`);
+    process.exitCode = 2;
+    return;
+  }
+  const ids = asked ? [asked] : listAgents().map((a) => a.id);
+  let total = 0;
+  for (const id of ids) {
+    const adapter = getAdapter(id);
+    const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
+    if (!fs.existsSync(p)) continue;
+    let settings;
+    try {
+      settings = JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch {
+      console.log(`${adapter.label}: ${p} is not JSON, so it was left as it is; remove Orunmila's hooks from it by hand.`);
+      process.exitCode = 1;
+      continue;
+    }
+    const r = removeOurHooks(settings);
+    if (!r.removed.length) continue;
+    fs.writeFileSync(p, JSON.stringify(r.settings, null, 2));
+    total += r.removed.length;
+    console.log(`${adapter.label}: removed ${r.removed.length} of Orunmila's hook ${r.removed.length === 1 ? 'entry' : 'entries'} from ${p}:`);
+    for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);
+  }
+  if (!total) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${global ? os.homedir() : process.cwd()}${global ? '' : ' (run with --global for the ones in your home folder)'}.`);
+  else console.log('Every other hook and setting in those files is kept. Restart the agent (or start a new session) for this to take effect.');
+  console.log(`Your recorded data is kept in ${orunmilaHome()}. To delete it: orunmila log delete (it lists what it would delete and asks for --yes).`);
+  console.log('The intake, if you started it, keeps running until: orunmila intake stop; and orunmila intake agent uninstall if it starts at login.');
+}
+
+/**
  * Read the law set out loud at install time. Deliberately verbose about the two
  * things a person needs to consent to: which laws can STOP their agent, and
  * where to go to change any of it.
@@ -2420,6 +2513,7 @@ async function cmdUpdate() {
 
 const COMMANDS = {
   install: cmdInstall,
+  uninstall: cmdUninstall, // R3-7
   update: cmdUpdate,
   replay: cmdReplay,
   judge: cmdJudge,
@@ -2482,6 +2576,8 @@ Install
   orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one
   orunmila install --with-verify-runtime | --without-verify-runtime
                                                   each hook fingerprints Orunmila's runtime copy first, refusing a changed one (offered at install)
+  orunmila uninstall [--agent ID] [--global]      take Orunmila's own hooks out of every agent's config here (or one agent's),
+                                                  saying what it removed; every other hook and all recorded data kept
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
   orunmila agents                                 list supported agents and their config locations
   orunmila --version                              the installed version

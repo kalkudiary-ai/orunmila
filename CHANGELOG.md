@@ -67,6 +67,14 @@ new major version, and named in this file first.
 
 ### Added
 
+- **`orunmila uninstall [--agent ID] [--global]` (R3-7).** Takes Orunmila's own
+  hook entries out of every agent's config file in this folder (or, with
+  `--global`, your home folder; or only the agent `--agent` names): the starter's
+  hooks, an earlier version's direct paths, the Closeout Gate, the intake's
+  sender and HTTP hooks, Cursor's and Antigravity's entries. Every other hook and
+  setting is kept, a file is written only when something was taken out, and it
+  says what it removed, file by file. Your recorded data stays in
+  `~/.orunmila`; `orunmila log delete` deletes it, after listing it.
 - **`orunmila install --registry URL | default`** names the registry Orunmila's
   updates ask (above). An address that is not http(s) is refused; an http
   address is accepted only for a mirror on this machine.

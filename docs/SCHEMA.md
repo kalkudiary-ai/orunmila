@@ -240,9 +240,10 @@ The event log has no `schema_version` and is not yet fully specified here.
   open (0: holding nothing); `pid`; on `started`, `beat_ms` and `exclusions`
   (the folders it skips by design); on `exited`, `reason` ("stopped by SIGINT").
   A session with no intake log is proven watched when these rows cover the time
-  of each of its agent edits inside its project folder (the same rule as the
-  intake's rows: two rows no more than twice `beat_ms` plus 5 s apart).
-  `orunmila prune` keeps the rows from its earliest kept event on.
+  of each of its agent edits inside its project folder and of each command it
+  ran (the intake's rule for the time between rows: two rows no more than twice
+  `beat_ms` plus 5 s apart). `orunmila prune` keeps the rows from its earliest
+  kept event on, and for each folder the last row before it.
 
 Only with `ORUNMILA_TURN_BLOCKS=1` or `ORUNMILA_KEEP_THINKING=1` (off by default):
 

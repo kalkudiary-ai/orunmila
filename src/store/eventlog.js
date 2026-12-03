@@ -218,8 +218,13 @@ function pruneToRecentSessions(keep) {
   const kept = new Set(order.slice(-keep));
   // The standalone Sentinel's watch rows name no session; those from the earliest kept event on are what proves a kept
   // session was watched (src/opon/watch/from-events.js), so they stay. Older ones go with the sessions they covered.
+  // For each folder, the last row before that time stays too: it opens the watch that covers the window's first event
+  // (W-D9, corrected after the cold verify: without it a kept, proven session read Unproven after a prune).
   const from = all.filter((e) => kept.has(e.session_id) && e.ts).map((e) => e.ts).sort()[0] || null;
-  const survivors = all.filter((e) => kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && e.ts >= from));
+  const opener = new Map(); // root -> the last watch row before `from`
+  if (from !== null) for (const e of all) if (e.type === TYPES.SENTINEL_WATCH && e.ts && e.ts < from && (!opener.has(e.root) || opener.get(e.root).ts <= e.ts)) opener.set(e.root, e);
+  const openers = new Set(opener.values());
+  const survivors = all.filter((e) => kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && (e.ts >= from || openers.has(e))));
   const p = logPath();
   const tmp = p + '.tmp';
   fs.writeFileSync(tmp, survivors.map((e) => JSON.stringify(e)).join('\n') + (survivors.length ? '\n' : ''), { mode: FILE_MODE });

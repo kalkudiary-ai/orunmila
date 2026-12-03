@@ -182,10 +182,24 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
     }
     if (project && !watchedAt(project.spans, BigInt(m.mono_ns))) unproven.push(m.target.path);
   }
-  const why = !project ? 'no_rows' : unproven.length ? 'edits_outside_watch' : null;
+  // W-D11 (the cold verify of c08a831): on the watch route the rows are the event log's, from any time, not the
+  // session's own, so a session whose only change was a command's (`echo > notes.txt`) read proven while no watcher
+  // ran. A command can change files, so there each command the agent ran must fall in a watched time too.
+  const watchRoute = route === 'watch';
+  const unprovenCommands = [];
+  if (watchRoute && project) {
+    for (const m of marks || []) {
+      if (!m || m.source !== 'hook' || m.says !== 'exited' || !isObject(m.target) || m.target.kind !== 'command') continue;
+      if (!watchedAt(project.spans, BigInt(m.mono_ns))) unprovenCommands.push(String(m.target.text || '').trim().split(/\s+/)[0] || 'a command');
+    }
+  }
+  const why = !project ? 'no_rows' : unproven.length || unprovenCommands.length ? 'edits_outside_watch' : null;
   const list = (a) => (a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', '));
   const beats = project ? project.beats : 0;
-  const watchRoute = route === 'watch';
+  const n = (k, one, many) => `${k} agent ${k === 1 ? one : many}`;
+  const what = [unproven.length ? `${n(unproven.length, 'edit', 'edits')} inside the project` : null, unprovenCommands.length ? n(unprovenCommands.length, 'command', 'commands') : null].filter(Boolean).join(' and ');
+  const whatList = [...unproven, ...unprovenCommands.map((c) => `the command ${c}`)];
+  const several = unproven.length + unprovenCommands.length > 1;
   const sentence =
     why === 'no_rows' && watchRoute && root === null
       ? "Watcher: unproven: this session's record names no project folder (sessions recorded before the hooks recorded the working folder, or by an agent whose hooks give none), so no watch row can be matched to it. The hooks record it when the agent's payload gives it (Claude Code's does); keep orunmila watch running in the project folder while the agent works."
@@ -194,7 +208,9 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
       : why === 'no_rows'
       ? "Watcher: unproven: no row in this session's log shows the Sentinel watching its project folder, so a change it did not record cannot be told from a change that did not happen (sessions recorded before watch rows, or with ORUNMILA_WATCH_ROWS=0, have none)."
       : why === 'edits_outside_watch'
-        ? `Watcher: unproven for ${unproven.length} agent ${unproven.length === 1 ? 'edit' : 'edits'} inside the project: at ${unproven.length === 1 ? 'its time' : 'their times'} no row shows the Sentinel watching (${list(unproven)}).`
+        ? `Watcher: unproven for ${what}: at ${several ? 'their times' : 'its time'} no row shows the Sentinel watching (${list(whatList)}).`
+        : watchRoute
+        ? `Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it or ran a command (${beats} ${beats === 1 ? 'heartbeat' : 'heartbeats'} in the record).`
         : `Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it (${beats} ${beats === 1 ? 'heartbeat' : 'heartbeats'}).`;
   // W3: what changed where the Sentinel skips by design, this session, and the agent's edits there.
   const { skipped, git } = skippedOf(project);
@@ -220,6 +236,7 @@ function watchProof({ header, marks }, { route = 'intake' } = {}) {
     proven: why === null,
     why,
     unproven_edits: unproven,
+    unproven_commands: unprovenCommands,
     skipped,
     git,
     skipped_edits: skippedEdits,

@@ -136,8 +136,10 @@ new major version, and named in this file first.
   its real path) on a prompt and a file write; and the trail page, `orunmila
   html` and the dashboard read a session the intake did not record by the same
   rule as the intake's: **Clean** when the rows show the Sentinel watching the
-  project folder at the time of every agent edit inside it, **Unproven**, naming
-  each edit, when they do not. `ORUNMILA_WATCH_ROWS=0` turns the rows off;
+  project folder at the time of every agent edit inside it, and of every command
+  the agent ran (the event log's rows are not the session's own, and a command
+  can change files), **Unproven**, naming each edit and command, when they do
+  not. `ORUNMILA_WATCH_ROWS=0` turns the rows off;
   `ORUNMILA_WATCH_BEAT_MS` sets the heartbeat. The event log keeps no chain, so
   these rows prove less than the intake's (the guide's "What it cannot see").
 - **A folder skipped by design shows as skipped, never as nothing (W3).** A

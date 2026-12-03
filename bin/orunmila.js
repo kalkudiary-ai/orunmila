@@ -1997,7 +1997,7 @@ async function cmdIntake() {
   if (sub === 'run') {
     const { createRouter } = require('../src/opon/intake/router');
     const { nowMono } = require('../src/opon/intake/mono');
-    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn } = require('../src/opon/intake/switches');
+    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn, watchRowsOn } = require('../src/opon/intake/switches');
     const judge = judgeOn(process.env, home); // BJ1 (LD326): the install's switch, the environment winning where set
     const livePath = livePathOn(process.env, home); // F38 (LD382): ORUNMILA_OPON_LIVE where set, else the judge's switch
     const logGuard = logGuardOn(process.env); // MR7: on unless ORUNMILA_LOG_GUARD=0
@@ -2007,6 +2007,7 @@ async function cmdIntake() {
     const guardUnrestored = guardUnrestoredOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_GUARD_UNRESTORED=0
     const lawsLock = lawsLockOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_LAWS_LOCK=0
     const tripwireRuntime = tripwireRuntimeOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_TRIPWIRE_RUNTIME=0
+    const watchRows = watchRowsOn(process.env); // W1 (R3-D17): the Sentinel's own rows; on unless ORUNMILA_WATCH_ROWS=0
     const router = createRouter({
       home,
       clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }),
@@ -2015,6 +2016,7 @@ async function cmdIntake() {
       orunmilaVersion: require('../package.json').version,
       installKey: readInstallKey(home),
       sentinel: true, // the Sentinel runs inside the intake (B4, LD145)
+      watchRows: watchRows.on, // W1 (R3-D17): started, heartbeat and exited rows per watched folder in each session's log
       baseline: livePath.on, // the Ọpọ́n's live path: the baseline at session start (N1b, LD170), stations 2-6 and odu.jsonl (L1c, LD200); ORUNMILA_OPON_LIVE where set, else on with the judge (F38)
       guard: logGuard.on, // TE1 (LD279): every session's logs watched for a change Orunmila did not make, and put back; on by default since MR7
       guardUnrestored: guardUnrestored.on, // SEC3b (LD415): a log whose copy was changed too is still marked; on by default since R3-3
@@ -2091,6 +2093,7 @@ async function cmdIntake() {
     if (logGuard.on) console.log(guardUnrestored.on ? `orunmila intake: a log whose copy was changed too is still marked, though not put back (${dflt('ORUNMILA_GUARD_UNRESTORED', guardUnrestored)})` : 'orunmila intake: a log whose copy was changed too is not marked (ORUNMILA_GUARD_UNRESTORED=0)'); // SEC3b (LD415)
     console.log(lawsLock.on ? `orunmila intake: the laws lock is on: a project file cannot switch off or downgrade a law that blocks, nor switch off R1 or R7 in its rules file, and the project's .claude settings cannot switch the gate off (${dflt('ORUNMILA_LAWS_LOCK', lawsLock)})` : 'orunmila intake: the laws lock is off (ORUNMILA_LAWS_LOCK=0)'); // SEC5, SEC5c, Q15
     console.log(tripwireRuntime.on ? `orunmila intake: Orunmila's own runtime copy is on the outside tripwire, named at each closeout if it changed (${dflt('ORUNMILA_TRIPWIRE_RUNTIME', tripwireRuntime)})` : "orunmila intake: Orunmila's own runtime copy is not on the outside tripwire (ORUNMILA_TRIPWIRE_RUNTIME=0)"); // SEC4
+    console.log(watchRows.on ? `orunmila intake: each session's log shows the Sentinel watching its folders: a row when a watch starts, a heartbeat each minute, a row when it stops; a session with none reads as unproven, never clean (${dflt('ORUNMILA_WATCH_ROWS', watchRows)})` : "orunmila intake: the Sentinel writes no watch rows (ORUNMILA_WATCH_ROWS=0): every session reads as unproven, never clean"); // W1
     console.log(peerBusy.on ? `orunmila intake: each session's log notes when a peer sharing its folder is working (${dflt('ORUNMILA_PEER_BUSY', peerBusy)})` : "orunmila intake: a peer's busy time is not noted (ORUNMILA_PEER_BUSY=0)");
     // DF1 (LD395): the two switches on by default for 1.0.0, each with where its state came from.
     console.log(vcsMarks.on ? `orunmila intake: a git or gh command's mark carries the git, pull-request and CI state its output shows (${dflt('ORUNMILA_VCS_MARKS', vcsMarks)})` : "orunmila intake: git, pull-request and CI state is not put on a command's mark (ORUNMILA_VCS_MARKS=0)");

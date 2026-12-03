@@ -252,6 +252,19 @@
           }
         }
       }
+    },
+    {
+      "$comment": "agent's choice (W1, fix round 3, 2026-12-02): the Sentinel's watch rows each name the folder and how many folders the watch holds, and are only started, tick or exited",
+      "if": {
+        "properties": { "target": { "type": "object", "required": ["name"], "properties": { "kind": { "const": "process" }, "name": { "const": "sentinel" } } } }
+      },
+      "then": {
+        "properties": {
+          "source": { "const": "process" },
+          "says": { "enum": ["started", "tick", "exited"] },
+          "detail": { "required": ["root", "watchers"] }
+        }
+      }
     }
   ],
   "definitions": {
@@ -342,7 +355,7 @@
           "minLength": 1
         },
         "name": {
-          "description": "Any other tool targets `{ \"kind\": \"tool\", \"name\": ... }`. A process target may name the process: `intake` for Orunmila's own intake, `closeout` for the closeout's sweep.",
+          "description": "Any other tool targets `{ \"kind\": \"tool\", \"name\": ... }`. A process target may name the process: `intake` for Orunmila's own intake, `closeout` for the closeout's sweep, `sentinel` for the Sentinel's own watch rows (`started` when it begins watching a folder for the session, `tick` for its heartbeat, `exited` when it stops; each names the folder in `detail.root`).",
           "$comment": "brief v3 line 259; the process name is the agent's choice, LD56",
           "type": "string",
           "minLength": 1
@@ -814,6 +827,23 @@
           "description": "On an overlapped mark: whether the session it names was working at this mark's mono_ns (from its prompt to its turn's end, or with work it left running). A session never given this note counts as working all along.",
           "$comment": "agent's proposal (AT1, LD327), approved by O as Q45 (2026-11-26, LD330)",
           "type": "boolean"
+        },
+        "watchers": {
+          "description": "On a watch row of the Sentinel (target `{ \"kind\": \"process\", \"name\": \"sentinel\" }`): how many folders its watch of `root` held open when the row was written. 0 means the watch held nothing, so nothing there was being seen.",
+          "$comment": "agent's choice (W1, fix round 3, 2026-12-02): the Sentinel proves it was on",
+          "type": "integer",
+          "minimum": 0
+        },
+        "beat_ms": {
+          "description": "On a watch row that starts a watch: how often, in milliseconds, the Sentinel writes a heartbeat row for it while it lasts. A reader takes a watch as lapsed when no row came for twice this long.",
+          "$comment": "agent's choice (W1, fix round 3, 2026-12-02)",
+          "type": "integer",
+          "minimum": 1
+        },
+        "watched_as": {
+          "description": "On a watch row that starts a watch: why the folder is watched for this session. `project`: its project folder; `extra`: a folder the user named for every session (ORUNMILA_WATCH_EXTRA); `memory`: the agent's memory folder, which the user chose to have watched; `followed`: a folder the agent wrote in, watched from then on (inside the project, a folder the Sentinel otherwise skips; outside it, only when the user chose so).",
+          "$comment": "agent's choice (W1 and W2, fix round 3, 2026-12-02; LD416 item 15: the user decides about folders outside the project)",
+          "enum": ["project", "extra", "memory", "followed"]
         }
       },
       "allOf": [

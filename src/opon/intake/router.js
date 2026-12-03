@@ -71,6 +71,15 @@
  *                       absolute path (outside the project); one that holds the
  *                       project, or lies inside it, is skipped; the ones a session's
  *                       Sentinel watches are in its header, config.watch_extra (Q42)
+ *   watchRows, watchBeatMs
+ *                       W1 (fix round 3, R3-D17; off unless given, the intake's ORUNMILA_WATCH_ROWS, on unless 0):
+ *                       the Sentinel's own rows in each session's log, one per folder it watches for that session
+ *                       (its project, and each extra folder), on the target { kind: process, name: sentinel }:
+ *                       `started` when the watch begins (before the session's first mark of that payload), a
+ *                       `tick` heartbeat every watchBeatMs (60 s by default) while it lasts, each naming how many
+ *                       folders the watch holds open, and `exited` when it stops: after the session's end mark, before
+ *                       the intake's release note, or before the closing note of a stop. A session resumed after its
+ *                       end, released, or reopened after a restart gets a new `started`. No rows after the end.
  *   router.watching()   the folders the Sentinel watches, sorted (slice
  *                       B4, LD145): with `sentinel: true`, each session's root
  *                       is watched from its first payload until it is released,
@@ -283,6 +292,31 @@ function createRouter(o) {
     s.extras = extrasFor(s.root); // Q12 (a)
     for (const x of s.extras) sentinels.watch(x, s.limit);
   }
+
+  // W1 (fix round 3, R3-D17): the Sentinel's own rows, per folder it watches for a session (see the head comment).
+  const watchRows = Boolean(sentinels) && o.watchRows === true;
+  const beatMs = o.watchBeatMs === undefined ? 60000 : o.watchBeatMs;
+  const beatNs = BigInt(beatMs) * NS_PER_MS;
+  const watchedRoots = (s) => [[s.root, 'project'], ...(s.extras || []).map((x) => [x, 'extra'])];
+  function rowMark(id, says, detail) {
+    const now = clock();
+    return { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'sentinel' }, says, detail, cause_hint: null };
+  }
+  function rowsStart(id, s) {
+    if (!watchRows || !s.watched || s.rows || s.ended) return;
+    s.rows = { beat: BigInt(clock().mono) };
+    for (const [root, as] of watchedRoots(s)) engine.receive(rowMark(id, 'started', { root, watched_as: as, watchers: sentinels.health(root).watchers, beat_ms: beatMs }), {});
+  }
+  function rowsBeat(id, s, now) {
+    if (!s.rows || now - s.rows.beat < beatNs) return;
+    s.rows.beat = now;
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'tick', { root, watchers: sentinels.health(root).watchers }), {});
+  }
+  function rowsEnd(id, s, reason) {
+    if (!s.rows) return;
+    s.rows = null;
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'exited', { root, exit_status: 'pass', reason, watchers: sentinels.health(root).watchers }), {});
+  }
   function unwatchFor(s) {
     if (!sentinels || !s.watched) return;
     s.watched = false;
@@ -487,7 +521,7 @@ function createRouter(o) {
     // K5b (LD210 (1)): swept before: never again; ended and not swept: a lag grace after this reopen.
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
-    return { log, root, ci: isCaseInsensitive(root), n: t.n, open: t.open, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
+    return { log, root, ci: isCaseInsensitive(root), n: t.n, open: t.open, ended: t.ended, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -695,6 +729,8 @@ function createRouter(o) {
     // What was frozen at session start, fingerprinted again at every payload (B3, LD147).
     const tampered = s.tamper.check().map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));
     const ev = p.hook_event_name;
+    if (ev === 'UserPromptSubmit') s.ended = false; // LD249: a prompt after the end resumes the session
+    if (ev !== 'SessionEnd') rowsStart(id, s); // W1: the watch's started row, before this payload's marks
     if (ev === 'SessionStart') {
       writeHeld();
       return { ok: tampered.every((r) => r.ok), results: tampered };
@@ -769,6 +805,10 @@ function createRouter(o) {
       results.push(engine.receive(normalise(s, gap), {}));
     }
     if (ev === 'Stop') s.open = false;
+    if (ev === 'SessionEnd') {
+      rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
+      s.ended = true;
+    }
     if (ev === 'SessionEnd' && s.lv && s.closeoutAt === null) s.closeoutAt = BigInt(clock().mono) + s.graceNs; // K5: a lag grace after the end
     writeHeld();
     return { ok: t.rejects.length === 0 && results.every((r) => r.ok), results };
@@ -778,6 +818,7 @@ function createRouter(o) {
     if (o.guard) for (const s of states.values()) s.log.guard(); // TE1: a change to a log is found by the next heartbeat at the latest
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
+    for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)
     for (const [id, s] of states) {
       if (s.closeoutAt !== null && s.closeoutAt !== true && now >= s.closeoutAt) {
         s.closeoutAt = true; // once per session
@@ -801,6 +842,7 @@ function createRouter(o) {
             if (s.sweeping) continue;
           } else sweep(id, s);
         }
+        rowsEnd(id, s, 'released: the intake let the session go'); // W1: before the release note
         engine.release(id, `released: no payload for ${quiet}`);
       }
       unwatchFor(s);
@@ -831,6 +873,7 @@ function createRouter(o) {
     }
     const out = engine.resume(entries, { also: opts.also });
     for (const e of entries) if (states.get(e.id).lv) live.pair(states.get(e.id).lv); // L2: after the gaps, as the engine resumes first
+    for (const e of entries) rowsStart(e.id, states.get(e.id)); // W1: watched again from now, after the restart's gap
     writeHeld();
     return { ...out, failed: [...out.failed, ...failed] };
   }
@@ -843,6 +886,8 @@ function createRouter(o) {
    * record says where the witness stopped and that it was asked, never who asked.
    */
   function stop(reason, { signal, socket } = {}) {
+    const held = new Set(engine.held());
+    for (const [id, s] of states) if (held.has(id)) rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
     if (sentinels) sentinels.stop();
     const detail = signal ? { what: 'intake_stop', signal } : socket ? { what: 'intake_stop', asked: 'socket' } : null;
     const first = detail

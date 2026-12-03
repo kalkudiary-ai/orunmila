@@ -98,6 +98,8 @@ const M = {
   failed: (ms, call, target, tool = 'Edit', turn = 't1') => base(ms, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target, says: 'ended', detail: { tool, exit_status: 'fail' } }),
   called: (ms, call, name, turn = 't1') => base(ms, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target: { kind: 'tool', name }, says: 'called', detail: { tool: name, exit_status: 'pass', tool_input: {} } }),
   sessionEnded: (ms) => base(ms, { source: 'hook', agent: 'claude-code', target: { kind: 'session', id: SID }, says: 'ended', detail: {} }),
+  // W1 (fix round 3): the Sentinel's row that its watch of `root` began, as the intake writes it (router.js rowsStart).
+  watchStarted: (ms, root, watchers = 1) => base(ms, { source: 'process', target: { kind: 'process', name: 'sentinel' }, says: 'started', detail: { root, watched_as: 'project', watchers, beat_ms: 60000 } }),
   gap: (ms, lost = 'a test gap') => base(ms, { source: 'process', target: null, says: 'gap', detail: { lost } }),
   // Station 4 (N2, LD171): the Opon's own fingerprint of a target at settle time; 'absent' when no file is there.
   fingerprinted: (ms, file, fp) =>

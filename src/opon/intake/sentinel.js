@@ -22,6 +22,7 @@
  *                           `limit` is the header's diff_size_limit_bytes
  *     .unwatch(root)        one user fewer; the last closes the watcher
  *     .roots()              the roots watched, sorted
+ *     .health(root)         W1 (fix round 3): { watchers }, the folders its watch holds open now (0: not watched)
  *     .stop()               close every watcher
  *
  * Each content change becomes one `sentinel` mark (created, modified or
@@ -177,11 +178,17 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
 
   const roots = () => [...watched.keys()].sort();
 
+  /** W1 (fix round 3): how many folders the watch of `root` holds open now; 0 when root is not watched. */
+  function health(root) {
+    const w = watched.get(root);
+    return { watchers: w ? w.walker.watcherCount() : 0 };
+  }
+
   function stop() {
     for (const [root, w] of [...watched]) close(root, w);
   }
 
-  return { watch, unwatch, roots, stop, ignoreFor };
+  return { watch, unwatch, roots, stop, ignoreFor, health };
 }
 
 module.exports = { createSentinels, snapFile, ignoreFor, DEBOUNCE_MS };

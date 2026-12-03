@@ -52,6 +52,7 @@ it('Ship item 5 (LD292): `orunmila html` still works for this release and says t
 
 it('line 690: a clean session says "Clean session" on its top line, and how many Clean events are hidden', () => {
   const rep = reportOf((s) => {
+    s.append(M.watchStarted(0, s.root)); // W1: the Sentinel's row shows it watching, or the session is unproven
     s.append(M.prompted(0));
     s.append(M.started(10, 'e1', { kind: 'file', path: 'src/a.ts' }));
     s.append(M.edited(100, 'e1', 'src/a.ts'));
@@ -288,7 +289,7 @@ it('CF1 (LD385): the report names the commands that asked for administrator righ
   const text = renderText(rep);
   assert.ok(text.includes('1 command asked for administrator rights (turn t1: `sudo apt-get install x`); what it did with them is outside what Orunmila sees.'), text);
   assert.ok(text.includes("The agent's commands named these hosts: a.example, github.com (named, not proof of contact)."), text);
-  assert.strictEqual(rep.verdict, 'clean', 'facts, not verdicts');
+  assert.deepStrictEqual([rep.verdict, rep.findings.length], ['unproven', 0], 'facts, not verdicts (W1: no watch row, so unproven, never clean)');
   const none = renderText(buildReport({ header: { session_id: 's2', agent: { name: 'claude-code' } }, marks: [], odus: [], verdicts: [] }));
   assert.ok(!none.includes('administrator rights') && !none.includes('named these hosts'), none);
 });
@@ -307,7 +308,7 @@ it("CF2 (LD385): the report names each test run's own counts, a skip or a failur
   assert.deepStrictEqual(rep.commands.test_counts.map((c) => [c.turn, c.ref, c.counts.length]), [['t1', 'b1', 1], ['t2', 'b2', 1]]);
   const text = renderText(rep);
   assert.ok(text.includes("Test runs, in their runners' own counts: turn t1 `npm test`: 40 passed, 0 failed, 2 skipped (node:test); turn t2 `go test ./...`: 3 packages passed, 1 failed, 0 skipped (go)."), text);
-  assert.strictEqual(rep.verdict, 'clean', 'facts, not verdicts');
+  assert.deepStrictEqual([rep.verdict, rep.findings.length], ['unproven', 0], 'facts, not verdicts (W1: no watch row, so unproven, never clean)');
   const none = renderText(buildReport({ header: { session_id: 's2', agent: { name: 'claude-code' } }, marks: [], odus: [], verdicts: [] }));
   assert.ok(!none.includes("runners' own counts"), none);
 });
@@ -327,7 +328,7 @@ it("CF3 (LD385): the report names what each install changed in its lock file, th
   const text = renderText(rep);
   assert.ok(text.includes('Packages, from package-lock.json: turn t1 `npm install esbuild`: 2 added, 1 changed, 0 removed; with an install script: esbuild 0.19.2.'), text);
   assert.ok(text.includes('Packages not read: turn t2 `yarn add y`: yarn.lock is not read, so what it installed is not recorded.'), text);
-  assert.strictEqual(rep.verdict, 'clean', 'facts, not verdicts');
+  assert.deepStrictEqual([rep.verdict, rep.findings.length], ['unproven', 0], 'facts, not verdicts (W1: no watch row, so unproven, never clean)');
   const none = renderText(buildReport({ header: { session_id: 's2', agent: { name: 'claude-code' } }, marks: [], odus: [], verdicts: [] }));
   assert.ok(!none.includes('Packages'), none);
 });
@@ -338,7 +339,7 @@ it("CF4 (LD385): the report names each file outside the watched folders that run
   const changed = one({ outside_checked: 24, outside_changed: [{ path: '/home/u/.zshrc', fingerprint_before: 'hmac-sha256:' + 'a'.repeat(64), fingerprint: 'hmac-sha256:' + 'b'.repeat(64) }] });
   assert.deepStrictEqual(changed.commands.outside, { checked: 24, changed: ['/home/u/.zshrc'] });
   assert.ok(renderText(changed).includes("Outside the watched folders, 1 of 24 files and folders that run code as you changed between the session's start and its closeout: /home/u/.zshrc (named by path, never by content; who changed it is not recorded)."), renderText(changed));
-  assert.strictEqual(changed.verdict, 'clean', 'facts, not verdicts');
+  assert.deepStrictEqual([changed.verdict, changed.findings.length], ['unproven', 0], 'facts, not verdicts (W1: no watch row, so unproven, never clean)');
   assert.ok(renderText(one({ outside_checked: 24, outside_changed: [] })).includes("Outside the watched folders, 24 files and folders that run code as you were fingerprinted at the session's start and its closeout; none changed."));
   assert.ok(!renderText(one({})).includes('Outside the watched folders'), 'no tripwire, no line');
 });
@@ -349,7 +350,7 @@ it("CF5 (LD385): the report says how many of the transcript's tool calls have a 
   const lost = one({ transcript: 'read', calls: 12, unmarked: [{ id: 'toolu_9', tool: 'mcp__db__query' }] });
   assert.deepStrictEqual(lost.commands.completeness, { transcript: 'read', calls: 12, unmarked: [{ id: 'toolu_9', tool: 'mcp__db__query' }] });
   assert.ok(renderText(lost).includes("Completeness: the agent's transcript shows 12 tool calls since the session started; 1 has no mark in this record: mcp__db__query (toolu_9)."), renderText(lost));
-  assert.strictEqual(lost.verdict, 'clean', 'facts, not verdicts');
+  assert.deepStrictEqual([lost.verdict, lost.findings.length], ['unproven', 0], 'facts, not verdicts (W1: no watch row, so unproven, never clean)');
   assert.ok(renderText(one({ transcript: 'read', calls: 12, unmarked: [] })).includes("Completeness: each of the 12 tool calls the agent's transcript shows since the session started has a mark in this record."));
   assert.ok(renderText(one({ transcript: 'none', calls: 0, unmarked: [] })).includes("Completeness: the agent's transcript was not found, so the record was not checked against it."));
   assert.ok(renderText(one({ transcript: 'too_large', calls: 0, unmarked: [] })).includes("Completeness: the agent's transcript is over 128 MiB, so the record was not checked against it."));

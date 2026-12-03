@@ -104,7 +104,7 @@
  * running: its hold ends, its group settles, and it takes no later children. A mark for a settled group (in its
  * grace) joins it and opens it again, its timer restarted: the grace is there
  * for a slow source's marks of the same event. A sealed group is never
- * reopened (rule 8, slice S6). Ticks only move time.
+ * reopened (rule 8, slice S6). Ticks only move time; so do the Sentinel's own watch rows (W1, fix round 3).
  *
  * Net change (station 4, slice N2, LD171; lines 381-390): the intake writes a
  * `fingerprinted` mark when a group settles (source process; detail.exists, and
@@ -212,6 +212,7 @@ const { concurrent } = require('../intake/overlap');
 const { claimsOf, mentionsOf } = require('../corroborate/claims');
 const { isTestRun } = require('../../laws/facts');
 const { hasUnguardedPipe } = require('../../laws/evaluate');
+const { isRow: isWatchRow } = require('../watch/proof');
 
 const NS_PER_MS = 1000000n;
 const DISK = new Set(['created', 'modified', 'deleted', 'renamed']);
@@ -839,6 +840,7 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       unknownPaths.clear();
     }
     if (m.says === 'tick') return out;
+    if (isWatchRow(m)) return out; // W1 (fix round 3): the Sentinel's own watch rows move time, as ticks do, and are no event
     let key = keyOf(m);
     let target = m.target;
     let real = true;

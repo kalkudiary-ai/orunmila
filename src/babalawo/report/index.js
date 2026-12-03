@@ -27,9 +27,10 @@
 const { weakening } = require('../weakened');
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
+const { watchProof } = require('../../opon/watch/proof');
 
-const RANK = { clean: 0, look_at_this: 1, violation: 2, incomplete: 3 };
-const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', clean: 'Clean' };
+const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
+const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', unproven: 'Unproven', clean: 'Clean' };
 const SCOPE = { outside_root: 'outside the project', excluded: 'an excluded path', not_a_disk_event: 'not a disk event', no_hook_for_tool: 'no hook reports that tool' };
 const WHAT = {
   frozen_config: 'Frozen configuration',
@@ -302,10 +303,15 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
 
   findings.sort((a, b) => RANK[b.verdict] - RANK[a.verdict]);
   const base = session ? session.verdict : 'clean';
-  const verdict = findings.reduce((acc, f) => (RANK[f.verdict] > RANK[acc] ? f.verdict : acc), base);
+  let verdict = findings.reduce((acc, f) => (RANK[f.verdict] > RANK[acc] ? f.verdict : acc), base);
   const n = (k) => findings.filter((f) => f.verdict === k).length;
+  // W1 (fix round 3): a session the Sentinel's own rows do not prove watched is never called clean: it is unproven.
+  const watch = watchProof({ header, marks });
+  if (verdict === 'clean' && !watch.proven) verdict = 'unproven';
   const top_line =
-    verdict === 'incomplete'
+    verdict === 'unproven'
+      ? 'Unproven: the record does not show the Sentinel watching'
+      : verdict === 'incomplete'
       ? 'Incomplete record'
       : verdict === 'violation'
         ? plural(n('violation'), 'violation', 'violations')
@@ -351,6 +357,7 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     top_line,
     judged_now: judgedNow,
     witnesses: witnessGap(odus),
+    watch,
     findings,
     law_gate,
     hidden: session ? session.counts.hidden : 0,
@@ -402,6 +409,7 @@ function summaryWords(findings) {
 function lines(rep) {
   const out = [rep.top_line];
   if (rep.witnesses) out.push(rep.witnesses.sentence); // MR3 (LD316): the witness gap, second
+  if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
   if (rep.judged_now) out.push('(judged now: this session has no verdict log, so nothing here is recorded; the judge was off when it closed)');
   if (rep.experimental) out.push(`This session's agent (${rep.experimental}) is experimental: built, tested only with sample data; results may be wrong.`);
   if (rep.findings.length) out.push(`In all: ${summaryWords(rep.findings)}.`, '');

@@ -145,6 +145,11 @@ const commandFactsOn = (env) => onUnlessZero(env && env.ORUNMILA_COMMAND_FACTS);
 const guardUnrestoredOn = (env) => onUnlessZero(env && env.ORUNMILA_GUARD_UNRESTORED);
 const tripwireRuntimeOn = (env) => onUnlessZero(env && env.ORUNMILA_TRIPWIRE_RUNTIME);
 const lawsLockOn = (env) => onUnlessZero(env && env.ORUNMILA_LAWS_LOCK);
+/**
+ * W1 (fix round 3, R3-D17): the Sentinel's own rows in each session's log (its watch started, a heartbeat, its watch
+ * stopped, per folder), so a session can show the watcher was on; on unless ORUNMILA_WATCH_ROWS=0.
+ */
+const watchRowsOn = (env) => onUnlessZero(env && env.ORUNMILA_WATCH_ROWS);
 
 /**
  * R3-3 (R3-D7): the starter's check of the runtime copy's bytes (SEC4, ORUNMILA_VERIFY_RUNTIME) is asked at install:
@@ -203,4 +208,4 @@ function registryFor(env, home, { auto = false } = {}) {
   return { url: DEFAULT_REGISTRY, from: 'default' };
 }
 
-module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };
+module.exports = { switchesFile, readSwitches, setJudge, judgeOn, livePathOn, setUpdates, updatesOn, setUpdatesDefault, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, tripwireRuntimeOn, lawsLockOn, watchRowsOn, setVerifyRuntime, verifyRuntimeOn, setRegistry, registryFor, DEFAULT_REGISTRY };

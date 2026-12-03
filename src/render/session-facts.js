@@ -7,6 +7,8 @@
  * the dashboard) read from its logs in <home>/sessions/<id>/, besides the old event log: the witness gap from the odù
  * log, and the Babaláwo's verdict from the verdict log. Each is null when its log is missing or does not verify, so a
  * page says it is not shown rather than show nothing as clean. Read only; one place, so the two pages cannot drift.
+ * W1 (fix round 3): and whether the Sentinel's own watch rows in the raw log prove it watched (`watch`), so neither
+ * page calls a session clean that they do not.
  */
 
 const fs = require('fs');
@@ -22,17 +24,29 @@ function readVerified(file) {
   }
 }
 
+/** W1 (fix round 3): the Sentinel's watch rows read back from the raw log (src/opon/watch/proof.js); null when it is missing or does not verify. */
+function watchOf(dir) {
+  try {
+    const raw = require('../verify/session').checkLog(dir, 'raw');
+    if (!raw.ok || !raw.records.length) return null;
+    const recs = raw.records.filter((r) => !(r.part > 1 && r.line === 1)).map((r) => r.rec);
+    return require('../opon/watch/proof').watchProof({ header: recs[0], marks: recs.slice(1) });
+  } catch {
+    return null;
+  }
+}
+
 function sessionFacts(home, sessionId) {
   let dir;
   try {
     dir = path.join(home, 'sessions', require('../opon/intake/paths').sessionFolderName(sessionId));
   } catch {
-    return { witnesses: null, judge: null }; // an id unsafe as a folder name has no session log
+    return { witnesses: null, judge: null, watch: null }; // an id unsafe as a folder name has no session log
   }
   const report = require('../babalawo/report');
   const odus = readVerified(path.join(dir, 'odu.jsonl'));
   const verdicts = readVerified(path.join(dir, 'verdict.jsonl'));
-  return { witnesses: odus ? report.witnessGap(odus) : null, judge: verdicts ? report.verdictLine(verdicts) : null };
+  return { witnesses: odus ? report.witnessGap(odus) : null, judge: verdicts ? report.verdictLine(verdicts) : null, watch: watchOf(dir) };
 }
 
 module.exports = { sessionFacts };

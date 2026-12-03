@@ -294,7 +294,7 @@ function stainByKeyFrom(files) {
  * phrase: untracked writes (disk changed, never disclosed) outrank everything; then claim problems; undisclosed changes
  * are worth a look too (they once read "looks clean").
  */
-function headerVerdict(totals) {
+function headerVerdict(totals, watch = null) {
   const verified = totals.verified || 0;
   const caution = (totals.partial || 0) + (totals.unverifiable || 0);
   const problems = (totals.phantom || 0) + (totals.phantom_verification || 0) + (totals.silently_dropped || 0);
@@ -309,13 +309,15 @@ function headerVerdict(totals) {
     ? { txt: 'Worth a look', c: COLORS.partial }
     : totalClaims === 0
     ? { txt: 'Nothing to check', c: NEUTRAL }
-    : { txt: 'Clean', c: COLORS.verified };
+    : watch && watch.proven
+    ? { txt: 'Clean', c: COLORS.verified }
+    : { txt: 'Unproven', c: NEUTRAL }; // W1 (fix round 3): never Clean unless the Sentinel's own rows prove it watched
 }
 
 // The headline. Instead of eight equal-weight pills (where "phantom 140" reads
 // the same as "verified 61"), lead with ONE number and a single proportion bar,
 // so the first glance answers "do I need to look?" before any detail.
-function renderVerdict(totals, turnCount, trail) {
+function renderVerdict(totals, turnCount, trail, watch = null) {
   const verified = totals.verified || 0;
   const caution = (totals.partial || 0) + (totals.unverifiable || 0);
   const problems = (totals.phantom || 0) + (totals.phantom_verification || 0) + (totals.silently_dropped || 0);
@@ -337,7 +339,7 @@ function renderVerdict(totals, turnCount, trail) {
   </div>`;
   }
 
-  const sev = headerVerdict(totals);
+  const sev = headerVerdict(totals, watch);
 
   const headNum = untracked > 0 ? untracked : problems > 0 ? problems : totalClaims === 0 ? '&mdash;' : verified;
   const headLabel = untracked > 0
@@ -396,7 +398,14 @@ function renderJudge(judge, sessionId) {
   return `<p class="gap judge">${esc(judge.sentence)} The header above checks each turn's claims; the Babaláwo judges the whole record with its own rules, so the two can differ. Its findings: <code>orunmila report --verdicts --session ${esc(sessionId)}</code>.</p>`;
 }
 
-function renderSessionHtml(sessionId, reports, trail, { witnesses, judge } = {}) {
+/** W1 (fix round 3): whether the Sentinel's rows prove it watched; null (no session log to read) says so too. */
+function renderWatch(watch) {
+  if (watch === undefined) return '';
+  if (watch === null) return '<p class="gap gap-none">Watcher: unproven: this session has no session log to read the Sentinel\'s watch rows from.</p>';
+  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>`;
+}
+
+function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch } = {}) {
   const files = buildFileStains(reports);
   const trailByPath = indexTrailByPath(trail);
   // The rich, tabbed, stain-first visual (Graph/Tree/Timeline/Dashboard). Only
@@ -468,8 +477,9 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge } = {})
 </head>
 <body>
   <h1>orunmila &mdash; session ${esc(sessionId)}</h1>
-  ${renderVerdict(totals, reports.length, trail)}
+  ${renderVerdict(totals, reports.length, trail, watch)}
   ${renderGap(witnesses)}
+  ${renderWatch(watch)}
   ${renderJudge(judge, sessionId)}
 
   <h4>Files worth a look (ranked by severity)</h4>

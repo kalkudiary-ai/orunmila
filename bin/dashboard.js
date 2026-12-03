@@ -72,14 +72,15 @@ function loadSessions() {
     const phantoms = totPh + totPhv;
     const phRate = totClaims ? Math.round(100 * phantoms / totClaims) : null;
     // PG1 (F33): the card's words are the trail page's header rule over the same summed summaries, never a trust word.
-    const sev = turnReports.length
-      ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild })
-      : null;
     const facts = sessionFacts(ORUNMILA_HOME, id);
+    // W1 (fix round 3): never Clean unless the Sentinel's own rows prove it watched (the trail page's same rule).
+    const sev = turnReports.length
+      ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild }, facts.watch)
+      : null;
     sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs,
       eventCount: s.events, turnCount: s.turns.size, reportedTurns: turnReports.length,
       turnReports, verified: totV, partial: totPa, phantom: totPh, phv: totPhv,
-      dropped: totDr, wild: totWild, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge });
+      dropped: totDr, wild: totWild, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
   }
   return sessions.sort((a, b) => (b.lastTs || '').localeCompare(a.lastTs || ''));
 }
@@ -337,6 +338,7 @@ function renderSessionRow(s, activeSessions) {
         ${narrative ? `<div class="s-narrative">${esc(narrative)}</div>` : ''}
         ${s.witnesses ? `<div class="s-narrative">${esc(s.witnesses.sentence)}</div>` : ''}
         ${s.judge ? `<div class="s-narrative">${esc(s.judge.sentence)}</div>` : ''}
+        <div class="s-narrative">${esc(s.watch ? s.watch.sentence : 'Watcher: unproven: no session log to read the Sentinel\'s watch rows from.')}</div>
       </div>
     </div>
     <div class="s-card-right">

@@ -75,12 +75,14 @@ This makes a sample report from a scripted session, one of every outcome, on you
 
 ## Quickstart
 
-Needs Node.js 18 or later and nothing else: no dependencies, no account, no API key. CI tests it on macOS, Linux and
-Windows.
+Needs Node.js 18 or later and nothing else: no dependencies, no account, no API key. Used on real sessions on macOS;
+on Linux and Windows, tested in CI only.
 
 ```bash
 npm install -g orunmila && orunmila install --with-gate
 ```
+
+**Upgrading from 1.0.x?** Run `orunmila install` again in each project: [what changes](CHANGELOG.md#upgrading-from-10x).
 
 Then **start a new session** of your agent in that folder, because hooks are read when a session starts. After its
 first turn:
@@ -212,10 +214,9 @@ Every limit, and the known defects with their status:
 | False alarms on ordinary non-work text | 0 — 15/15 cases stayed clean | `test/cases/precision/` |
 | Release gate | publish refused under 95% detection accuracy | `prepublishOnly` in `package.json` |
 
-**Read that honestly: the labelled set is 17 turns and 38 assertions.** That is
-small. "100% on our labelled set" is the claim; "100% accurate" is not. The
-measurements from real sessions, the three false-green defects they found in
-Orunmila itself, and how each figure was made:
+**Read that honestly: the labelled set is 17 turns and 38 assertions.** That is small. "100% on our labelled set" is
+the claim; "100% accurate" is not. These figures were last re-run on 1.1.0, on 2026-12-04, on macOS. The measurements
+from real sessions, the three false-green defects they found in Orunmila itself, and how each figure was made:
 [How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and
 [**I measured how often AI coding agents claim work they didn't do**](docs/MEASURING_AGENT_CLAIMS.md).
 

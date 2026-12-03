@@ -229,6 +229,11 @@ new major version, and named in this file first.
   `witnesses.sentence` after it; the sentence reads differently. The trail
   page's Glossary tab defines the new words: Seen by both witnesses, Unproven,
   watcher rows, skipped by design and followed.
+- **`orunmila demo` shows the round's lines too (R3-11).** Its sample session now
+  has an intake record as well (a header, the Sentinel's watch rows, the marks,
+  and the odù log replayed from them), so the demo page opens with the joint
+  figure and shows the Watcher line, a folder skipped by design and a folder
+  outside the project, as a real session's page does.
 - **The two Closeout Gate skills say the laws lock is on.** `closeout-gate-setup`
   and `custom-laws` now say that a laws file in the project cannot switch off or
   downgrade the two laws that block (only your own file can), and that

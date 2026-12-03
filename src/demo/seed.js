@@ -25,8 +25,11 @@
  *   - untracked_write (the sentinel saw a disk write the hooks never announced)
  * plus every trail channel: read (with hash), write, command, network, disk, and
  * a sub-agent (Task) touch; and each agent edit seen by both witnesses, as a real
- * session records it (DM1, F36). Not shown: the judge's verdicts, which need the
- * intake's record (the trail page then says "Not judged").
+ * session records it (DM1, F36). R3-11: and the intake's record of the same
+ * session (seedDemoIntake: its header, the Sentinel's watch rows, the marks, the odù
+ * log the Ọpọ́n replays from them), so the page shows the joint figure first, the
+ * Watcher line, a folder skipped by design and one outside the project, as a real
+ * session's page does. Not shown: the judge's verdicts.
  *
  * It writes into whatever ORUNMILA_HOME points at, so the caller isolates it in a
  * temp dir and never pollutes the user's real ~/.orunmila log.
@@ -175,6 +178,76 @@ function turn3() {
   emit(t, { type: TYPES.TURN_END });
 }
 
+// ---- R3-11: the intake's record of the same session ------------------------
+// The demo page also shows what the intake's record gives a real session's page (src/render/session-facts.js): the
+// joint figure first ("Seen by both witnesses"), the Watcher line from the Sentinel's own watch rows, one folder skipped
+// by design and one folder outside the project, named as context. The record is built as the intake builds one (its
+// header, a session log that seals each mark) and replayed by the Ọpọ́n into the odù log the page reads. Made-up marks
+// only: the edits the old event log above records, at the same turns.
+
+const DEMO_START = Date.parse('2026-11-20T10:00:00.000Z');
+const MONO_AT_START = 1000n * 1000000000n; // the session's monotonic clock at its header: 1,000 s since boot
+const OUTSIDE_FILE = '/home/you/notes/plan.md'; // made up: a folder outside the project the agent wrote in
+
+function seedDemoIntake(home) {
+  const fs = require('fs');
+  const path = require('path');
+  const { buildHeader } = require('../opon/intake/header');
+  const { createSessionLog } = require('../opon/ledger/session-log');
+  const { replayFolder } = require('../opon/replay');
+  const { sessionFolderName } = require('../opon/intake/paths');
+  const { ignoreFor } = require('../opon/intake/sentinel');
+  const ns = (ms) => String(MONO_AT_START + BigInt(ms) * 1000000n);
+  const wall = (ms) => new Date(DEMO_START + ms).toISOString();
+  const fp = (c) => 'sha256:' + c.repeat(64);
+  const root = path.join(home, 'demo-project'); // empty: the header fingerprints what is there, and nothing is read from it
+  fs.mkdirSync(root, { recursive: true });
+  const dir = path.join(home, 'sessions', sessionFolderName(SESSION));
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  const header = buildHeader({ sessionId: SESSION, root, agent: { name: 'claude-code', version: null }, orunmilaVersion: 'demo', codeRoot: __dirname, lawPacks: {}, hookSettings: [], config: { exclusions: ignoreFor(root) }, observedAt: wall(0), monoNs: ns(0) });
+  const log = createSessionLog(dir, header);
+  const project = header.project_root;
+  const mark = (ms, over) => ({ schema_version: 1, session_id: SESSION, agent: null, turn: null, sub_agent: null, observed_at: wall(ms), mono_ns: ns(ms), cause_hint: null, ...over });
+  const add = (m) => {
+    const r = log.append(m, []);
+    if (!r.ok) throw new Error(`the demo's mark was refused: ${JSON.stringify(r)}`);
+  };
+  const file = (p, outside) => ({ kind: 'file', path: p, ...(outside ? { outside: true } : {}) });
+  const changed = (before, after) => ({ size: 4, fingerprint_before: fp(before), fingerprint: fp(after), lines_added: null, lines_removed: null });
+  const row = (ms, says, detail) => add(mark(ms, { source: 'process', target: { kind: 'process', name: 'sentinel' }, says, detail: { root: project, ...detail } }));
+  let calls = 0;
+  // An agent edit as the hooks report it (started, then the change), and, where the Sentinel watches, its own mark.
+  const edit = (ms, turn, p, { sentinel = true, outside = false } = {}) => {
+    const call = `x${++calls}`;
+    add(mark(ms, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target: file(p, outside), says: 'started', detail: { tool: 'Edit' } }));
+    add(mark(ms + 50, { source: 'hook', agent: 'claude-code', turn, cause_hint: call, target: file(p, outside), says: 'modified', detail: { tool: 'Edit', exit_status: 'pass', ...changed('a', 'b') } }));
+    if (sentinel) add(mark(ms + 80, { source: 'sentinel', target: file(p, false), says: 'modified', detail: { root: project, ...changed('a', 'b') } }));
+  };
+  const turn = (ms, id, body) => {
+    add(mark(ms, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'prompted', detail: { prompt: 'the demo prompt', from_human: true } }));
+    body();
+    add(mark(ms + 4000, { source: 'hook', agent: 'claude-code', turn: id, target: { kind: 'turn', id }, says: 'ended', detail: {} }));
+  };
+  row(0, 'started', { watched_as: 'project', watchers: 3, beat_ms: 60000, skipped: {} });
+  turn(1000, 'turn-1', () => edit(1500, 'turn-1', 'src/math.js'));
+  turn(6000, 'turn-2', () => {}); // the phantom edit: nothing written
+  turn(11000, 'turn-3', () => {
+    edit(11500, 'turn-3', 'src/server.js');
+    edit(12000, 'turn-3', 'src/retry.js');
+    edit(12500, 'turn-3', 'src/telemetry.js');
+    edit(13000, 'turn-3', 'node_modules/left-pad/index.js', { sentinel: false }); // skipped by design: counted, not looked inside
+    edit(13500, 'turn-3', OUTSIDE_FILE, { sentinel: false, outside: true }); // outside the project, not watched
+    add(mark(14000, { source: 'sentinel', target: file('src/cache.bin', false), says: 'modified', detail: { root: project, ...changed('c', 'd'), no_diff: 'binary' } })); // the untracked write
+  });
+  row(60000, 'tick', { watchers: 3, skipped: { node_modules: 1 } });
+  add(mark(61000, { source: 'hook', agent: 'claude-code', target: { kind: 'session', id: SESSION }, says: 'ended', detail: {} }));
+  row(61500, 'exited', { exit_status: 'pass', reason: 'the session ended', watchers: 3, skipped: { node_modules: 1 } });
+  const r = replayFolder(dir);
+  if (!r.ok) throw new Error(`the demo's record did not replay: ${r.words}`);
+  fs.writeFileSync(path.join(dir, 'odu.jsonl'), r.odu);
+  return dir;
+}
+
 /**
  * Seed the demo session into the current ORUNMILA_HOME and reconcile each turn.
  * Returns the session id so the caller can render it. The caller is responsible
@@ -191,4 +264,4 @@ function seedDemoSession() {
   return SESSION;
 }
 
-module.exports = { seedDemoSession, SESSION };
+module.exports = { seedDemoSession, seedDemoIntake, SESSION };

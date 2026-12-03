@@ -1337,13 +1337,15 @@ function cmdDemo() {
   const prevHome = process.env.ORUNMILA_HOME;
   process.env.ORUNMILA_HOME = tmpHome;
   try {
-    const { seedDemoSession } = require('../src/demo/seed');
+    const { seedDemoSession, seedDemoIntake } = require('../src/demo/seed');
     const sessionId = seedDemoSession();
+    seedDemoIntake(tmpHome); // R3-11: the intake's record too, so the page shows the joint figure and the watch rows
+    const { witnesses, watch } = require('../src/render/session-facts').sessionFacts(tmpHome, sessionId);
     const rawTrail = trailForSession(sessionId);
     // Demo paths are already relative (src/…) and carry no real home dir, so the
     // redaction pass is a no-op here, but run it so the demo matches live output.
     const { reports, trail } = redactForRender(listSessionReports(sessionId), rawTrail, { home: true, root: process.cwd() });
-    const html = renderSessionHtml(sessionId, reports, trail);
+    const html = renderSessionHtml(sessionId, reports, trail, { witnesses, watch }); // the judge's line left out, as before
     const outPath = flag('out', path.join(process.cwd(), 'orunmila-demo.html'));
     fs.writeFileSync(outPath, html);
     const t = rawTrail.totals;

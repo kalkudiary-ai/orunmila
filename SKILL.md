@@ -89,9 +89,10 @@ words say how to install it by hand with npm.
 
 ## Using the Stain Map
 
-- After each turn a terminal stain report prints automatically. If the user's
-  terminal does not surface hook stdout, run `npx orunmila watch` in a second
-  terminal to live-tail reports **and** run the Filesystem Sentinel.
+- After each turn a terminal stain report prints automatically. Run `npx orunmila
+  watch` in a second terminal, in the project folder, to live-tail reports **and**
+  run the Filesystem Sentinel; its watch rows are what let a session read Clean
+  without the intake.
 - The full report, and the one to reach for by default:
   ```bash
   npx orunmila trail
@@ -215,10 +216,15 @@ engine stops enforcing, it never stops the agent.
   sessions that overlapped, credits a change only to the session that made it,
   and no longer counts an idle second session (`ORUNMILA_PEER_BUSY=0` turns that
   off).
-- A session whose log does not show the Sentinel watching reads **Unproven**,
-  never Clean. The Sentinel watches folders outside the project only if the user
-  chose it (`orunmila install --with-watch-memory`, `--with-follow-outside`); the
-  report names each outside folder the agent wrote in, watched or not.
+- A session whose record does not show the Sentinel watching whenever the agent
+  edited a file reads **Unproven**, never Clean. Without the intake, those rows
+  come from `npx orunmila watch` (or `watch-fs`) kept running in the project
+  folder: a row at its start, a heartbeat each minute, a row at its stop, in the
+  event log, which keeps no chain (anything running as the user can add a row);
+  the intake's record is chained. The Sentinel watches folders outside the
+  project only if the user chose it, through the intake (`orunmila install
+  --with-watch-memory`, `--with-follow-outside`); the report names each outside
+  folder the agent wrote in, watched or not.
 - **No AI model and no internet call does Orunmila's work.** An AI pass over
   semantic claims is not part of the free version; only updates of Orunmila
   itself may reach the internet.

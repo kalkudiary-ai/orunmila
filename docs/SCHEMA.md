@@ -227,6 +227,22 @@ The event log has no `schema_version` and is not yet fully specified here.
   `claim` or `response`. `text` is then `''`, never the transcript's last
   message, which can be an earlier message of the turn (N10). An empty final
   message gives `text: ''` with no `claim_unconfirmed`.
+- **`cwd`** (optional, on a `user_prompt` and a hook `file_write`): the real path
+  of the working folder the agent's hook payload names (Claude Code's `cwd`;
+  links, a Windows 8.3 short name and a drive letter's case resolved). Absent
+  when the payload names none. A session's project folder, for the watch proof,
+  is the first `cwd` its events record.
+- **`type: "sentinel_watch"`** (a new event type, `session_id: null`): the
+  standalone Sentinel's own watch rows, written by `orunmila watch` and
+  `watch-fs` unless `ORUNMILA_WATCH_ROWS=0`. `says` is `started`, `tick` (a
+  heartbeat each `beat_ms`) or `exited`; `root` the folder watched, as its real
+  path; `watched_as` `"project"`; `watchers` how many folders the watch holds
+  open (0: holding nothing); `pid`; on `started`, `beat_ms` and `exclusions`
+  (the folders it skips by design); on `exited`, `reason` ("stopped by SIGINT").
+  A session with no intake log is proven watched when these rows cover the time
+  of each of its agent edits inside its project folder (the same rule as the
+  intake's rows: two rows no more than twice `beat_ms` plus 5 s apart).
+  `orunmila prune` keeps the rows from its earliest kept event on.
 
 Only with `ORUNMILA_TURN_BLOCKS=1` or `ORUNMILA_KEEP_THINKING=1` (off by default):
 

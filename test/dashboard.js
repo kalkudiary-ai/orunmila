@@ -92,7 +92,7 @@ it("PG1 (F33, F34, F37): the dashboard's card uses the trail page's header words
   }
 });
 
-it("R3d-3 (F3): a card for a session with no session log names the route to a proven one (the intake), and still never reads Clean", async () => {
+it("R3d-3 (F3), W-D3/W-D4: a card for a session with no session log, whose events name no working folder (recorded before the hooks did), says so, names orunmila watch, and still never reads Clean", async () => {
   const base = tmpDir();
   const h = path.join(base, 'home');
   fs.mkdirSync(path.join(h, 'reports', SID), { recursive: true });
@@ -106,7 +106,8 @@ it("R3d-3 (F3): a card for a session with no session log names the route to a pr
     for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
     const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
     const page = (await get(port, '/')).body;
-    assert.ok(page.includes('For a proven session, record it through the intake: orunmila install --intake, then orunmila intake start.'), page.slice(page.indexOf('Watcher:'), page.indexOf('Watcher:') + 300));
+    const line = page.slice(page.indexOf('Watcher:'), page.indexOf('Watcher:') + 500);
+    assert.ok(line.includes('record names no project folder') && line.includes('keep orunmila watch running in the project folder'), line);
     assert.ok(page.includes('>Unproven<'), 'the card still says Unproven');
   } finally {
     child.kill('SIGKILL');

@@ -398,15 +398,18 @@ function renderJudge(judge, sessionId) {
   return `<p class="gap judge">${esc(judge.sentence)} The header above checks each turn's claims; the Babaláwo judges the whole record with its own rules, so the two can differ. Its findings: <code>orunmila report --verdicts --session ${esc(sessionId)}</code>.</p>`;
 }
 
-/** R3d-3 (F3): how a session gets the watch rows that can prove it (the intake's record); the dashboard says the same. */
-const PROVEN_ROUTE = 'For a proven session, record it through the intake: orunmila install --intake, then orunmila intake start.';
-const PROVEN_ROUTE_HTML = 'For a proven session, record it through the intake: <code>orunmila install --intake</code>, then <code>orunmila intake start</code>.';
+/**
+ * R3d-3 (F3): how a session gets the watch rows that can prove it; the dashboard says the same. W-D7 (2026-12-03): the
+ * standalone `orunmila watch` writes them too now, so it is named first, the intake second.
+ */
+const PROVEN_ROUTE = 'For a proven session, keep orunmila watch running in the project folder while the agent works, or record it through the intake (orunmila install --intake, then orunmila intake start).';
+const PROVEN_ROUTE_HTML = 'For a proven session, keep <code>orunmila watch</code> running in the project folder while the agent works, or record it through the intake (<code>orunmila install --intake</code>, then <code>orunmila intake start</code>).';
 
 /** W1 (fix round 3): whether the Sentinel's rows prove it watched; null (no session log to read) says so too. */
 function renderWatch(watch) {
   if (watch === undefined) return '';
   // R3d-3 (F3): the route to a proven session is named; the verdict stays Unproven (W1: no watcher row never shows clean).
-  if (watch === null) return `<p class="gap gap-none">Watcher: unproven: this session has no session log to read the Sentinel's watch rows from. ${PROVEN_ROUTE_HTML}</p>`;
+  if (watch === null) return `<p class="gap gap-none">Watcher: unproven: no record of this session to read the Sentinel's watch rows from. ${PROVEN_ROUTE_HTML}</p>`;
   return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}`;
 }
 

@@ -126,6 +126,20 @@ new major version, and named in this file first.
   **Unproven** (a new verdict value; JSON readers see `"unproven"`), and so do the
   trail page's header and the dashboard's card. Sessions recorded before this
   release have no rows and read Unproven, which is true of them.
+- **`orunmila watch` proves it was watching too, so the Quickstart's route can
+  read Clean.** Without the intake no session could read Clean: the standalone
+  Sentinel wrote no rows, and the pages read them only from the intake's log.
+  `orunmila watch` and `watch-fs` now write the same rows (a row when the watch
+  starts, a heartbeat each minute, a row when it stops, on SIGINT, SIGTERM,
+  SIGHUP, and SIGBREAK on Windows) to the event log, as new events of type
+  `sentinel_watch`; the hooks record each session's working folder (`cwd`, as
+  its real path) on a prompt and a file write; and the trail page, `orunmila
+  html` and the dashboard read a session the intake did not record by the same
+  rule as the intake's: **Clean** when the rows show the Sentinel watching the
+  project folder at the time of every agent edit inside it, **Unproven**, naming
+  each edit, when they do not. `ORUNMILA_WATCH_ROWS=0` turns the rows off;
+  `ORUNMILA_WATCH_BEAT_MS` sets the heartbeat. The event log keeps no chain, so
+  these rows prove less than the intake's (the guide's "What it cannot see").
 - **A folder skipped by design shows as skipped, never as nothing (W3).** A
   change inside `.git`, `node_modules`, build output or a folder you excluded is
   counted (not read) by a shallow watch of that folder; the report and the pages
@@ -233,9 +247,10 @@ new major version, and named in this file first.
 - **A session with no intake record read Unproven with no way out named (R3d-3).**
   The verdict stays Unproven (a session with no watch row is never called
   clean); the trail page's and the dashboard card's Watcher line now name the
-  route to a proven session, `orunmila install --intake`, then `orunmila intake
-  start`, and the README's Quickstart, `docs/START.md` and the `orunmila` skill
-  say so.
+  routes to a proven session: keep `orunmila watch` running in the project
+  folder while the agent works (above), or record it through the intake
+  (`orunmila install --intake`, then `orunmila intake start`). The README's
+  Quickstart, `docs/START.md` and the `orunmila` skills say so.
 - **`orunmila html` showed no Watcher line and no joint figure (R3d-3).** Its
   header read Unproven with no reason. It now reads the session's facts as
   `orunmila trail` does (the witness gap, the judge's line, the Watcher), with
@@ -267,6 +282,12 @@ new major version, and named in this file first.
   `witnesses.sentence` after it; the sentence reads differently. The trail
   page's Glossary tab defines the new words: Seen by both witnesses, Unproven,
   watcher rows, skipped by design and followed.
+- **The event log gains a field and an event type (`docs/SCHEMA.md`).** A
+  Claude Code prompt and file write carry `cwd`, the real path of the session's
+  working folder; `orunmila watch` writes `sentinel_watch` events with no session
+  id. A reader that takes every `fs-sentinel` event as a file write should select
+  `type: "file_write"`, as Orunmila's own readers do. `orunmila prune` keeps the
+  watch rows from its earliest kept event on.
 - **`orunmila demo` shows the round's lines too (R3-11).** Its sample session now
   has an intake record as well (a header, the Sentinel's watch rows, the marks,
   and the odù log replayed from them), so the demo page opens with the joint

@@ -121,6 +121,9 @@ const defaultFields = {
   // { start_line, lines, total_lines } (each null when not given). null when the
   // host's result shape is not known.
   readExtent: () => null,
+  // The payload's working folder (Claude Code's `cwd`); null when the host gives none. The hooks record its real path
+  // on a prompt and a file write, so the proof can tell the session's project folder (W-D3, 2026-12-03).
+  cwd: (p) => (typeof p.cwd === 'string' && p.cwd ? p.cwd : null),
 };
 
 // The folder-listing tools among READ_TOOLS: a listing names entries, it shows

@@ -48,6 +48,10 @@ const TYPES = Object.freeze({
   GIT_STATE: 'git_state',         // { head_sha, branch } — repo position at capture
   PR_STATE: 'pr_state',           // { pr_number, pr_state: merged|open|closed, merged_sha }
   CI_STATE: 'ci_state',           // { ref, checks: [{ name, conclusion }] }
+  // The standalone Sentinel's own watch rows (`orunmila watch` / `watch-fs`; W1 on the hooks' route, 2026-12-03):
+  // { says: started|tick|exited, root, watched_as, watchers, beat_ms, exclusions, reason, pid }, session_id null.
+  // src/opon/watch/from-events.js reads them for a session with no intake log.
+  SENTINEL_WATCH: 'sentinel_watch',
 });
 
 /**
@@ -212,7 +216,10 @@ function pruneToRecentSessions(keep) {
     return { before: all.length, after: all.length, removedSessions: [], keptSessions: order };
   }
   const kept = new Set(order.slice(-keep));
-  const survivors = all.filter((e) => kept.has(e.session_id));
+  // The standalone Sentinel's watch rows name no session; those from the earliest kept event on are what proves a kept
+  // session was watched (src/opon/watch/from-events.js), so they stay. Older ones go with the sessions they covered.
+  const from = all.filter((e) => kept.has(e.session_id) && e.ts).map((e) => e.ts).sort()[0] || null;
+  const survivors = all.filter((e) => kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && e.ts >= from));
   const p = logPath();
   const tmp = p + '.tmp';
   fs.writeFileSync(tmp, survivors.map((e) => JSON.stringify(e)).join('\n') + (survivors.length ? '\n' : ''), { mode: FILE_MODE });

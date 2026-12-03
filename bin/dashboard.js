@@ -340,7 +340,7 @@ function renderSessionRow(s, activeSessions) {
         ${narrative ? `<div class="s-narrative">${esc(narrative)}</div>` : ''}
         ${s.witnesses ? `<div class="s-narrative">${esc(s.witnesses.sentence)}</div>` : ''}
         ${s.judge ? `<div class="s-narrative">${esc(s.judge.sentence)}</div>` : ''}
-        <div class="s-narrative">${esc(s.watch ? s.watch.sentence : `Watcher: unproven: no session log to read the Sentinel's watch rows from. ${PROVEN_ROUTE}`)}</div>
+        <div class="s-narrative">${esc(s.watch ? s.watch.sentence : `Watcher: unproven: no record of this session to read the Sentinel's watch rows from. ${PROVEN_ROUTE}`)}</div>
       </div>
     </div>
     <div class="s-card-right">

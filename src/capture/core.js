@@ -95,6 +95,25 @@ function isFailure(payload, adapter, response) {
   return code !== 0;
 }
 
+/**
+ * W-D3 (2026-12-03): the payload's working folder as its real path (fs.realpathSync.native: macOS's /var link, a
+ * Windows 8.3 short form and a drive letter's case come out as the standalone Sentinel's watch rows name them), or
+ * its resolved path when it cannot be resolved; null when the host gives none. Never throws.
+ */
+function realCwd(payload, adapter) {
+  try {
+    const c = typeof adapter.fields.cwd === 'function' ? adapter.fields.cwd(payload) : null;
+    if (!c) return null;
+    try {
+      return fs.realpathSync.native(c);
+    } catch {
+      return path.resolve(c);
+    }
+  } catch {
+    return null;
+  }
+}
+
 // --- lifecycle handlers -----------------------------------------------------
 
 /**
@@ -105,13 +124,16 @@ function isFailure(payload, adapter, response) {
 function handlePrompt(payload, adapter) {
   const sessionId = adapter.fields.sessionId(payload);
   const promptTurn = `t${bumpTurn(sessionId, { countPrompt: adapter.fields.promptFromHuman(payload) })}`;
-  append({
+  const event = {
     session_id: sessionId,
     turn_id: promptTurn,
     agent: adapter.id,
     type: TYPES.USER_PROMPT,
     text: adapter.fields.prompt(payload),
-  });
+  };
+  const cwd = realCwd(payload, adapter);
+  if (cwd) event.cwd = cwd; // W-D3: absent when the host gives none, so its events are as before
+  append(event);
 }
 
 /**
@@ -193,6 +215,8 @@ function handlePostTool(payload, adapter) {
     });
     const kinds = [...new Set(b.kinds.concat(a.kinds))];
     if (kinds.length) event.redactions = kinds;
+    const cwd = realCwd(payload, adapter);
+    if (cwd) event.cwd = cwd; // W-D3
     append(event);
     try {
       fs.rmSync(cacheSlot(sessionId, filePath), { force: true });

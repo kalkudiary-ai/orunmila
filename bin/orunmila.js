@@ -1359,35 +1359,67 @@ function cmdDemo() {
   }
 }
 
+/**
+ * W-D2 (2026-12-03): the standalone Sentinel's watch rows for `watch` and `watch-fs`: on unless ORUNMILA_WATCH_ROWS=0
+ * (the intake's switch); a heartbeat each minute, or every ORUNMILA_WATCH_BEAT_MS (a whole number of ms, for tests).
+ * Returns the option startSentinel takes and the line that says so.
+ */
+function watchRowsChoice() {
+  const sw = require('../src/opon/intake/switches').watchRowsOn(process.env);
+  const given = Number(process.env.ORUNMILA_WATCH_BEAT_MS);
+  const beatMs = Number.isInteger(given) && given > 0 ? given : 60000;
+  const every = beatMs % 60000 === 0 ? (beatMs === 60000 ? 'each minute' : `every ${beatMs / 60000} minutes`) : `every ${beatMs} ms`;
+  return sw.on
+    ? { rows: { beatMs }, line: `The Sentinel writes its watch rows to the event log: one when it starts, a heartbeat ${every}, one when it stops, so a session it watched can read Clean (${sw.from === 'environment' ? 'ORUNMILA_WATCH_ROWS=1' : 'on by default; ORUNMILA_WATCH_ROWS=0 turns them off'}).` }
+    : { rows: null, line: 'The Sentinel writes no watch rows (ORUNMILA_WATCH_ROWS=0): every session reads as unproven, never clean.' };
+}
+
+/**
+ * W-D5: stop the Sentinel on every signal a process can handle, so its exited row is written (Windows hands only SIGINT,
+ * SIGHUP and SIGBREAK to a handler; a kill no handler sees leaves the watch read as open for twice its heartbeat plus
+ * 5 s). R3e-2: no process.exit while stdout may hold the last line: the process ends once nothing holds it, or after 2 s.
+ */
+function stopOnSignals(stop, say) {
+  let stopping = false;
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) {
+    process.on(sig, () => {
+      if (stopping) return;
+      stopping = true;
+      stop(`stopped by ${sig}`);
+      if (say) console.log(say);
+      setTimeout(() => process.exit(0), 2000).unref();
+    });
+  }
+}
+
 function cmdWatchFs() {
   const root = path.resolve(flag('root', process.cwd()));
-  console.log(`Starting Filesystem Sentinel on ${root} - leave running, Ctrl-C to stop.\n`);
-  const sentinel = startSentinel({ root, verbose: true });
-  const shutdown = () => {
-    sentinel.stop();
-    console.log('\nFilesystem Sentinel stopped.');
-    process.exit(0);
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  const choice = watchRowsChoice();
+  console.log(`Starting Filesystem Sentinel on ${root} - leave running, Ctrl-C to stop.`);
+  console.log(choice.line + '\n');
+  const sentinel = startSentinel({ root, verbose: true, rows: choice.rows });
+  stopOnSignals((reason) => sentinel.stop(reason), '\nFilesystem Sentinel stopped.');
 }
 
 function cmdWatch() {
   // Run the sentinel alongside report-tailing so one command gives the full
   // picture: live reports AND independent disk observation (PRD 6.4 / design §2).
   const root = path.resolve(flag('root', process.cwd()));
-  const sentinel = startSentinel({ root });
-  process.on('SIGINT', () => {
-    sentinel.stop();
-    process.exit(0);
+  const choice = watchRowsChoice();
+  const sentinel = startSentinel({ root, rows: choice.rows });
+  let tail = null;
+  stopOnSignals((reason) => {
+    sentinel.stop(reason);
+    if (tail) clearInterval(tail);
   });
 
   // F41: the agent named is the one whose hooks this folder holds (F24's reading), never Claude Code by default.
   const agents = lensStatesShown().filter((s) => s.exists && (s.stainMap.length || s.gate.length)).map((s) => s.adapter.label);
-  console.log(`Watching for new turn reports + filesystem - leave this running, work normally in ${agents.length ? agents.join(' or ') : 'your coding agent'}...\n`);
+  console.log(`Watching for new turn reports + filesystem - leave this running, work normally in ${agents.length ? agents.join(' or ') : 'your coding agent'}...`);
+  console.log(choice.line + '\n');
   const seen = new Set();
   const told = new Set(); // reports already named as unreadable, so each is named once
-  setInterval(() => {
+  tail = setInterval(() => {
     const all = eventlog.readAll();
     // F20: the disk watcher's rows have session_id null (it knows no session); only a real id names a session.
     const sessions = new Set();
@@ -2690,8 +2722,10 @@ The Stain Map — read what happened
   orunmila json [--session ID] [--turn ID] [--include claim_text]   per-turn stain output (schema_version 1.0)
   orunmila json --session ID --side-by-side       the same beside the odù log's (ORUNMILA_FEEDBACK_FROM_ODU=1: the odù log's alone)
   orunmila demo [--out path]                      sample report from a scripted session — no setup, for a first look
-  orunmila watch [--root dir]                     live-tail new turn reports + run the filesystem sentinel
-  orunmila watch-fs [--root dir]                  run ONLY the filesystem sentinel (independent disk observer)
+  orunmila watch [--root dir]                     live-tail new turn reports + run the filesystem sentinel; keep it running
+                                                  in the project folder: its watch rows are what let a session read Clean
+                                                  (ORUNMILA_WATCH_ROWS=0 writes none)
+  orunmila watch-fs [--root dir]                  run ONLY the filesystem sentinel (independent disk observer), with its rows
 
 The Closeout Gate — read and tune what it enforces
   orunmila laws [--root dir]                      the laws in force + which layer each came from (4 = canon, 5 = yours)

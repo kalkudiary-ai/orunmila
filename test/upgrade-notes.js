@@ -48,7 +48,10 @@ it("EU3: the changelog has a section for the version package.json names, and the
   const notes = unreleased.slice(unreleased.indexOf('### Upgrading from '));
   assert.ok(unreleased.includes('### Upgrading from '), `the ${head} section has its "### Upgrading from" notes`);
   for (const part of ['**What changes**', '**What to do**', '**What still works**']) assert.ok(notes.includes(part), part);
-  const still = notes.slice(notes.indexOf('**What still works**'));
+  // Only the "What still works" part itself, up to the next heading: a command named again further down the section
+  // (watch-fs, in 1.1.0's own entries) must not stand in for one left out of the list (the cold verify's C4).
+  const fromStill = notes.slice(notes.indexOf('**What still works**'));
+  const still = fromStill.slice(0, fromStill.indexOf('\n### ') >= 0 ? fromStill.indexOf('\n### ') : fromStill.length);
   const missing = S49.filter((c) => !still.includes('`' + c + '`'));
   assert.deepStrictEqual(missing, [], 'every command users may depend on is named');
 });

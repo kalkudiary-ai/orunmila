@@ -497,7 +497,7 @@ function cmdInstall() {
     console.log("Daily updates are on: once a day Orunmila asks the npm registry for its latest version, sending only the package's name,");
     console.log('and switches to it once it is checked and no session is being recorded. Turn them off with: orunmila install --without-updates\n');
   }
-  // R3-3 (R3-D7): the runtime check is asked at install, once: offered while its switch holds neither answer.
+  // R3-3 (R3-D7): the runtime check is offered at each plain install while its switch holds neither answer.
   if (require('../src/opon/intake/switches').verifyRuntimeOn({}, orunmilaHome()).from === 'default') {
     console.log("Offer: the runtime check fingerprints Orunmila's runtime copy before each hook runs it, and refuses a copy whose bytes");
     console.log('were changed after install (a few milliseconds per hook). Turn it on with: orunmila install --with-verify-runtime');

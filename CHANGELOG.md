@@ -39,7 +39,7 @@ change in what one means is named in this file first, in its release's upgrading
 1. Upgrade the package the way you installed it (`npm install -g orunmila`, or
    as a dev dependency).
 2. Run `orunmila install` again in each project whose sessions you record. It
-   offers the runtime check once.
+   offers the runtime check until you answer the offer.
 3. For sessions that can read Clean: keep `orunmila watch` running in the project
    folder while the agent works, or record through the intake (`orunmila install
    --intake`, then `orunmila intake start`).
@@ -151,9 +151,9 @@ Every command of 1.0.x keeps its name: `install`, `agents`, `lenses`, `status`,
   was changed too (`ORUNMILA_GUARD_UNRESTORED`). Each is turned off by its
   variable set to `0`, and the intake's start says each one's state and where it
   came from. The runtime check before each hook (`ORUNMILA_VERIFY_RUNTIME`)
-  stays off unless you choose it: a plain `orunmila install` now offers it once,
-  and `orunmila install --with-verify-runtime | --without-verify-runtime`
-  answers (the variable, where set, still wins).
+  stays off unless you choose it: each plain `orunmila install` now offers it
+  until you answer, with `orunmila install --with-verify-runtime |
+  --without-verify-runtime` (the variable, where set, still wins).
 
 ### Added
 

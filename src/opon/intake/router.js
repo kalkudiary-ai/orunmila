@@ -392,9 +392,10 @@ function createRouter(o) {
       error(`an extra folder to watch could not be found, so it is not watched: ${x} (${e.code || e.message})`, null);
     }
   }
-  // TE1 (LD279): with `guard` (ORUNMILA_LOG_GUARD=1, off by default), each session's raw and quarantine logs are watched
-  // against Orunmila's own copy in <home>/intake/keep/<session>/, at every write and every heartbeat.
-  // SEC3b (LD415): with `guardUnrestored` (ORUNMILA_GUARD_UNRESTORED=1, off by default), a log whose copy was changed too is still marked.
+  // TE1 (LD279): with `guard` (on by default since MR7; ORUNMILA_LOG_GUARD=0 turns it off), each session's raw and
+  // quarantine logs are watched against Orunmila's own copy in <home>/intake/keep/<session>/, at every write and every
+  // heartbeat. SEC3b (LD415): with `guardUnrestored` (on by default since R3-3; ORUNMILA_GUARD_UNRESTORED=0 turns it
+  // off), a log whose copy was changed too is still marked. Both defaults: src/opon/intake/switches.js.
   const guardFor = (id) => (o.guard ? { shadowDir: path.join(intakeDir, 'keep', sessionFolderName(id)), markUnrestored: o.guardUnrestored === true } : null);
 
   function writeHeld() {

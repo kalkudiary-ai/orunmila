@@ -96,8 +96,13 @@ it("R3d-3 (F3), W-D3/W-D4: a card for a session with no session log, whose event
   const base = tmpDir();
   const h = path.join(base, 'home');
   fs.mkdirSync(path.join(h, 'reports', SID), { recursive: true });
-  fs.writeFileSync(path.join(h, 'events.jsonl'), JSON.stringify({ session_id: SID, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n');
+  // A second session whose id is not safe as a folder name (a `+`; Windows accepts it in a file name): no record the
+  // proof can read, so its card gives the dashboard's own Watcher line, which must name both routes (mutant R3d-3-3).
+  const ODD = 'ab12+cd34';
+  fs.mkdirSync(path.join(h, 'reports', ODD), { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), [SID, ODD].map((id) => JSON.stringify({ session_id: id, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n').join(''));
   fs.writeFileSync(path.join(h, 'reports', SID, 't1.json'), JSON.stringify({ summary: { verified: 2 } }));
+  fs.writeFileSync(path.join(h, 'reports', ODD, 't1.json'), JSON.stringify({ summary: { verified: 1 } }));
   const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', (d) => (out += d));
@@ -107,7 +112,9 @@ it("R3d-3 (F3), W-D3/W-D4: a card for a session with no session log, whose event
     const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
     const page = (await get(port, '/')).body;
     const line = page.slice(page.indexOf('Watcher:'), page.indexOf('Watcher:') + 500);
-    assert.ok(line.includes('record names no project folder') && line.includes('keep orunmila watch running in the project folder'), line);
+    assert.ok(page.includes('record names no project folder') && page.includes('keep orunmila watch running in the project folder'), line);
+    const { PROVEN_ROUTE } = require('../src/render/html');
+    assert.ok(page.includes(`Watcher: unproven: no record of this session to read the Sentinel&#39;s watch rows from. ${PROVEN_ROUTE}`), 'the card with no record to read names both routes');
     assert.ok(page.includes('>Unproven<'), 'the card still says Unproven');
   } finally {
     child.kill('SIGKILL');

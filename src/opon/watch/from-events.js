@@ -24,7 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const { watchProof } = require('./proof');
-const { normalisePath, isCaseInsensitive } = require('../intake/paths');
+const { isCaseInsensitive } = require('../intake/paths');
 
 const NS_PER_MS = 1000000n;
 const monoOf = (ts) => {
@@ -55,6 +55,25 @@ function readEvents(home) {
   return events;
 }
 
+/** The real path of `p` by the OS's own call (fs.realpathSync.native), resolved on its deepest folder that exists. */
+function realNative(p) {
+  let cur = p;
+  const tail = [];
+  while (!fs.existsSync(cur)) {
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    tail.unshift(path.basename(cur));
+    cur = up;
+  }
+  let real;
+  try {
+    real = fs.realpathSync.native(cur);
+  } catch {
+    real = path.resolve(cur);
+  }
+  return path.join(real, ...tail);
+}
+
 function watchFromEvents(events, sessionId) {
   const mine = events.filter((e) => e && e.session_id === sessionId);
   if (!mine.length) return null;
@@ -68,9 +87,19 @@ function watchFromEvents(events, sessionId) {
       /* the folder is gone: the platform's default */
     }
   }
-  // As the intake normalises a mark's path. It throws only if a folder that exists cannot be resolved; the caller
-  // (session-facts) then reads no watch, so the session reads Unproven, never Clean.
-  const norm = (p, base) => normalisePath(path.resolve(base || root, String(p)), { root, caseInsensitive: ci });
+  // As the intake normalises a mark's path (relative inside, `/` separators, folded when the file system ignores case),
+  // but each side resolved with fs.realpathSync.native, as the hooks' `cwd` and the watch rows' root are: Node's
+  // JavaScript realpath keeps a Windows 8.3 short name (C:\Users\RUNNER~1) that the native one expands, so an edit
+  // inside the project read as outside it, left the proof, and the session read proven with nothing proven (CI run
+  // 47194119794, Windows). A path whose own folder is gone is resolved on its deepest folder that exists.
+  const fold = (s) => (ci ? s.toLowerCase() : s);
+  const realRoot = root === null ? null : realNative(root); // no project folder: no edit is read (below)
+  const norm = (p, base) => {
+    const abs = realNative(path.resolve(base || root, String(p)));
+    const rel = path.relative(fold(realRoot), fold(abs));
+    const outside = rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel);
+    return { path: (outside ? abs : rel || '.').split(path.sep).join('/'), outside };
+  };
   const marks = [];
   let exclusions = null;
   for (const e of events) {

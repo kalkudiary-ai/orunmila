@@ -4995,6 +4995,12 @@ MUTANTS.push(
     from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unsure.push(file);", to: 'if (false) unsure.push(file);', fails: ['R3c-2 (Q1): a hook started in a subfolder', 'R3-9 (Q1), R3c-2, in process'] },
 );
 
+// R3c-1 (R3-D32): the Sentinel's health counts the path events that reached it, so a test can wait on its state.
+MUTANTS.push(
+  { id: 'R3c-1-1 no path event is counted', file: 'src/opon/intake/sentinel.js', test: 'test/intake-sentinel.js',
+    from: '        w.raw += 1; // R3c-1: every path event the walker hands over, for health()\n', to: '', fails: ['R3c-1: health(root) says'] },
+);
+
 // R3-10 (Q3; O, 2026-12-03): the checker reads a session's sub-agent transcripts and names its blind spots, always.
 MUTANTS.push(
   { id: 'R3-10-1 the sub-agent transcripts are never read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',

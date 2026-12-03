@@ -24,7 +24,9 @@
  *                           root's own files only, not the folders under it (a folder the agent wrote in, followed)
  *     .unwatch(root)        one user fewer; the last closes the watcher
  *     .roots()              the roots watched, sorted
- *     .health(root)         W1 (fix round 3): { watchers }, the folders its watch holds open now (0: not watched)
+ *     .health(root)         W1 (fix round 3): { watchers }, the folders its watch holds open now (0: not watched); R3c-1:
+ *                           pending (paths waiting out their debounce), dropping (a flood past maxPending is being
+ *                           dropped) and raw (path events the walker handed over since the watch began)
  *     .summary(root)        W3 (fix round 3): { skipped: { folder: changes }, git: { head, refs } | null }, counted
  *                           since root's watch began: each folder at the top of root that the Sentinel skips by design
  *                           (.git, node_modules, .hg, .svn, the build folders, the user's own) has one shallow watch of
@@ -161,13 +163,14 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
       }
     };
     const ignore = folderOnly ? [] : ignoreFor(root);
-    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() } };
+    const w = { users: 1, store: new Map(), pending: new Map(), limit, ignore, walker: null, skipped: new Map(), skipWatchers: [], skipNames: folderOnly ? [] : topSkipped(ignore), git: { head: null, refs: new Set() }, raw: 0 };
     watched.set(root, w);
     w.walker = createWalker({
       root,
       isIgnored: folderOnly ? (rel) => rel.includes(path.sep) || isDir(rel) : (rel) => isIgnored(rel, ignore),
       onSkipped: (abs) => skippedChange(root, w, abs), // W3
       onPath: (abs) => {
+        w.raw += 1; // R3c-1: every path event the walker hands over, for health()
         const at = clock(); // the last raw event of a burst stamps the mark
         const prev = w.pending.get(abs);
         if (!prev && w.pending.size >= maxPending) {
@@ -272,10 +275,13 @@ function createSentinels({ clock, key, diffOf, emit, debounceMs = DEBOUNCE_MS, m
 
   const roots = () => [...watched.keys()].sort();
 
-  /** W1 (fix round 3): how many folders the watch of `root` holds open now; 0 when root is not watched. */
+  /** W1 (fix round 3): how many folders the watch of `root` holds open now; 0 when root is not watched. R3c-1: and how many
+   * paths wait, whether a flood is being dropped, and how many path events reached it, so a caller can wait on the
+   * Sentinel's own state rather than a fixed time. */
   function health(root) {
     const w = watched.get(root);
-    return { watchers: w ? w.walker.watcherCount() : 0 };
+    if (!w) return { watchers: 0, pending: 0, dropping: false, raw: 0 };
+    return { watchers: w.walker.watcherCount(), pending: w.pending.size, dropping: Boolean(w.dropping), raw: w.raw };
   }
 
   function stop() {

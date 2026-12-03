@@ -969,7 +969,10 @@ function createRouter(o) {
 
   const watching = () => (sentinels ? sentinels.roots() : []);
 
-  return { payload, poll, resume, stop, error, gap, held: engine.held, watching };
+  // R3c-1: the Sentinel's health of one watched folder (sentinel.js health), so a caller can wait on its state.
+  const watchHealth = (root) => (sentinels ? sentinels.health(root) : { watchers: 0, pending: 0, dropping: false, raw: 0 });
+
+  return { payload, poll, resume, stop, error, gap, held: engine.held, watching, watchHealth };
 }
 
 module.exports = { createRouter, RELEASE_MS, gitChanged, tooBroad };

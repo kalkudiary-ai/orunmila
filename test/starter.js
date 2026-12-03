@@ -289,6 +289,10 @@ function projectWith(base, envBlock, file = 'settings.json') {
   fs.writeFileSync(path.join(project, '.claude', file), JSON.stringify({ env: envBlock }));
   return project;
 }
+// R3e-1: the starter names each settings file by its real path as the OS gives it (fs.realpathSync.native: on Windows the
+// long form of an 8.3 short name, C:\Users\runneradmin for C:\Users\RUNNER~1, GitHub's TEMP; on macOS the folder's case on
+// disk), so a test comparing the file it names builds its folders in that same form; fs.realpathSync keeps the form given.
+const realTmp = () => fs.realpathSync.native(tmpDir());
 const refusedLines = (home) => {
   try {
     return fs.readFileSync(path.join(home, 'runtime', 'env-refused.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -298,7 +302,7 @@ const refusedLines = (home) => {
 };
 
 it("R3-9 (Q1): with the runtime check switched on, a project's settings that set ORUNMILA_VERIFY_RUNTIME=0 cannot switch it off: the changed copy is still refused, and the starter names what it did not use", () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   try {
     const { installRuntime } = require('../src/runtime/install');
     const { setVerifyRuntime } = require('../src/opon/intake/switches');
@@ -362,7 +366,7 @@ it("R3-9 (Q1): the script always gets the starter's own home as ORUNMILA_HOME; a
 });
 
 it('R3c-2 (Q1): a hook started in a subfolder, or pointed at one by CLAUDE_PROJECT_DIR, still cannot use a project\'s planted ORUNMILA_VERIFY_RUNTIME=0; an unreadable settings file is refused as unknown; each refusal names its file', () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   try {
     const { installRuntime } = require('../src/runtime/install');
     const { setVerifyRuntime } = require('../src/opon/intake/switches');
@@ -408,7 +412,7 @@ it('R3c-2 (Q1): a hook started in a subfolder, or pointed at one by CLAUDE_PROJE
 });
 
 it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the working folder and CLAUDE_PROJECT_DIR, each refusal names its file, a broken file cannot be told from one that sets them, and markRefused writes one line per start', () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   const cwd = process.cwd();
   try {
     const { starterEnv, markRefused } = require('../src/runtime/orunmila-start');
@@ -452,7 +456,7 @@ it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the wo
 });
 
 it("R3c-3 (F8): with the laws lock on, a project's settings that set ORUNMILA_UPDATES=0 cannot stop the daily update check the user switched on; the value is named; the user's own 0, or the lock off in the user's shell, still stops it", () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   try {
     // A home whose version holds only a hook script: the check's own start (bin/orunmila.js update --auto) then stops at
     // once (the version has no such script), so nothing reaches a registry.

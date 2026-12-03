@@ -5034,8 +5034,8 @@ MUTANTS.push(
     from: '  const rep = redact.redactDeep(buildReport(', to: '  const rep = ((x) => x)(buildReport(', fails: ['R3d-2 (F2): end to end, the trail page'] },
   { id: "R3d-2-3 the dashboard's cards are not redacted", file: 'bin/dashboard.js', test: 'test/redact.js',
     from: '    const facts = redactDeep(sessionFacts(ORUNMILA_HOME, id), R);', to: '    const facts = sessionFacts(ORUNMILA_HOME, id);', fails: ["R3d-2 (F2): end to end, the dashboard"] },
-  { id: 'R3d-2-4 a Windows home is matched with its drive letter in one case only', file: 'src/render/redact.js', test: 'test/redact.js',
-    from: '    else if (i === 0 && h[1] === \':\' && /[A-Za-z]/.test(ch)) src += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;', to: '    else if (false) src += ch;', fails: ['R3d-2 (F2): the home folder collapses'] },
+  { id: 'R3d-2-4 a Windows home is matched with its drive letter in one case only (R3e-1: and its names)', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '      else if (win && /[A-Za-z]/.test(ch)) src += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;', to: '      else if (false) src += ch;', fails: ['R3d-2 (F2): the home folder collapses', 'R3e-1: the home collapses in each form'] },
   { id: 'R3d-2-5 the home collapses without a folder boundary', file: 'src/render/redact.js', test: 'test/redact.js',
     from: "(?=$|[\\\\\\\\/\\\\s'\"\\`),;:<>|&\\\\]]|\\\\.(?:$|\\\\s))", to: '', fails: ['R3d-2 (F2): the home folder collapses'] },
 );
@@ -5061,6 +5061,17 @@ MUTANTS.push(
     from: "  console.log(dim('  While the laws lock is on (the default), only your own file can switch off or downgrade a law that blocks;'));", to: '', fails: ['R3d-4 (F6)'] },
   { id: 'R3d-4-4 the outside-folder offers say nothing of the intake', file: 'bin/orunmila.js', test: 'test/follow.js',
     from: "    if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {", to: '    if (false) {', fails: ['R3d-4 (#17)'] },
+);
+
+// R3e-1 (CI on Windows, run 47121080354): the redaction collapses the home in each form the OS hands out (an 8.3 short form
+// under which TEMP sits, its real path, a link) and a Windows path in any case.
+MUTANTS.push(
+  { id: "R3e-1-1 a form of the home found through the OS's folders is not used", file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '          add(d);\n', to: '', fails: ['R3e-1: the home collapses in each form', 'R3e-1: on this OS, a link', 'R3d-2 (F2): end to end, the trail page', 'R3d-2 (F2): end to end, the dashboard', 'R3d-3 (F5)'] },
+  { id: "R3e-1-2 the home's real path is not a form of it", file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '    add(real);\n', to: '', fails: ['R3e-1: the home collapses in each form'] },
+  { id: 'R3e-1-3 a Windows path is compared with the home in one case', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '  return winPath(s) ? s.replace(/[A-Z]/g, (c) => c.toLowerCase()) : s;', to: '  return s;', fails: ['R3d-2 (F2): the home folder collapses', 'R3e-1: the home collapses in each form'] },
 );
 
 // F10 (the deep sweep's R3c-2 twin for the gate): the gate's settings reader walks up from its root, its working folder

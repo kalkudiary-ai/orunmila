@@ -199,6 +199,16 @@ new major version, and named in this file first.
   paths; the notice goes to stderr). The home is now matched on a folder
   boundary (`/home/jane` no longer eats the start of `/home/janet`), with either
   separator and either case of a Windows drive letter.
+- **The home folder leaked when a path named it in another form (R3e-1).**
+  Windows hands out the home in more than one form: on GitHub's runners the
+  temp folder is `C:\Users\RUNNER~1\AppData\Local\Temp` (an 8.3 short name)
+  while the home is `C:\Users\runneradmin`, and on macOS `/var` is
+  `/private/var`. A path in the other form was printed whole. The redaction now
+  collapses the home in each form the OS names: as given, its real path, and
+  each folder above the temp and app data folders (or the working folder) whose
+  real path is the home's, a link included; and a Windows path in any case
+  (`c:\users\JANE`). A short form the OS names nowhere (one only typed in a
+  command) is not known, since Node has no call for a short name.
 - **A session with no intake record read Unproven with no way out named (R3d-3).**
   The verdict stays Unproven (a session with no watch row is never called
   clean); the trail page's and the dashboard card's Watcher line now name the

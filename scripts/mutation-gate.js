@@ -4990,6 +4990,16 @@ MUTANTS.push(
     from: '  out.ORUNMILA_HOME = home;\n', to: '', fails: ["R3-9 (Q1): the script always gets"] },
 );
 
+// R3-10 (Q3; O, 2026-12-03): the checker reads a session's sub-agent transcripts and names its blind spots, always.
+MUTANTS.push(
+  { id: 'R3-10-1 the sub-agent transcripts are never read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '  for (const p of projects) {', to: '  for (const p of []) {', fails: ['R3-10 (Q3)'] },
+  { id: 'R3-10-2 no blind spots are named', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '  head.blind_spots = blindSpots({', to: '  head.blind_spots = void blindSpots({', fails: ['R3-10 (Q3)'] },
+  { id: 'R3-10-3 a transcript run in another folder counts', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: "    if (e.type !== 'command_run' || !e.cwd || inRoots(e.cwd)) return true;", to: '    return true;', fails: ['R3-10 (Q3)'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

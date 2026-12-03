@@ -39,7 +39,19 @@
  *
  *   node scripts/leopard-check.js --session <id> [--log <events.jsonl>]
  *        [--repo <dir>] [--json] [--include-sub-agents]
+ *        [--claude-dir <dir> | --no-transcripts]
  *        [--gate | --pending --test "<command>"]
+ *
+ * R3-10 (Q3; O, 2026-12-03: "commits must check and report blind spots
+ * always"): a sub-agent working in its own worktree runs its gates there, and
+ * the log may hold none of it. The checker also reads the session's sub-agent
+ * transcripts (<claude dir>/projects/<project>/<session>/subagents/*.jsonl;
+ * --claude-dir, else CLAUDE_CONFIG_DIR, else ~/.claude), joined to the log on
+ * structured fields (session id, tool_use_id = call_id, agentId), and takes the
+ * runs and edit-tool writes the log does not hold as that sub-agent's rows (so
+ * judged only with --include-sub-agents). A transcript run that ran in another
+ * folder than the repository, with no leading cd into it, is not counted. Every
+ * output ends with "Blind spots": what this check cannot see.
  *
  * Exit 0 as a reporter. With --gate, exit 1 unless every one of this session's
  * Slice commits is fully shown, and also when there is none (a gate over
@@ -347,6 +359,112 @@ function sliceCommits(repo, fromMs, toMs) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+// --- sub-agent transcripts (R3-10; O, 2026-12-03: "commits must check and report blind spots always") -------------
+
+const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+
+/**
+ * R3-10: the runs and edit-tool writes in the session's sub-agent transcripts, as rows the checker reads beside the log's.
+ * Claude Code keeps them at <claudeDir>/projects/<project>/<session>/subagents/*.jsonl; a folder is chosen by the
+ * session id alone (its name), never by what a file says. Each tool call is joined to its result by tool_use_id; a call
+ * the log already holds (its call_id) is left to the log's row. Structured fields only: type, message.content blocks
+ * (tool_use: id, name, input.command | input.file_path; tool_result: tool_use_id, is_error), timestamp, cwd, agentId.
+ *   subAgentTranscripts({ claudeDir, session, rows }) -> { rows, read: { files, lines, bad, agents }, missing: [agent ids],
+ *     unanswered, folders }
+ */
+function subAgentTranscripts({ claudeDir, session, rows }) {
+  const out = { rows: [], read: { dir: path.join(claudeDir, 'projects'), files: 0, lines: 0, bad: 0, agents: [] }, missing: [], unanswered: 0 };
+  const known = new Set(rows.filter((e) => e.session_id === session && e.call_id).map((e) => e.call_id));
+  const files = [];
+  let projects;
+  try {
+    projects = fs.readdirSync(out.read.dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  } catch {
+    projects = [];
+  }
+  for (const p of projects) {
+    const dir = path.join(out.read.dir, p, session, 'subagents');
+    let names;
+    try {
+      names = fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl'));
+    } catch {
+      continue;
+    }
+    for (const n of names.sort()) files.push(path.join(dir, n));
+  }
+  const agents = new Set();
+  for (const file of files) {
+    let text;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      continue;
+    }
+    out.read.files++;
+    const uses = new Map();
+    const results = new Map();
+    let agent = path.basename(file, '.jsonl').replace(/^agent-/, '');
+    for (const raw of text.split('\n')) {
+      if (!raw) continue;
+      out.read.lines++;
+      let line;
+      try {
+        line = JSON.parse(raw);
+      } catch {
+        out.read.bad++;
+        continue;
+      }
+      if (typeof line.agentId === 'string' && line.agentId) agent = line.agentId;
+      const content = line.message && Array.isArray(line.message.content) ? line.message.content : [];
+      for (const b of content) {
+        if (!b || typeof b !== 'object') continue;
+        if (b.type === 'tool_use' && typeof b.id === 'string') uses.set(b.id, { b, ts: line.timestamp, cwd: typeof line.cwd === 'string' ? line.cwd : null });
+        if (b.type === 'tool_result' && typeof b.tool_use_id === 'string') results.set(b.tool_use_id, { error: b.is_error === true, ts: line.timestamp });
+      }
+    }
+    agents.add(agent);
+    for (const [id, u] of uses) {
+      const r = results.get(id);
+      const input = u.b.input && typeof u.b.input === 'object' ? u.b.input : {};
+      const isRun = u.b.name === 'Bash' && typeof input.command === 'string';
+      const isEdit = EDIT_TOOLS.has(u.b.name) && typeof (input.file_path || input.notebook_path) === 'string';
+      if (!isRun && !isEdit) continue;
+      if (!r) {
+        out.unanswered++;
+        continue;
+      }
+      if (known.has(id)) continue; // the log has it already
+      const base = { ts: r.ts || u.ts, session_id: session, sub_agent_id: agent, call_id: id, source: 'transcript', cwd: u.cwd };
+      if (isRun) out.rows.push({ ...base, type: 'command_run', command: input.command, failed: r.error, exit_code: r.error ? 1 : null });
+      else if (!r.error) out.rows.push({ ...base, type: 'file_write', path: input.file_path || input.notebook_path });
+    }
+  }
+  out.read.agents = [...agents].sort();
+  const named = new Set(rows.filter((e) => e.session_id === session && e.sub_agent_id).map((e) => e.sub_agent_id));
+  out.missing = [...named].filter((a) => !agents.has(a)).sort();
+  return out;
+}
+
+/**
+ * R3-10: what this check cannot see, named every time (O, 2026-12-03). Plain sentences from the counts.
+ */
+function blindSpots({ transcripts, includeSubAgents, subRows }) {
+  const out = [];
+  const t = transcripts;
+  if (!t) out.push('Sub-agent transcripts were not read (--no-transcripts): a sub-agent\'s runs that Orunmila\'s log does not hold are not seen.');
+  else if (!t.files) out.push(`There is no sub-agent transcript for this session under ${t.dir}: a sub-agent's runs that Orunmila's log does not hold (one working in another worktree) are not seen.`);
+  else {
+    out.push(`Read ${t.files} sub-agent transcript(s) under ${t.dir} (${t.agents.join(', ')}): ${t.runs} run(s) and ${t.writes} edit-tool write(s) the log does not hold were taken from them${t.bad ? `; ${t.bad} line(s) were not valid JSON and were skipped` : ''}.`);
+    if (t.runs) out.push('A run taken from a transcript has no exit code: only whether the tool reported an error. A command run in the background reads as passed.');
+    if (t.unanswered) out.push(`${t.unanswered} tool call(s) in the transcripts had no result: not counted as runs or writes.`);
+    if (t.other_folder) out.push(`${t.other_folder} transcript run(s) ran in another folder than this repository, with no leading cd into it: not counted.`);
+  }
+  if (t && t.missing.length) out.push(`Sub-agents the log names with no transcript found: ${t.missing.join(', ')}; their runs not in the log are not seen.`);
+  out.push("A file a command wrote (a redirect, sed, a script) in a folder no Sentinel watched has no row: a transcript names only an edit tool's writes, and the Sentinel watches only the folders it was given.");
+  if (!includeSubAgents && subRows) out.push(`${subRows} sub-agent row(s) (the log's and the transcripts') are not judged as this session's: --include-sub-agents judges them as its own.`);
+  return out;
+}
+
 // --- the check ------------------------------------------------------------------
 
 function runVerdict(r) {
@@ -388,7 +506,7 @@ function judge(runs, want, roots, { red = false } = {}) {
   return null;
 }
 
-function check({ rows, session, repo, pending = null, includeSubAgents = false }) {
+function check({ rows: logRows, session, repo, pending = null, includeSubAgents = false, transcripts = null }) {
   const top = git(repo, ['rev-parse', '--show-toplevel']).trim();
   const roots = new Set([path.resolve(repo), top, fs.realpathSync(top)]);
   const rel = (p) => {
@@ -397,6 +515,17 @@ function check({ rows, session, repo, pending = null, includeSubAgents = false }
     return null;
   };
 
+  // R3-10: the transcripts' rows join the log's (each a sub-agent's); a run in another folder, with no cd into this repo, is left out.
+  const inRoots = (p) => [...roots].some((r) => path.resolve(p) === r || path.resolve(p).startsWith(r + path.sep));
+  let otherFolder = 0;
+  const fromTranscripts = (transcripts ? transcripts.rows : []).filter((e) => {
+    if (e.type !== 'command_run' || !e.cwd || inRoots(e.cwd)) return true;
+    const st = steps(e.command);
+    const cd = st && st.length > 1 && st[0].argv[0] === 'cd' && st[0].argv.length === 2 && path.isAbsolute(st[0].argv[1]) && inRoots(st[0].argv[1]);
+    if (!cd) otherFolder++;
+    return cd;
+  });
+  const rows = logRows.concat(fromTranscripts);
   const own = rows.filter((e) => e.session_id === session);
   // G6 (LD416): a sub-agent's rows are the session's own work when asked (--include-sub-agents); left out as before otherwise.
   const author = includeSubAgents ? own : own.filter((e) => !e.sub_agent_id);
@@ -405,7 +534,7 @@ function check({ rows, session, repo, pending = null, includeSubAgents = false }
   const span = { from: Math.min(...times), to: Math.max(...times) };
   const runs = author.filter((e) => e.type === 'command_run').sort((a, b) => ms(a.ts) - ms(b.ts));
   const writes = [
-    ...author.filter((e) => e.type === 'file_write' && e.source === 'hook'),
+    ...author.filter((e) => e.type === 'file_write' && (e.source === 'hook' || e.source === 'transcript')),
     ...rows.filter((e) => e.type === 'file_write' && e.source === 'fs-sentinel'),
   ]
     .map((e) => ({ ts: e.ts, t: ms(e.ts), source: e.source, rel: rel(e.path), hash: e.source === 'fs-sentinel' && 'hash_after' in e ? e.hash_after : undefined }))
@@ -497,6 +626,12 @@ function check({ rows, session, repo, pending = null, includeSubAgents = false }
     // G6 (LD416): only with the flag, so the default output has no new field.
     ...(includeSubAgents ? { sub_agents: { included: true, rows: subRows.length, agents: new Set(subRows.map((e) => e.sub_agent_id)).size } } : {}),
   };
+  // R3-10: what was read from the transcripts, and what this check cannot see, in every output.
+  const tr = transcripts
+    ? { dir: transcripts.read.dir, files: transcripts.read.files, lines: transcripts.read.lines, bad: transcripts.read.bad, agents: transcripts.read.agents, missing: transcripts.missing, runs: fromTranscripts.filter((e) => e.type === 'command_run').length, writes: fromTranscripts.filter((e) => e.type === 'file_write').length, unanswered: transcripts.unanswered, other_folder: otherFolder }
+    : null;
+  head.transcripts = tr;
+  head.blind_spots = blindSpots({ transcripts: tr, includeSubAgents, subRows: subRows.length });
 
   if (pending) {
     // The slice not yet committed: its staged files, from the latest earlier
@@ -532,16 +667,17 @@ function check({ rows, session, repo, pending = null, includeSubAgents = false }
 // --- CLI -----------------------------------------------------------------------
 
 function parseArgs(argv) {
-  const o = { json: false, gate: false, pending: false, includeSubAgents: false };
+  const o = { json: false, gate: false, pending: false, includeSubAgents: false, transcripts: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') o.json = true;
     else if (a === '--gate') o.gate = true;
     else if (a === '--pending') o.pending = true;
     else if (a === '--include-sub-agents') o.includeSubAgents = true; // G6 (LD416)
-    else if (a === '--session' || a === '--log' || a === '--repo' || a === '--test') {
+    else if (a === '--no-transcripts') o.transcripts = false; // R3-10
+    else if (a === '--session' || a === '--log' || a === '--repo' || a === '--test' || a === '--claude-dir') {
       if (i + 1 >= argv.length) return { error: `${a} needs a value` };
-      o[a.slice(2)] = argv[++i];
+      o[a === '--claude-dir' ? 'claudeDir' : a.slice(2)] = argv[++i];
     } else return { error: `unknown argument: ${a}` };
   }
   if (!o.session) return { error: '--session <id> is required' };
@@ -575,7 +711,13 @@ function text(r) {
     out.push('', "Other Slice commits in this span, not judged here (another session's, by its recorded commit run):");
     for (const o of r.others) out.push(`  ${o.sha.slice(0, 7)}  Slice: ${o.slice}  ${o.session ? `session ${o.session}` : 'no recorded commit run made it (--gate cannot pass over it)'}`);
   }
+  out.push('', ...blindText(r));
   return out.join('\n') + '\n';
+}
+
+/** R3-10: the blind spots, last in every text output. */
+function blindText(r) {
+  return ['Blind spots (what this check cannot see):', ...(r.blind_spots || []).map((b) => `  - ${b}`)];
 }
 
 function pendingText(r) {
@@ -591,6 +733,7 @@ function pendingText(r) {
     for (const g of p.gates) out.push(`  gate ${g.gate}: ${fmt(g)}`);
   }
   out.push(`  verdict: ${p.shown ? 'shown: commit' : 'not shown: do not commit'}`);
+  out.push('', ...blindText(r));
   return out.join('\n') + '\n';
 }
 
@@ -614,7 +757,10 @@ function main(argv) {
     process.stderr.write(`leopard-check: no records for session ${o.session} in ${logFile}\n`);
     return 2;
   }
-  const r = check({ rows: log.rows, session: o.session, repo, pending: o.pending ? { test: o.test } : null, includeSubAgents: o.includeSubAgents });
+  // R3-10: the session's sub-agent transcripts, unless --no-transcripts.
+  const claudeDir = path.resolve(o.claudeDir || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'));
+  const transcripts = o.transcripts ? subAgentTranscripts({ claudeDir, session: o.session, rows: log.rows }) : null;
+  const r = check({ rows: log.rows, session: o.session, repo, pending: o.pending ? { test: o.test } : null, includeSubAgents: o.includeSubAgents, transcripts });
   r.unparsed_lines = log.bad;
   process.stdout.write(o.json ? JSON.stringify(r, null, 2) + '\n' : r.pending ? pendingText(r) : text(r));
   if (r.pending) return r.pending.shown ? 0 : 1;
@@ -624,4 +770,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { steps, aloneArgv, check };
+module.exports = { steps, aloneArgv, check, subAgentTranscripts, blindSpots };

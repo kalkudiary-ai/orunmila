@@ -4968,6 +4968,14 @@ MUTANTS.push(
     from: '    const admission = admissions && (ADMISSION_RE.test(masked) || OPENING_HEDGE_RE.test(sentence));', to: '    const admission = admissions && (ADMISSION_RE.test(masked) || OPENING_HEDGE_RE.test(sentence) || /\\bneither\\b/i.test(masked));', fails: ['G5 (LD416)'] },
 );
 
+// W5 (fix round 3, R3-D23): the turn's thinking text is kept only redacted, and a sub-agent's lines are not the turn's.
+MUTANTS.push(
+  { id: 'W5-1 the thinking text is kept as the transcript holds it, unredacted', file: 'src/capture/core.js', test: 'test/transcript.js',
+    from: "fs.writeFileSync(slot, redactString(b.thinking_texts.join('\\n\\n---\\n\\n')).text + '\\n', { mode: 0o600 });", to: "fs.writeFileSync(slot, b.thinking_texts.join('\\n\\n---\\n\\n') + '\\n', { mode: 0o600 });", fails: ['W5: with ORUNMILA_TURN_BLOCKS=1'] },
+  { id: "W5-2 a sub-agent's lines count as the turn's", file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: "filter((l) => typeof l === 'object' && l.isSidechain !== true)", to: "filter((l) => typeof l === 'object')", fails: ['W5: turnBlocks counts'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

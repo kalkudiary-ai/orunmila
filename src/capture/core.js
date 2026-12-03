@@ -324,6 +324,35 @@ function handlePostTool(payload, adapter) {
 }
 
 /**
+ * W5 (fix round 3, R3-D23), OFF BY DEFAULT: with ORUNMILA_TURN_BLOCKS=1 the claim names what the transcript holds of
+ * the turn besides its text (`turn_blocks`: thinking blocks, those with text, tool calls, tool results, calls with no
+ * result yet; `read_at: 'stop'`, since at the Stop hook the transcript can still lag the turn, N10, so each count is a
+ * floor). With ORUNMILA_KEEP_THINKING=1 the counts too, and the thinking text, redacted whole, kept beside the log in the
+ * session's owner-only output folder (`thinking_path` names the file); never in the log itself. Off, the claim is as
+ * before and the transcript is not read here. Off because both read the whole transcript at every Stop (Claude Code's
+ * Stop never reads it otherwise), and thinking text can hold what tool results hold (SECURITY.md).
+ */
+function turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript) {
+  const keep = process.env.ORUNMILA_KEEP_THINKING === '1';
+  if (!keep && process.env.ORUNMILA_TURN_BLOCKS !== '1') return;
+  try {
+    const read = typeof transcript.turnBlocks === 'function' ? transcript.turnBlocks : defaultTranscript.turnBlocks;
+    const b = read(transcriptPath);
+    if (!b) return;
+    claim.turn_blocks = { thinking: b.thinking, thinking_with_text: b.thinking_with_text, tool_uses: b.tool_uses, tool_results: b.tool_results, without_result: b.without_result.length, read_at: 'stop' };
+    if (keep && b.thinking_texts.length) {
+      const dir = path.join(dataDir(), 'output', sessionId || 'unknown');
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const slot = path.join(dir, `thinking-${encodeURIComponent(turn)}.txt`);
+      fs.writeFileSync(slot, redactString(b.thinking_texts.join('\n\n---\n\n')).text + '\n', { mode: 0o600 });
+      claim.thinking_path = slot;
+    }
+  } catch {
+    /* observe-only: the claim is still written without them */
+  }
+}
+
+/**
  * stop phase: the turn is finished, so the agent's claim text exists for the
  * first time. Log the claim, backfill the prompt if the prompt hook never fired,
  * mark the turn end, reconcile, and return the rendered report for the caller to
@@ -348,6 +377,7 @@ function handleStop(payload, adapter) {
   } else {
     claim.text = payload.claim || payload.response || transcript.lastAssistantText(transcriptPath);
   }
+  turnBlocksOnto(claim, sessionId, turn, transcriptPath, transcript);
   append(claim);
 
   const existingPrompt = readTurn(sessionId, turn).find((e) => e.type === TYPES.USER_PROMPT);

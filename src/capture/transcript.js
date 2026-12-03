@@ -104,4 +104,59 @@ function lastUserText(transcriptPath) {
   return '';
 }
 
-module.exports = { readLines, normalize, lastAssistantText, lastUserText };
+/**
+ * W5 (fix round 3, R3-D23): what the transcript holds of the last turn besides its text: each thinking block (its text
+ * where the transcript keeps it; a redacted one, or one whose text is empty, has none), each tool call, and whether its
+ * result came back. The turn is every line after the last prompt from a person (a user line with text and no tool
+ * result); a sub-agent's lines (isSidechain) are not the turn's. Field names are Claude Code's (message.content blocks:
+ * thinking, redacted_thinking, tool_use, tool_result); another agent's transcript gives zero counts, not an error.
+ *   turnBlocks(transcriptPath) -> { thinking, thinking_with_text, thinking_texts: [string], tool_uses, tool_results,
+ *                                   without_result: [tool_use ids] } | null (no transcript, or no prompt in it)
+ * The texts are returned raw: the caller redacts them before anything is kept (src/capture/core.js).
+ */
+function blocksOf(line) {
+  const c = line.message && line.message.content !== undefined ? line.message.content : line.content;
+  return Array.isArray(c) ? c.filter((b) => b && typeof b === 'object') : [];
+}
+function roleOf(line) {
+  if (line.message && typeof line.message.role === 'string') return line.message.role;
+  if (typeof line.role === 'string') return line.role;
+  return line.type;
+}
+function isPersonPrompt(line) {
+  if (roleOf(line) !== 'user') return false;
+  const c = line.message && line.message.content !== undefined ? line.message.content : line.content;
+  if (typeof c === 'string') return c.trim() !== '';
+  const bs = blocksOf(line);
+  return bs.some((b) => b.type === 'text') && !bs.some((b) => b.type === 'tool_result');
+}
+function turnBlocks(transcriptPath) {
+  const lines = readLines(transcriptPath).filter((l) => typeof l === 'object' && l.isSidechain !== true);
+  let start = -1;
+  for (let i = lines.length - 1; i >= 0 && start === -1; i--) if (isPersonPrompt(lines[i])) start = i;
+  if (start === -1) return null;
+  const out = { thinking: 0, thinking_with_text: 0, thinking_texts: [], tool_uses: 0, tool_results: 0, without_result: [] };
+  const uses = [];
+  const results = new Set();
+  for (const line of lines.slice(start + 1)) {
+    for (const b of blocksOf(line)) {
+      if (b.type === 'thinking' || b.type === 'redacted_thinking') {
+        out.thinking++;
+        if (b.type === 'thinking' && typeof b.thinking === 'string' && b.thinking.trim()) {
+          out.thinking_with_text++;
+          out.thinking_texts.push(b.thinking);
+        }
+      } else if (b.type === 'tool_use') {
+        out.tool_uses++;
+        if (typeof b.id === 'string') uses.push(b.id);
+      } else if (b.type === 'tool_result') {
+        out.tool_results++;
+        if (typeof b.tool_use_id === 'string') results.add(b.tool_use_id);
+      }
+    }
+  }
+  out.without_result = uses.filter((id) => !results.has(id));
+  return out;
+}
+
+module.exports = { readLines, normalize, lastAssistantText, lastUserText, turnBlocks };

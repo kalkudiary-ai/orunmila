@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -104,7 +104,7 @@
  * running: its hold ends, its group settles, and it takes no later children. A mark for a settled group (in its
  * grace) joins it and opens it again, its timer restarted: the grace is there
  * for a slow source's marks of the same event. A sealed group is never
- * reopened (rule 8, slice S6). Ticks only move time.
+ * reopened (rule 8, slice S6). Ticks only move time; so do the Sentinel's own watch rows (W1, fix round 3).
  *
  * Net change (station 4, slice N2, LD171; lines 381-390): the intake writes a
  * `fingerprinted` mark when a group settles (source process; detail.exists, and
@@ -212,6 +212,7 @@ const { concurrent } = require('../intake/overlap');
 const { claimsOf, mentionsOf } = require('../corroborate/claims');
 const { isTestRun } = require('../../laws/facts');
 const { hasUnguardedPipe } = require('../../laws/evaluate');
+const { isRow: isWatchRow } = require('../watch/proof');
 
 const NS_PER_MS = 1000000n;
 const DISK = new Set(['created', 'modified', 'deleted', 'renamed']);
@@ -309,7 +310,18 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   // Q42 (LD328): the extra folders outside the project the session's Sentinel watched (the header's), so an outside file
   // there with no Sentinel mark is saw_nothing, not out_of_scope; a header without the field watched none.
   const watchExtra = Array.isArray(config.watch_extra) ? config.watch_extra.filter((x) => typeof x === 'string' && x) : [];
-  const inWatchedExtra = (p) => typeof p === 'string' && watchExtra.some((x) => p === x || p.startsWith(x.endsWith('/') ? x : x + '/'));
+  // W2 (fix round 3): the folders the Sentinel's own rows say it watched beyond the project (followed, memory, extra),
+  // each for the times between its started and exited rows; a followed folder is that folder's own files only.
+  const followed = []; // { root (with /), folder: bool, from, to | null }
+  const fwd = (p) => String(p).replace(/\\/g, '/');
+  const fk = (p) => (ci === true ? p.toLowerCase() : p);
+  function rowWatch(m) {
+    const r = fk(fwd(m.detail.root)).replace(/(.)\/+$/, '$1');
+    if (m.says === 'exited') for (const f of followed) if (f.root === r && f.to === null) f.to = BigInt(m.mono_ns);
+    if (m.says === 'started' && m.detail.watched_as !== 'project') followed.push({ root: r, folder: m.detail.watched_as === 'followed', from: BigInt(m.mono_ns), to: null });
+  }
+  const inFollowed = (abs, t) => followed.some((f) => f.from <= t && (f.to === null || t <= f.to) && (f.folder ? path.posix.dirname(fk(abs)) === f.root : fk(abs) === f.root || fk(abs).startsWith(f.root + '/')));
+  const inWatchedExtra = (p, t = null) => typeof p === 'string' && (watchExtra.some((x) => p === x || p.startsWith(x.endsWith('/') ? x : x + '/')) || (t !== null && inFollowed(p, t)));
   const due = []; // L1b: the paths of settled file changes due a fingerprint, in the order they settled
   let sweepKey = null; // K2: the key of the closeout sweep's own group, once it has begun
   const awaiting = []; // K7 (LD216): phantom file claims waiting for the closeout's rescan, each { make, path }
@@ -375,8 +387,9 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
     const disk = ((g.key.startsWith('file:') || g.key.startsWith('dirchange:')) && g.says.some((v) => DISK.has(v))) || Boolean(g.missed);
     if (name === 'sentinel') {
       if (!disk) return { status: 'out_of_scope', scope: 'not_a_disk_event' };
-      if (g.target && g.target.outside && !inWatchedExtra(g.target.path)) return { status: 'out_of_scope', scope: 'outside_root' };
-      if (g.target && isIgnored(g.target.path, exclusions)) return { status: 'out_of_scope', scope: 'excluded' };
+      if (g.target && g.target.outside && !inWatchedExtra(g.target.path, g.first)) return { status: 'out_of_scope', scope: 'outside_root' };
+      // W2: a folder skipped by design that the rows say was followed, at this group's time, is watched.
+      if (g.target && isIgnored(g.target.path, exclusions) && !(root && !g.target.outside && inFollowed(fwd(root).replace(/\/+$/, '') + '/' + g.target.path, g.first))) return { status: 'out_of_scope', scope: 'excluded' };
     }
     if (gaps.some((x) => (x.who === 'both' || x.who === name) && x.from <= g.last && x.to >= g.first)) return { status: 'down' };
     return { status: 'saw_nothing' };
@@ -839,6 +852,10 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
       unknownPaths.clear();
     }
     if (m.says === 'tick') return out;
+    if (isWatchRow(m)) {
+      rowWatch(m); // W2: which folders beyond the project were watched, and when
+      return out; // W1 (fix round 3): the Sentinel's own watch rows move time, as ticks do, and are no event
+    }
     let key = keyOf(m);
     let target = m.target;
     let real = true;

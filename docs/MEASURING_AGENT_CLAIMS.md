@@ -184,7 +184,7 @@ you didn't.
 ## Reproduce any of this
 
 ```bash
-git clone https://github.com/kalkudiary-ai/orunmila.git
+git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 
 npm run accuracy          # detection accuracy, glove completeness, phantom precision
@@ -239,4 +239,4 @@ entirely on your machine. No internet call does its work: the one call it makes
 asks the npm registry for a newer Orunmila, at most once a day after `orunmila
 install`, sending only the package's name (`orunmila install --without-updates`
 turns it off). The pages it renders load nothing from the network.
-[github.com/kalkudiary-ai/orunmila](https://github.com/kalkudiary-ai/orunmila)
+[github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila)

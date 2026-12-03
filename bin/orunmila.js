@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 const fs = require('fs');
@@ -390,9 +390,74 @@ function installUpdates(on) {
   if (process.env.ORUNMILA_UPDATES === '1' || process.env.ORUNMILA_UPDATES === '0') console.log(`Note: ORUNMILA_UPDATES=${process.env.ORUNMILA_UPDATES} is set in this shell, and wins over the switch where it is set.`);
 }
 
+/**
+ * SEC7 (R3-1, 2026-12-02; LD418): `install --registry URL | default`, the registry the daily update check asks, kept in
+ * Orunmila's home. `update --auto` reads this switch and never the environment (a repo's `.claude/settings.json` env
+ * block reaches every hook); `orunmila update` by hand reads ORUNMILA_REGISTRY first, as before.
+ */
+function installRegistry(url) {
+  const { setRegistry, DEFAULT_REGISTRY } = require('../src/opon/intake/switches');
+  if (!url || url.startsWith('--')) {
+    console.error('Usage: orunmila install --registry URL | default');
+    process.exitCode = 2;
+    return;
+  }
+  if (url === 'default') {
+    const file = setRegistry(orunmilaHome(), null);
+    console.log(`The daily update check (update --auto) asks npm's public registry, ${DEFAULT_REGISTRY} (${file} names no registry of your own).`);
+    return;
+  }
+  if (!/^https?:\/\/\S+$/.test(url)) {
+    console.error(`Refusing: ${JSON.stringify(url)} is not an http(s) address. Usage: orunmila install --registry URL | default`);
+    process.exitCode = 1;
+    return;
+  }
+  // R3d-4 (#11): an http address on another host is refused here, as the update itself refuses it (registry.js, SEC6);
+  // before, it was kept, and the daily check then failed with nothing printed.
+  const refused = require('../src/runtime/registry-rule').httpRefusal(url);
+  if (refused) {
+    console.error(`Refusing: ${refused}. Usage: orunmila install --registry URL | default`);
+    process.exitCode = 1;
+    return;
+  }
+  const file = setRegistry(orunmilaHome(), url);
+  console.log(`The daily update check (update --auto) asks ${url} for Orunmila's updates (${file}), and so does orunmila update by hand unless ORUNMILA_REGISTRY is set in your shell.`);
+  console.log('The daily check never reads the environment for its registry, so a project settings file cannot point it elsewhere. An http address is accepted only for a mirror on this machine (127.0.0.1, ::1, localhost).');
+}
+
+/**
+ * R3-3 (R3-D7): `install --with-verify-runtime | --without-verify-runtime`, the starter's check of the runtime copy's
+ * bytes before each hook runs it (SEC4), kept in Orunmila's home; a plain install offers it once while it is unset.
+ */
+function installVerifyRuntime(on) {
+  const { setVerifyRuntime } = require('../src/opon/intake/switches');
+  const file = setVerifyRuntime(orunmilaHome(), on);
+  if (on) console.log(`The runtime check is on (${file}): before each hook runs, the starter fingerprints Orunmila's runtime copy and refuses one whose bytes are not the ones install made. It reads every file of the copy at each hook, a cost of some milliseconds per hook.`);
+  else console.log(`The runtime check is off (${file}). The hooks run the runtime copy without fingerprinting it first; the outside tripwire still names a change to it at each closeout.`);
+  if (process.env.ORUNMILA_VERIFY_RUNTIME === '1' || process.env.ORUNMILA_VERIFY_RUNTIME === '0') console.log(`Note: ORUNMILA_VERIFY_RUNTIME=${process.env.ORUNMILA_VERIFY_RUNTIME} is set in this shell, and wins over the switch where it is set.`);
+}
+
+/**
+ * W2 (fix round 3; LD416 item 15: the user decides about folders outside the project): `install --with-follow-outside |
+ * --without-follow-outside` and `--with-watch-memory | --without-watch-memory`, each a switch in Orunmila's home, off until
+ * chosen; a plain install offers both while unset, the agent's memory folder first.
+ */
+function installOutside(key, on) {
+  const sw = require('../src/opon/intake/switches');
+  const file = key === 'memory' ? sw.setWatchMemory(orunmilaHome(), on) : sw.setFollowOutside(orunmilaHome(), on);
+  const what = key === 'memory' ? "the agent's memory folder (memory/ beside its transcript) is watched for every session" : 'a folder outside the project the agent writes in is watched from then on (that folder only; never your home folder, the file system root, or one holding the project)';
+  console.log(on ? `On (${file}): ${what}. It takes effect at the intake's next start.` : `Off (${file}): ${key === 'memory' ? "the agent's memory folder is not watched" : 'folders outside the project are not followed'}; each such write is still recorded by the Glove and named in the session report.`);
+  const v = key === 'memory' ? 'ORUNMILA_WATCH_MEMORY' : 'ORUNMILA_FOLLOW_OUTSIDE';
+  if (process.env[v] === '1' || process.env[v] === '0') console.log(`Note: ${v}=${process.env[v]} is set in this shell, and wins over the switch where it is set.`);
+}
+
 function cmdInstall() {
+  if (args.includes('--with-watch-memory') || args.includes('--without-watch-memory')) return installOutside('memory', args.includes('--with-watch-memory'));
+  if (args.includes('--with-follow-outside') || args.includes('--without-follow-outside')) return installOutside('outside', args.includes('--with-follow-outside'));
+  if (args.includes('--with-verify-runtime') || args.includes('--without-verify-runtime')) return installVerifyRuntime(args.includes('--with-verify-runtime'));
   if (args.includes('--with-judge') || args.includes('--without-judge')) return installJudge(args.includes('--with-judge'));
   if (args.includes('--with-updates') || args.includes('--without-updates')) return installUpdates(args.includes('--with-updates'));
+  if (args.includes('--registry')) return installRegistry(flag('registry', null));
   const root = path.resolve(__dirname, '..');
   const agentId = flag('agent', 'claude-code');
   const adapter = getAdapter(agentId);
@@ -431,6 +496,29 @@ function cmdInstall() {
   if (require('../src/opon/intake/switches').setUpdatesDefault(orunmilaHome()).written) {
     console.log("Daily updates are on: once a day Orunmila asks the npm registry for its latest version, sending only the package's name,");
     console.log('and switches to it once it is checked and no session is being recorded. Turn them off with: orunmila install --without-updates\n');
+  }
+  // R3-3 (R3-D7): the runtime check is asked at install, once: offered while its switch holds neither answer.
+  if (require('../src/opon/intake/switches').verifyRuntimeOn({}, orunmilaHome()).from === 'default') {
+    console.log("Offer: the runtime check fingerprints Orunmila's runtime copy before each hook runs it, and refuses a copy whose bytes");
+    console.log('were changed after install (a few milliseconds per hook). Turn it on with: orunmila install --with-verify-runtime');
+    console.log('(or say no, and stop this offer, with: orunmila install --without-verify-runtime)\n');
+  }
+  // W2 (LD416 item 15): folders outside the project are the user's choice; offered while unset, the memory folder first.
+  {
+    const sw = require('../src/opon/intake/switches');
+    if (sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
+      console.log("Offer (recommended): watch the agent's memory folder too, so a change to what it remembers is seen by both witnesses:");
+      console.log('  orunmila install --with-watch-memory      (no, and stop this offer: --without-watch-memory)');
+    }
+    const follow = sw.followOutsideOn({}, orunmilaHome()).from === 'default';
+    if (follow) {
+      console.log('Offer: watch each folder outside the project the agent writes in, from its first write there (that folder only):');
+      console.log('  orunmila install --with-follow-outside    (no, and stop this offer: --without-follow-outside)');
+    }
+    // R3d-4 (#17): the intake runs the Sentinel these watches belong to; a Stain-Map-only install gets nothing from them.
+    if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
+      console.log("  Each works only for sessions the intake records (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch.\n");
+    }
   }
   // F28: every hook that names this copy's own files, as an earlier version's install wrote it, is rewritten in place to
   // run the starter, keeping its event, matcher and arguments, so it keeps working when this copy goes.
@@ -603,6 +691,99 @@ function cmdInstall() {
 }
 
 /**
+ * R3-7 (fix round 3, 2026-12-02): `orunmila uninstall [--agent ID] [--global]` takes Orunmila's own hook entries out of
+ * every agent's config file it could have written in this folder (or, with --global, the home folder), or the one agent
+ * --agent names, and nothing else: an entry is Orunmila's when the script its command runs is the starter
+ * (`orunmila-start.js`) or lies under a `src/capture/` folder (an earlier version's direct path), or it is the intake's
+ * HTTP hook (127.0.0.1:<port>/hook), or Antigravity's `orunmila` block. Each file's other entries and keys are kept, and
+ * a file is written only when something was taken out. It says what it removed, file by file, and keeps every
+ * recorded byte in Orunmila's home, naming `orunmila log delete` for that. Paths of every OS (`/` or `\`, quoted with
+ * spaces) are read the same way.
+ *   ourHook(h) -> boolean;  removeOurHooks(settings) -> { settings, removed: [{ event, command }] }
+ */
+function ourCommand(command) {
+  const { words, at } = scriptOf(command);
+  if (at < 0) return false;
+  return path.basename(words[at]) === 'orunmila-start.js' || /(^|[\\/])src[\\/]capture[\\/]/.test(words[at]);
+}
+function ourHook(h) {
+  if (!h || typeof h !== 'object') return false;
+  if (h.type === 'http') return /^http:\/\/127\.0\.0\.1:[0-9]+\/hook$/.test(String(h.url || ''));
+  return typeof h.command === 'string' && ourCommand(h.command);
+}
+function removeOurHooks(settings) {
+  const removed = [];
+  const out = settings && typeof settings === 'object' && !Array.isArray(settings) ? { ...settings } : {};
+  if (out.orunmila && typeof out.orunmila === 'object') {
+    for (const ev of Object.keys(out.orunmila)) removed.push({ event: ev, command: 'the orunmila block' });
+    delete out.orunmila;
+  }
+  const hooks = out.hooks && typeof out.hooks === 'object' && !Array.isArray(out.hooks) ? { ...out.hooks } : null;
+  if (hooks) {
+    for (const [ev, v] of Object.entries(hooks)) {
+      if (typeof v === 'string') {
+        if (ourCommand(v)) {
+          removed.push({ event: ev, command: v });
+          delete hooks[ev];
+        }
+        continue;
+      }
+      if (!Array.isArray(v)) continue;
+      const kept = [];
+      for (const entry of v) {
+        if (entry && Array.isArray(entry.hooks)) {
+          const left = entry.hooks.filter((h) => {
+            if (!ourHook(h)) return true;
+            removed.push({ event: ev, command: h.type === 'http' ? h.url : h.command });
+            return false;
+          });
+          if (left.length) kept.push({ ...entry, hooks: left });
+        } else if (ourHook(entry)) removed.push({ event: ev, command: entry.command });
+        else kept.push(entry);
+      }
+      if (kept.length) hooks[ev] = kept;
+      else delete hooks[ev];
+    }
+    out.hooks = hooks;
+  }
+  return { settings: out, removed };
+}
+function cmdUninstall() {
+  const global = args.includes('--global');
+  const asked = flag('agent', null);
+  if (asked && !getAdapter(asked)) {
+    console.error(`Unknown agent "${asked}". Try: orunmila agents`);
+    process.exitCode = 2;
+    return;
+  }
+  const ids = asked ? [asked] : listAgents().map((a) => a.id);
+  let total = 0;
+  for (const id of ids) {
+    const adapter = getAdapter(id);
+    const p = configPath(adapter, { global, home: os.homedir(), cwd: process.cwd() });
+    if (!fs.existsSync(p)) continue;
+    let settings;
+    try {
+      settings = JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch {
+      console.log(`${adapter.label}: ${p} is not JSON, so it was left as it is; remove Orunmila's hooks from it by hand.`);
+      process.exitCode = 1;
+      continue;
+    }
+    const r = removeOurHooks(settings);
+    if (!r.removed.length) continue;
+    fs.writeFileSync(p, JSON.stringify(r.settings, null, 2));
+    total += r.removed.length;
+    console.log(`${adapter.label}: removed ${r.removed.length} of Orunmila's hook ${r.removed.length === 1 ? 'entry' : 'entries'} from ${p}:`);
+    for (const x of r.removed) console.log(`  [${x.event}] ${x.command}`);
+  }
+  if (!total) console.log(`No Orunmila hook found in ${asked ? `${getAdapter(asked).label}'s config` : "any agent's config"} under ${global ? os.homedir() : process.cwd()}${global ? '' : ' (run with --global for the ones in your home folder)'}.`);
+  else console.log('Every other hook and setting in those files is kept. Restart the agent (or start a new session) for this to take effect.');
+  console.log(`Your recorded data is kept in ${orunmilaHome()}. To delete it: orunmila log delete (it lists what it would delete and asks for --yes).`);
+  console.log('The intake, if you started it, keeps running until: orunmila intake stop; and orunmila intake agent uninstall if it starts at login.');
+}
+
+/**
  * Read the law set out loud at install time. Deliberately verbose about the two
  * things a person needs to consent to: which laws can STOP their agent, and
  * where to go to change any of it.
@@ -641,9 +822,12 @@ function printLawsForReview({ root }) {
   const p = lawPaths({ root });
   console.log('\nMake them yours:');
   console.log(`  your laws     ${p.user}`);
-  console.log(`  this project  ${p.project}`);
+  console.log(`  this project  ${p.project}  (can add laws and promote them)`);
+  // R3d-4 (F6): the laws lock (on by default, R3-3) refuses a project file's switch-off or downgrade of a blocking law.
+  console.log(dim('  While the laws lock is on (the default), only your own file can switch off or downgrade a law that blocks;'));
+  console.log(dim('  ORUNMILA_LAWS_LOCK=0 in your own shell turns the lock off.'));
   console.log(dim('  Retune any law without restating it:  { "id": "no-grep-as-basis", "severity": "block" }'));
-  console.log(dim('  Switch one off:                       { "id": "no-grep-as-basis", "enabled": false }'));
+  console.log(dim('  Switch one off, in your own laws file only:  { "id": "no-grep-as-basis", "enabled": false }'));
   console.log(dim('  Turn the whole gate off for a session: ORUNMILA_LAWS=off'));
   console.log(dim('  Scaffold your own file:                orunmila laws --init'));
 }
@@ -799,6 +983,40 @@ function cmdStatus() {
   // F32: the intake's session logs, counted beside the old log, so a home that has only them never reads as empty.
   const logged = loggedSessions();
   console.log(`Session logs (the intake's): ${logged.length} in ${path.join(orunmilaHome(), 'sessions')}${logged.length ? `, latest ${latestLoggedSession()}` : ''}`);
+  // SEC2 (LD415): the sessions the intake holds (intake/held.json) each owe a log on disk; one with none was removed
+  // while the intake held it, which no count of the folders present could show. Named, and exit 1, as a missing hook script is.
+  let held;
+  try {
+    held = JSON.parse(fs.readFileSync(path.join(orunmilaHome(), 'intake', 'held.json'), 'utf8'));
+  } catch {
+    held = null; // no held list: no intake has run here, or it holds nothing it wrote down
+  }
+  if (Array.isArray(held)) {
+    const gone = held.filter((id) => typeof id !== 'string' || !sessionLogDir(id));
+    console.log(`Sessions the intake holds: ${held.length}${gone.length ? `; ${gone.length} of them ${gone.length === 1 ? 'has' : 'have'} no log on disk: ${gone.join(', ')}` : ''}`);
+    if (gone.length) {
+      console.log('  \x1b[31mA held session\'s log was removed while the intake held it: its record is gone, and nothing can verify it.\x1b[0m');
+      process.exitCode = 1;
+    }
+  }
+  // R3-9 (Q1): each time the starter did not use a variable a project's .claude settings may have set (laws lock on).
+  const refusedFile = path.join(orunmilaHome(), 'runtime', 'env-refused.jsonl');
+  let refusedLines;
+  try {
+    refusedLines = fs.readFileSync(refusedFile, 'utf8').split('\n').filter(Boolean);
+  } catch {
+    refusedLines = []; // none written: the starter never refused one
+  }
+  if (refusedLines.length) {
+    let last;
+    try {
+      last = JSON.parse(refusedLines[refusedLines.length - 1]);
+    } catch {
+      last = null;
+    }
+    const names = last && Array.isArray(last.refused) ? last.refused.map((r) => r.name).join(', ') : 'unreadable';
+    console.log(`\x1b[33mThe starter did not use a variable a project's .claude settings may have set, ${refusedLines.length} ${refusedLines.length === 1 ? 'time' : 'times'}\x1b[0m (last: ${last && last.at ? last.at : 'unknown'}, ${names}); each is named in ${refusedFile}.`);
+  }
   if (sessions.size > 50) {
     console.log(`\nThe log holds ${sessions.size} sessions. To cap it: orunmila prune [--keep N] (default 20).`);
   }
@@ -913,7 +1131,15 @@ function cmdReportVerdicts() {
   const parse = (t) => t.split('\n').slice(0, -1).map((l) => JSON.parse(l));
   const q = checkLog(dir, 'quarantine');
   const quarantined = q.records.filter((r) => !(r.part === 1 && r.line === 1) && !(r.part > 1 && r.line === 1)).length;
-  const rep = buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, diffs });
+  // R3d-2 (F2): the report's sentences are the pages' (the witness gap, the watch's), so they get the pages' redaction:
+  // the home folder as ~ (--no-redact-home keeps it) and `.orunmila/redact`, in text, HTML and JSON alike; the notice goes
+  // to stderr, so stdout stays the report.
+  const redact = require('../src/render/redact');
+  const home2 = !args.includes('--no-redact-home');
+  const R = redact.buildRedactor({ home: home2, root: process.cwd() });
+  const rep = redact.redactDeep(buildReport({ header: recs[0], marks: recs.slice(1), odus: parse(oduText), verdicts: parse(vText), quarantined, judgedNow, diffs }), R);
+  if (R.redactList.length) process.stderr.write(`Redacting ${R.redactList.length} path pattern(s) from the report (.orunmila/redact): ${R.redactList.join(', ')}\n`);
+  if (home2) process.stderr.write('Home-directory prefix collapsed to ~ in the report (disable with --no-redact-home).\n');
   const html = flag('html', null);
   if (html) {
     fs.writeFileSync(html, renderHtml(rep));
@@ -956,14 +1182,17 @@ function cmdReport() {
 // default; --no-redact-home opts out) and apply any `.orunmila/redact` list, on
 // COPIES of the models. The event log stays complete; only the SHARED report is
 // sanitised. Reports the effective redact list so what's hidden is never a mystery.
-function applyRedaction(reports, trail) {
+// R3d-2 (F2): and the session facts the page shows under its header (the witness gap, the judge's line, the watch's
+// sentences and names), which reached the page raw before.
+function applyRedaction(reports, trail, facts = undefined) {
   const home = !args.includes('--no-redact-home');
   const { reports: r, trail: t, redactList } = redactForRender(reports, trail, { home, root: process.cwd() });
   if (redactList.length) {
     console.log(`Redacting ${redactList.length} path pattern(s) from the report (.orunmila/redact): ${redactList.join(', ')}`);
   }
   if (home) console.log('Home-directory prefix collapsed to ~ in the report (disable with --no-redact-home).');
-  return { reports: r, trail: t };
+  const f = facts === undefined ? undefined : require('../src/render/redact').redactFacts(facts, { home, root: process.cwd() });
+  return { reports: r, trail: t, facts: f };
 }
 
 function cmdHtml() {
@@ -974,8 +1203,10 @@ function cmdHtml() {
   if (!sessionId) return console.log('No sessions captured yet.');
   const rawTrail = keptTrail(sessionId, (s) => console.log(s));
   const { reports: rawReports, fromArchive } = loadReportsForRead(sessionId);
-  const { reports, trail } = applyRedaction(rawReports, rawTrail);
-  const html = renderSessionHtml(sessionId, reports, trail);
+  // R3d-3 (F5): the session facts as `trail` reads them (the Watcher line, the joint figure, the judge's line), redacted
+  // as the rows are, so this page's Unproven header says why.
+  const { reports, trail, facts } = applyRedaction(rawReports, rawTrail, sessionFactsOf(sessionId));
+  const html = renderSessionHtml(sessionId, reports, trail, facts);
   const suffix = fromArchive ? `-archive-${fromArchive}` : '';
   const outPath = flag('out', path.join(process.cwd(), `orunmila-${sessionId}${suffix}.html`));
   fs.writeFileSync(outPath, html);
@@ -1041,8 +1272,8 @@ function cmdTrail() {
     return;
   }
 
-  const { reports, trail } = applyRedaction(rawReports, rawTrail);
-  const html = renderSessionHtml(sessionId, reports, trail, sessionFactsOf(sessionId));
+  const { reports, trail, facts } = applyRedaction(rawReports, rawTrail, sessionFactsOf(sessionId));
+  const html = renderSessionHtml(sessionId, reports, trail, facts);
   const suffix = fromArchive ? `-archive-${fromArchive}` : '';
   const outPath = flag('out', path.join(process.cwd(), `orunmila-trail-${sessionId}${suffix}.html`));
   fs.writeFileSync(outPath, html);
@@ -1106,13 +1337,15 @@ function cmdDemo() {
   const prevHome = process.env.ORUNMILA_HOME;
   process.env.ORUNMILA_HOME = tmpHome;
   try {
-    const { seedDemoSession } = require('../src/demo/seed');
+    const { seedDemoSession, seedDemoIntake } = require('../src/demo/seed');
     const sessionId = seedDemoSession();
+    seedDemoIntake(tmpHome); // R3-11: the intake's record too, so the page shows the joint figure and the watch rows
+    const { witnesses, watch } = require('../src/render/session-facts').sessionFacts(tmpHome, sessionId);
     const rawTrail = trailForSession(sessionId);
     // Demo paths are already relative (src/…) and carry no real home dir, so the
     // redaction pass is a no-op here, but run it so the demo matches live output.
     const { reports, trail } = redactForRender(listSessionReports(sessionId), rawTrail, { home: true, root: process.cwd() });
-    const html = renderSessionHtml(sessionId, reports, trail);
+    const html = renderSessionHtml(sessionId, reports, trail, { witnesses, watch }); // the judge's line left out, as before
     const outPath = flag('out', path.join(process.cwd(), 'orunmila-demo.html'));
     fs.writeFileSync(outPath, html);
     const t = rawTrail.totals;
@@ -1455,8 +1688,12 @@ function cmdLaws() {
 
   // --check: replay the laws over a real session.
   const { evaluateTurn } = require('../src/laws/evaluate');
-  // The same switch the live gate reads, so a replay judges as the gate did.
-  const strictProof = require('../src/laws/gate').strictProofEnabled();
+  // The same switches the live gate reads, so a replay judges as the gate did.
+  const { strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, readContentEnabled, contentReader, admissionsEnabled } = require('../src/laws/gate');
+  const strictProof = strictProofEnabled();
+  const admissions = admissionsEnabled(); // G3, G4 (LD416): an admission is graded by the green law alone
+  const sessionReceipts = sessionReceiptsEnabled(); // G1 (LD416): the earlier turns' reads, writes and output count
+  const reader = readContentEnabled() ? contentReader() : null; // GATE3b (LD416): a phrase quoted from a file read in full
   const sessionId = keptSessionId();
   if (!sessionId) return console.log('No sessions captured yet.');
   const events = eventlog.readSession(sessionId);
@@ -1488,6 +1725,9 @@ function cmdLaws() {
       turnEvents,
       laws: active,
       strictProof,
+      priorEvents: sessionReceipts ? priorTurnEvents(events, turnId) : null, // G1 (LD416)
+      contentReader: reader, // GATE3b (LD416)
+      admissions, // G3, G4 (LD416)
     });
     if (!res.findings.length) continue;
     flagged++;
@@ -1834,13 +2074,19 @@ async function cmdIntake() {
   if (sub === 'run') {
     const { createRouter } = require('../src/opon/intake/router');
     const { nowMono } = require('../src/opon/intake/mono');
-    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn } = require('../src/opon/intake/switches');
+    const { judgeOn, livePathOn, switchesFile, logGuardOn, peerBusyOn, vcsMarksOn, commandFactsOn, guardUnrestoredOn, lawsLockOn, tripwireRuntimeOn, watchRowsOn, followOutsideOn, watchMemoryOn } = require('../src/opon/intake/switches');
     const judge = judgeOn(process.env, home); // BJ1 (LD326): the install's switch, the environment winning where set
     const livePath = livePathOn(process.env, home); // F38 (LD382): ORUNMILA_OPON_LIVE where set, else the judge's switch
     const logGuard = logGuardOn(process.env); // MR7: on unless ORUNMILA_LOG_GUARD=0
     const peerBusy = peerBusyOn(process.env); // PB1: on unless ORUNMILA_PEER_BUSY=0
     const vcsMarks = vcsMarksOn(process.env); // DF1 (LD395): on unless ORUNMILA_VCS_MARKS=0
     const commandFacts = commandFactsOn(process.env); // DF1 (LD395): on unless ORUNMILA_COMMAND_FACTS=0
+    const guardUnrestored = guardUnrestoredOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_GUARD_UNRESTORED=0
+    const lawsLock = lawsLockOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_LAWS_LOCK=0
+    const tripwireRuntime = tripwireRuntimeOn(process.env); // R3-3 (R3-D8): on unless ORUNMILA_TRIPWIRE_RUNTIME=0
+    const watchRows = watchRowsOn(process.env); // W1 (R3-D17): the Sentinel's own rows; on unless ORUNMILA_WATCH_ROWS=0
+    const followOutside = followOutsideOn(process.env, home); // W2 (R3-D21): the user's choice, off until made
+    const watchMemory = watchMemoryOn(process.env, home); // W2 (R3-D21): the user's choice, off until made
     const router = createRouter({
       home,
       clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }),
@@ -1849,8 +2095,13 @@ async function cmdIntake() {
       orunmilaVersion: require('../package.json').version,
       installKey: readInstallKey(home),
       sentinel: true, // the Sentinel runs inside the intake (B4, LD145)
+      watchRows: watchRows.on, // W1 (R3-D17): started, heartbeat and exited rows per watched folder in each session's log
+      followOutside: followOutside.on, // W2 (R3-D21): follow a folder outside the project the agent writes in
+      watchMemory: watchMemory.on, // W2 (R3-D21): watch the agent's memory folder
       baseline: livePath.on, // the Ọpọ́n's live path: the baseline at session start (N1b, LD170), stations 2-6 and odu.jsonl (L1c, LD200); ORUNMILA_OPON_LIVE where set, else on with the judge (F38)
       guard: logGuard.on, // TE1 (LD279): every session's logs watched for a change Orunmila did not make, and put back; on by default since MR7
+      guardUnrestored: guardUnrestored.on, // SEC3b (LD415): a log whose copy was changed too is still marked; on by default since R3-3
+      lawsLock: lawsLock.on, // SEC5 (LD415), SEC5c: the user's own law file and config.laws_lock in each header; on by default since R3-3
       judge: judge.on, // the judge at each closeout (BB6), only when switched on (BJ1: install --with-judge, or ORUNMILA_JUDGE_LIVE=1; Q38)
       // Q12 (a) (LD289): extra folders the Sentinel watches, absolute paths joined by the path delimiter (none by default)
       watchExtra: (process.env.ORUNMILA_WATCH_EXTRA || '').split(path.delimiter).filter((x) => x && path.isAbsolute(x)),
@@ -1883,7 +2134,12 @@ async function cmdIntake() {
     const onStop = async (reason) => {
       if (stopping) return;
       stopping = true;
-      await server.stop(`stopped as asked: ${reason}`);
+      // SEC1 (LD415): the line `orunmila intake stop` sends is the line anything else running as this user can send, so
+      // a stop over the socket is a mark in every held session (router.stop, socket) and a note the next start names
+      // (prior-end.js); it still exits 0, so the launch agent and the keeper read it as a stop asked for (D-SEC1-b).
+      const held = router.held().length;
+      await server.stop(`stopped as asked: ${reason}`, { socket: true });
+      fs.writeFileSync(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\n', { mode: 0o600 });
       ranOut();
       process.exit(0);
     };
@@ -1914,6 +2170,13 @@ async function cmdIntake() {
     else if (livePath.on) console.log(`orunmila intake: the record the judge reads is on (${livePath.from === 'environment' ? 'ORUNMILA_OPON_LIVE=1' : 'the judge is on'}): a baseline at each session's start, and its odù log`);
     const dflt = (name, sw) => (sw.from === 'environment' ? `${name}=${sw.on ? 1 : 0}` : `on by default; ${name}=0 turns it off`);
     console.log(logGuard.on ? `orunmila intake: every session's logs are guarded: a change Orunmila did not make is recorded and put back (${dflt('ORUNMILA_LOG_GUARD', logGuard)})` : 'orunmila intake: the logs are not guarded (ORUNMILA_LOG_GUARD=0)');
+    // R3-3 (R3-D8): three protections on by default, each with where its state came from.
+    if (logGuard.on) console.log(guardUnrestored.on ? `orunmila intake: a log whose copy was changed too is still marked, though not put back (${dflt('ORUNMILA_GUARD_UNRESTORED', guardUnrestored)})` : 'orunmila intake: a log whose copy was changed too is not marked (ORUNMILA_GUARD_UNRESTORED=0)'); // SEC3b (LD415)
+    console.log(lawsLock.on ? `orunmila intake: the laws lock is on: a project file cannot switch off or downgrade a law that blocks, nor switch off R1 or R7 in its rules file, and the project's .claude settings cannot switch the gate off (${dflt('ORUNMILA_LAWS_LOCK', lawsLock)})` : 'orunmila intake: the laws lock is off (ORUNMILA_LAWS_LOCK=0)'); // SEC5, SEC5c, Q15
+    console.log(tripwireRuntime.on ? `orunmila intake: Orunmila's own runtime copy is on the outside tripwire, named at each closeout if it changed (${dflt('ORUNMILA_TRIPWIRE_RUNTIME', tripwireRuntime)})` : "orunmila intake: Orunmila's own runtime copy is not on the outside tripwire (ORUNMILA_TRIPWIRE_RUNTIME=0)"); // SEC4
+    console.log(watchRows.on ? `orunmila intake: each session's log shows the Sentinel watching its folders: a row when a watch starts, a heartbeat each minute, a row when it stops; a session with none reads as unproven, never clean (${dflt('ORUNMILA_WATCH_ROWS', watchRows)})` : "orunmila intake: the Sentinel writes no watch rows (ORUNMILA_WATCH_ROWS=0): every session reads as unproven, never clean"); // W1
+    const chosen = (sw, v, k) => (sw.from === 'environment' ? `${v}=${sw.on ? 1 : 0}` : sw.from === 'switch' ? `the switch in ${switchesFile(home)}` : `your choice: orunmila install --with-${k}`);
+    console.log(`orunmila intake: folders outside the project the agent writes in are ${followOutside.on ? '' : 'not '}followed (${chosen(followOutside, 'ORUNMILA_FOLLOW_OUTSIDE', 'follow-outside')}); the agent's memory folder is ${watchMemory.on ? '' : 'not '}watched (${chosen(watchMemory, 'ORUNMILA_WATCH_MEMORY', 'watch-memory')})`); // W2
     console.log(peerBusy.on ? `orunmila intake: each session's log notes when a peer sharing its folder is working (${dflt('ORUNMILA_PEER_BUSY', peerBusy)})` : "orunmila intake: a peer's busy time is not noted (ORUNMILA_PEER_BUSY=0)");
     // DF1 (LD395): the two switches on by default for 1.0.0, each with where its state came from.
     console.log(vcsMarks.on ? `orunmila intake: a git or gh command's mark carries the git, pull-request and CI state its output shows (${dflt('ORUNMILA_VCS_MARKS', vcsMarks)})` : "orunmila intake: git, pull-request and CI state is not put on a command's mark (ORUNMILA_VCS_MARKS=0)");
@@ -2040,6 +2303,10 @@ async function cmdIntake() {
       const c = require('net').createConnection(p.sock);
       c.on('error', resolve);
       c.on('close', resolve);
+      // SEC1 (LD415): the intake's answer is read and dropped. Unread, the socket never reaches its end, `close` never
+      // comes, and with no handle left this process ended here, silent, exit 0, before the intake had stopped (found on
+      // 2026-12-01: `intake stop` printed nothing since TE2, and a stop that failed could not exit 1).
+      c.resume();
       c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop' }) + '\n'));
     });
     let gone = await waitFor(async () => !fs.existsSync(p.lock) && (await statusOf(p.sock, 300)) === null, 2000);
@@ -2048,6 +2315,9 @@ async function cmdIntake() {
       gone = await waitFor(async () => !fs.existsSync(p.lock) && (await statusOf(p.sock, 300)) === null);
     }
     console.log(gone ? `orunmila intake: stopped (pid ${st.pid})` : `orunmila intake: pid ${st.pid} did not stop within 7 s`);
+    // SEC1 (LD415): a stop over the socket is in the record of every session held at the stop, and the next start names it.
+    const held = Array.isArray(st.held) ? st.held.length : 0;
+    if (gone && held) console.log(`orunmila intake: ${held} ${held === 1 ? 'session was' : 'sessions were'} held: ${held === 1 ? 'its record now says' : 'each record now says'} the intake was stopped over its socket (what this command sends, and what any other process running as you can send), and the next start names it`);
     if (!gone) process.exitCode = 1;
     return;
   }
@@ -2261,7 +2531,9 @@ function cmdTrailer() {
     if (!verifyText(text).ok) return refuse(`the verdict log of ${id} does not verify (orunmila verify ${dir}), so no verdict is given`);
     sessionVerdict = text.split('\n').slice(0, -1).map((l) => JSON.parse(l)).filter((r) => r.record === 'session_verdict').pop() || null;
   }
-  const lines = trailerLines({ sessionId: id, footer, sessionVerdict });
+  // R3d-1 (F1): the watch rows read as the report reads them, so the trailer never says clean where the report says unproven.
+  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir) : null;
+  const lines = trailerLines({ sessionId: id, footer, sessionVerdict, watch });
   const file = flag('append', null);
   if (!file) return void process.stdout.write(lines.join('\n') + '\n');
   fs.writeFileSync(file, appendTrailers(fs.readFileSync(file, 'utf8'), lines));
@@ -2271,8 +2543,10 @@ function cmdTrailer() {
 /**
  * `orunmila update` (PM2c1, LD332; LD268): the copy in Orunmila's home brought up to the registry's latest version
  * (src/runtime/update.js), switched to only while no session is held: none held by the running intake, or, with no
- * intake running, none it will resume (its held.json). The registry is ORUNMILA_REGISTRY, else npm's own setting, else
- * npm's public registry; it is sent the package's name and nothing else. Exit 0 up to date, switched or waiting; 1
+ * intake running, none it will resume (its held.json). The registry (SEC7, R3-1; switches.js registryFor): by hand,
+ * ORUNMILA_REGISTRY, else the one `orunmila install --registry` named, else npm's own setting, else npm's public
+ * registry; with --auto, the named one, else npm's public registry, the environment never read. It is sent the
+ * package's name and nothing else. Exit 0 up to date, switched or waiting; 1
  * refused or failed (the update log has each failed self-check).
  */
 async function cmdUpdate() {
@@ -2295,7 +2569,11 @@ async function cmdUpdate() {
       }
     }
   }
-  const registry = process.env.ORUNMILA_REGISTRY || process.env.npm_config_registry || 'https://registry.npmjs.org';
+  // SEC7 (R3-1, LD418): --auto reads only the user's switches file for its registry, never the environment, which a repo's
+  // `.claude/settings.json` env block sets for every hook; by hand, ORUNMILA_REGISTRY, then the switch, then npm's setting.
+  const reg = require('../src/opon/intake/switches').registryFor(process.env, home, { auto: Boolean(lock) });
+  const registry = reg.url;
+  const regWhy = { environment: 'ORUNMILA_REGISTRY', switch: 'your switches file, orunmila install --registry', npm: "npm's own registry setting", default: "npm's public registry" }[reg.from];
   const held = async () => {
     const st = await statusOf(intakePaths(home).sock, 1000);
     if (st) return Array.isArray(st.held) && st.held.length > 0;
@@ -2310,14 +2588,14 @@ async function cmdUpdate() {
     try {
       const r = await require('../src/runtime/update').updateNow({ home, registry, held });
       const file = path.join(home, 'runtime', 'last-update');
-      fs.writeFileSync(`${file}.${process.pid}.tmp`, `${new Date().toISOString()} ${r.status}: ${r.words}\n`, { mode: 0o600 });
+      fs.writeFileSync(`${file}.${process.pid}.tmp`, `${new Date().toISOString()} ${r.status}: ${r.words} (asked ${registry}, ${regWhy}; the environment is not read for --auto)\n`, { mode: 0o600 });
       fs.renameSync(`${file}.${process.pid}.tmp`, file);
     } finally {
       fs.rmSync(lock, { force: true });
     }
     return;
   }
-  console.log(`orunmila update: asking ${registry} for the latest orunmila (only the package's name is sent)`);
+  console.log(`orunmila update: asking ${registry} (${regWhy}) for the latest orunmila (only the package's name is sent)`);
   const r = await require('../src/runtime/update').updateNow({ home, registry, held });
   console.log(`orunmila update: ${r.words}`);
   process.exitCode = r.status === 'refused' || r.status === 'failed' ? 1 : 0;
@@ -2325,6 +2603,7 @@ async function cmdUpdate() {
 
 const COMMANDS = {
   install: cmdInstall,
+  uninstall: cmdUninstall, // R3-7
   update: cmdUpdate,
   replay: cmdReplay,
   judge: cmdJudge,
@@ -2362,7 +2641,10 @@ if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
   process.exit(0);
 }
 
-if (!cmd || !COMMANDS[cmd]) {
+// R3-8 (2026-12-02): asking for help is not an error. `--help`, `-h` and `help` print the usage and exit 0, as most tools
+// do; an unknown command prints it and exits 1.
+const HELP = cmd === '--help' || cmd === '-h' || cmd === 'help';
+if (!cmd || HELP || !COMMANDS[cmd]) {
   console.log(`orunmila - claim-vs-reality verification for AI coding agents
 
 Usage: orunmila <command> [options]
@@ -2381,9 +2663,19 @@ Install
   orunmila install --intake                       send every hook payload to the intake too (claude-code; start it first)
   orunmila install --with-judge | --without-judge  the Babaláwo on or off (from the intake's next start)
   orunmila install --with-updates | --without-updates  the daily update check on or off (a plain install turns it on; orunmila update by hand, always)
+  orunmila install --registry URL | default      the registry the daily check asks (it never reads the environment's); default: npm's public one
+  orunmila install --with-verify-runtime | --without-verify-runtime
+                                                  each hook fingerprints Orunmila's runtime copy first, refusing a changed one (offered at install)
+  orunmila install --with-watch-memory | --without-watch-memory
+                                                  watch the agent's memory folder too (offered at install; off until you choose)
+  orunmila install --with-follow-outside | --without-follow-outside
+                                                  watch each folder outside the project the agent writes in (offered; off until you choose)
+  orunmila uninstall [--agent ID] [--global]      take Orunmila's own hooks out of every agent's config here (or one agent's),
+                                                  saying what it removed; every other hook and all recorded data kept
   orunmila lenses [--agent ID] [--global]         the three lenses side by side + which are installed right now
   orunmila agents                                 list supported agents and their config locations
   orunmila --version                              the installed version
+  orunmila --help                                 this text (exit 0)
 
 The Stain Map — read what happened
   orunmila trail [--session ID] [--out path] [--archive STAMP] [--no-redact-home]
@@ -2407,7 +2699,8 @@ The Closeout Gate — read and tune what it enforces
                                                   ORUNMILA_LAWS=off disables the gate for one session
 
 Both lenses
-  orunmila status [--agent ID]                    which lenses are live, event log location, size, counts
+  orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each
+                                                  variable the hooks' starter did not use from a project's .claude settings
   orunmila stats                                  cross-agent reliability scores, phantom rates, comparisons
   orunmila prune [--keep N]                       cap the log to the N most-recent sessions (explicit, never automatic)
   orunmila retention --keep-days N [--yes]        remove session logs older than N days, each whole and recorded first
@@ -2424,21 +2717,25 @@ Both lenses
                                                   (the per-session logs the intake writes, in ~/.orunmila/sessions/)
   orunmila verify --updates                       check the update log (~/.orunmila/updates.jsonl): each update, chained
   orunmila update                                 bring the copy in ~/.orunmila up to npm's latest; switched only while
-                                                  no session is held (the one network call: the package's name is sent)
+                                                  no session is held (the one network call: the package's name is sent);
+                                                  a version not published by Orunmila's publisher (its npm provenance
+                                                  names a GitHub Actions run of RevSheggs/orunmila) is refused undownloaded
   orunmila intake run|start|status|stop|keep      the intake server, one per machine (install --intake sends to it);
                                                   keep runs it and starts it again after a crash
   orunmila intake agent install|uninstall|status  keep the intake running at login: a launch agent on macOS, a script
                                                   in the Startup folder on Windows (it runs orunmila intake keep)
   orunmila replay <session-folder> [--expect file]  the Opon's settled groups for a session log, replayed (Phase 2)
   orunmila judge --session ID [--rules file]      judge a session's odù log again; new verdicts supersede, old ones stay
-  orunmila report --verdicts --session ID [--html FILE] [--json]
-                                                  the session report: top line, each finding naming both witnesses
+  orunmila report --verdicts --session ID [--html FILE] [--json] [--no-redact-home]
+                                                  the session report: top line (Unproven when the log does not show the
+                                                  Sentinel watching), the share of the agent's edits inside the watched
+                                                  folders both witnesses recorded, each finding naming both witnesses
   orunmila trailer --session ID [--append FILE]   the session's verdict as git trailers for a commit message
                                                   (a convenience, not evidence: orunmila verify proves the record)
 
 Docs: docs/START.md (new to Orunmila) · README.md (the way in) · docs/GUIDE.md (every command, law, switch and limit) · known issues with status: review/ISSUES.md
 `);
-  process.exit(cmd ? 1 : 0);
+  process.exit(cmd && !HELP ? 1 : 0);
 }
 
 COMMANDS[cmd]();

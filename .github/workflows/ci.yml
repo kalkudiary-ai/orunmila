@@ -95,8 +95,17 @@ jobs:
   # took for alive; npm test runs that suite outside the gate, so no CI job saw it, and the 1.0.0 release stopped inside
   # npm publish (run 46172084773). Linux is where the release publishes; macOS for the other table reader. Not run on
   # Windows: the release does not publish there, and no process table is read there (the gate's reach line says so).
+  # F45 (LD400): the second 1.0.0 attempt (run 46186236382) stopped on the next suite, test/crash.js, for the same
+  # kind of reason. The first step runs every suite the gate names, unmutated, inside the gate, to its end however many
+  # fail, with what each failure printed (F46: its message, on stdout) and its stderr, so every suite that fails only
+  # inside the gate shows in one run. Run 46239651310 showed one: test/crash.js, a killed intake left a zombie whose
+  # lock refused the restart (F46, LD401).
+  # F47 (LD404): the next attempt (run 46249888824) ran every suite green and stopped on four mutants whose code runs on
+  # macOS only (the launchd plist, ps), each killed on macOS and unkillable on Linux, where the release publishes. Such a
+  # mutant names its platforms; the third step runs the platform-bound mutants here, each where its code runs, and the
+  # gate names the rest as not run on this platform. On Linux that is F46's /proc twin; on macOS the four of that run.
   mutation-gate-self:
-    name: mutation gate, its own suite inside the gate (${{ matrix.os }})
+    name: mutation gate, every suite's baseline and its own mutants inside the gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -109,9 +118,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: The baseline and the gate's own mutants (MG2-MG4)
+      - name: Every suite the gate runs, unmutated, inside the gate
+        run: node scripts/mutation-gate.js --baseline
+      - name: The gate's own mutants (MG2-MG4)
+        if: success() || failure()
         run: |
           node -e "const g = require('./scripts/mutation-gate.js'); process.exit(g.runGate({ mutants: g.MUTANTS.filter((m) => m.test === 'test/mutation-gate.js') }))"
+      - name: The platform-bound mutants (F47), each run where its code runs; the rest named as not run here
+        if: success() || failure()
+        run: node scripts/mutation-gate.js --platform-bound
 
   # The coverage gate (c8 check-coverage in .c8rc.json) and the detection
   # accuracy gate are the two quality bars. They are deterministic on Linux;

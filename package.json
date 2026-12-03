@@ -1,16 +1,16 @@
 {
   "name": "orunmila",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Dye-stains an AI coding agent's session: verifies what it claimed against what it actually did, and shows you the result as a colored map of the codebase.",
   "license": "Apache-2.0",
-  "author": "KALKU DIGITAL SOLUTIONS LIMITED <kalkudiary@gmail.com>",
-  "homepage": "https://github.com/kalkudiary-ai/orunmila#readme",
+  "author": "Olusegun Oluwatosin Ayoade <olusegun@kalku.ai>",
+  "homepage": "https://github.com/RevSheggs/orunmila#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kalkudiary-ai/orunmila.git"
+    "url": "git+https://github.com/RevSheggs/orunmila.git"
   },
   "bugs": {
-    "url": "https://github.com/kalkudiary-ai/orunmila/issues"
+    "url": "https://github.com/RevSheggs/orunmila/issues"
   },
   "keywords": [
     "ai",

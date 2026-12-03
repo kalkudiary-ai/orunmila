@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -96,7 +96,7 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
       opon: createOpon({ sessionId: id, config, baseline, byproducts: Array.isArray(config.byproducts) ? config.byproducts : null, root: header.project_root, others }),
       odu: createOduWriter(header),
       oduLast: null,
-      footed: false,
+      footed: fs.existsSync(path.join(dir, 'footer.json')), // SEC2 (LD415): a closeout footed the logs already (a session reopened after one)
       sources: new Map(),
       refs: new Map(), // MR2 (LD317): each mark's diff_ref by seq, for R27's diffs at the closeout
       due: [],
@@ -317,13 +317,36 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
   }
 
   function writeFooter(st, rec) {
-    const dir = path.dirname(st.file);
     const verdict = writeVerdicts(st);
-    const footer = { schema_version: 1, record: 'session_footer', session_id: st.header.session_id, raw: { seq: rec.seq, hash: rec.hash }, odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict };
+    place(st, { schema_version: 1, record: 'session_footer', session_id: st.header.session_id, raw: { seq: rec.seq, hash: rec.hash }, odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict });
+  }
+
+  /**
+   * SEC2 (LD415): the footer written again at the intake's closing note (a release, or a stop), once a closeout has
+   * footed the logs: the raw line is the note itself, the odù line the odù log's last, the verdict line carried from the
+   * footer on disk (nothing is judged again). So the footer names the last line Orunmila wrote before letting the session
+   * go, and a raw log cut back to an earlier footer's line no longer reads as intact (the red team's A1).
+   */
+  function refoot(st, rec) {
+    const id = st.header.session_id;
+    let prior;
+    try {
+      prior = JSON.parse(fs.readFileSync(path.join(path.dirname(st.file), 'footer.json'), 'utf8'));
+    } catch (e) {
+      error(`the session footer of ${id} could not be written again at the intake's closing note: the footer on disk could not be read (${e.code || e.message})`, { session_id: id });
+      return;
+    }
+    place(st, { ...prior, raw: { seq: rec.seq, hash: rec.hash }, odu: st.on && st.oduLast ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : prior.odu });
+  }
+
+  /** The footer placed whole beside the logs; a failure is in the error log and never stops capture. */
+  function place(st, footer) {
+    const dir = path.dirname(st.file);
     try {
       const tmp = path.join(dir, `footer.json.${process.pid}.tmp`);
       fs.writeFileSync(tmp, canonicalize(footer) + '\n', { mode: 0o600 });
       fs.renameSync(tmp, path.join(dir, 'footer.json'));
+      st.footed = true;
     } catch (e) {
       error(`the session footer of ${st.header.session_id} could not be written: ${e.code || e.message}`, { session_id: st.header.session_id });
     }
@@ -362,7 +385,10 @@ function createLive({ key, clock, receive, error, judge = false, peerBusy = fals
         stop(st, e.message);
       }
     }
-    if (rec.says === 'exited' && rec.source === 'process' && isObject(rec.target) && rec.target.kind === 'process' && rec.target.name === 'closeout') writeFooter(st, rec); // K4
+    if (rec.says === 'exited' && rec.source === 'process' && isObject(rec.target) && rec.target.kind === 'process') {
+      if (rec.target.name === 'closeout') writeFooter(st, rec); // K4
+      else if (rec.target.name === 'intake' && st.footed) refoot(st, rec); // SEC2 (LD415): the intake let the session go
+    }
     // L2: the end of this session, named to each session it was named to.
     if (ended) {
       for (const t of held.values()) if (t !== st && t.others.some((s) => s.id === st.span.id && !s.ended)) receive(overlapMark(t, st));

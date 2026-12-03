@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -34,6 +34,27 @@
  * for grep through Bash, which the capture layer records as a command_run, not
  * a pattern_read — so a grep law that only inspected pattern_read events would
  * miss the ordinary case and quietly pass everything. Both paths are handled.
+ *
+ * Receipts are the turn's own. With `priorEvents` (G1, LD416: the gate passes
+ * the session's earlier turns with ORUNMILA_GATE_SESSION_RECEIPTS=1) the earlier
+ * turns' full and weak receipts join this turn's for the receipt, grep and
+ * absolute laws; their commands never count as this turn's passing, failed or
+ * laundered runs, so a green claim still needs a command in the turn it is
+ * made. Without it, nothing changes.
+ *
+ * A full read's receipt is the file's path and content hash, never its text, so
+ * a phrase quoted from the file can never match it. With `contentReader` (GATE3b,
+ * LD416: the gate passes one with ORUNMILA_GATE_READ_CONTENT=1) a literal or
+ * symbol target no receipt text covers is looked for in the bytes of each file
+ * the turn read in full, opened by its recorded path only while its hash is the
+ * recorded one: what the turn read, nothing else. A path target is never matched
+ * this way. Without it, nothing changes.
+ *
+ * With `admissions` (G3, G4, LD416: ORUNMILA_GATE_ADMISSIONS=1) an assertion
+ * that says what was not checked, or opens as a guess, is graded by the green
+ * law alone (assert-extractor.js ADMISSION_RE): the receipt, grep, absolute and
+ * hedge laws asked for that sentence and must not then flag it. Without it,
+ * nothing changes.
  *
  * ── On honesty ─────────────────────────────────────────────────────────────
  *
@@ -154,7 +175,13 @@ function buildReceipts(turnEvents) {
       const strength = readStrength(e);
       if (strength === 'none') continue;
       const bucket = strength === 'full' ? full : weak;
-      bucket.push({ text: String(e.path || ''), kind: strength === 'full' ? 'read' : 'pattern_read' });
+      const entry = { text: String(e.path || ''), kind: strength === 'full' ? 'read' : 'pattern_read' };
+      // GATE3b (LD416): a full read's path and content hash, so a content reader can open the bytes the turn read.
+      if (strength === 'full' && e.hash && e.path) {
+        entry.path = String(e.path);
+        entry.hash = String(e.hash);
+      }
+      bucket.push(entry);
       continue;
     }
 
@@ -282,11 +309,15 @@ function covers(receiptText, target) {
  * 'full' | 'weak' | 'none' — the best receipt the turn holds for one target.
  * Receipts built from marks (src/opon/gate/receipts.js, B9) also grade a path
  * by the folders listed or searched (`pathGrade`); the better of the two wins.
+ * With `contentReader` (GATE3b, LD416) a literal or symbol found in the bytes of
+ * a file the turn read in full, as the reader gives them, is full.
  */
 function receiptStrength(target, receipts) {
   if (receipts.full.some((r) => covers(r.text, target))) return 'full';
   const byPath = typeof receipts.pathGrade === 'function' && target.kind === 'path' ? receipts.pathGrade(target) : 'none';
   if (byPath === 'full') return 'full';
+  // GATE3b (LD416): never a path target; the reader answers null for bytes that are not what the turn read.
+  if (target.kind !== 'path' && typeof receipts.contentReader === 'function' && receipts.full.some((r) => r.kind === 'read' && r.hash && r.path && covers(receipts.contentReader(r.path, r.hash), target))) return 'full';
   if (receipts.weak.some((r) => covers(r.text, target))) return 'weak';
   return byPath;
 }
@@ -364,6 +395,8 @@ const RULES = {
     return {
       unreceipted_targets: assertion.targets.map((t) => t.raw || t.value),
       receipts_in_turn: receipts.full.length + receipts.weak.length,
+      // G1 (LD416): only when earlier turns were read too, so the finding can say so; absent otherwise.
+      ...(receipts.prior_turns ? { receipts_scope: 'session', prior_turns: receipts.prior_turns } : {}),
     };
   },
 
@@ -450,6 +483,20 @@ function lexicalHits(law, { claimText, promptText, turnEvents }) {
 }
 
 /**
+ * G1 (LD416): this turn's receipts with the earlier turns' full and weak ones
+ * added, and `prior_turns`, the count of earlier turns read. Commands stay this
+ * turn's: a run from an earlier turn never licenses a green claim made now.
+ */
+function withPriorReceipts(receipts, priorEvents) {
+  const prior = buildReceipts(priorEvents);
+  return Object.assign({}, receipts, {
+    full: receipts.full.concat(prior.full),
+    weak: receipts.weak.concat(prior.weak),
+    prior_turns: new Set(priorEvents.map((e) => e.turn_id)).size,
+  });
+}
+
+/**
  * Evaluate every active law against one turn.
  *
  * @param {object}   input
@@ -459,11 +506,22 @@ function lexicalHits(law, { claimText, promptText, turnEvents }) {
  * @param {object[]} input.laws        the resolved, active law set
  * @param {boolean}  input.strictProof only a proof of pass (proof.js) licenses
  *                                     a green claim; the caller reads the switch
+ * @param {object[]} input.priorEvents the session's events from earlier turns
+ *                                     (G1, LD416); their reads, writes and
+ *                                     command output join this turn's receipts
+ * @param {function} input.contentReader (path, hash) => the file's text while its
+ *                                     bytes hash to `hash`, else null (GATE3b,
+ *                                     LD416); a quoted phrase found there is a receipt
+ * @param {boolean}  input.admissions  a sentence that says what was not checked,
+ *                                     or opens as a guess, is graded by the green
+ *                                     law alone (G3, G4, LD416)
  * @returns {{ findings: object[], blocking: object[], assertions: object[] }}
  */
-function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false } = {}) {
-  const receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
-  const assertions = extractAssertions(claimText);
+function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null, admissions = false } = {}) {
+  let receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
+  if (priorEvents && priorEvents.length) receipts = withPriorReceipts(receipts, priorEvents); // G1 (LD416)
+  if (typeof contentReader === 'function') receipts = Object.assign({}, receipts, { contentReader }); // GATE3b (LD416)
+  const assertions = extractAssertions(claimText, { admissions }); // G3, G4 (LD416): marked only with the switch
   const proof = strictProof ? proofOfPass(turnEvents) : null;
   const findings = [];
 
@@ -480,6 +538,8 @@ function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws =
     const rule = RULES[law.rule];
     if (!rule) continue; // schema validation already rejected unknown rules
     for (const assertion of assertions) {
+      // G3, G4 (LD416): an admission is graded by the green law alone, so a green claim beside it still blocks.
+      if (assertion.admission && law.rule !== 'verification_without_command') continue;
       const detail = rule(assertion, receipts, { laws, proof });
       if (detail) findings.push(finding(law, assertion, detail));
     }

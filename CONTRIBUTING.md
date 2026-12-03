@@ -11,7 +11,7 @@ tool does for its users is in the [README](README.md) and the
 ## Your first hour
 
 ```bash
-git clone https://github.com/kalkudiary-ai/orunmila.git
+git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 npm test                        # every suite, each in its own process; needs nothing installed
 node bin/orunmila.js demo       # writes orunmila-demo.html: open it to see what a user sees
@@ -62,7 +62,7 @@ flowchart LR
 | `src/reconcile/` | Claim and request extraction (fixed rules, no model) and the matcher that gives each claim its outcome |
 | `src/trail/` | The complete trail of a session (the glove) and its read-to-write lineage |
 | `src/laws/` | The Closeout Gate: the six laws, how a claim is read, what counts as proof, and the Stop hook's answer |
-| `src/opon/` | The intake (`intake/`), each session's hash-chained logs (`ledger/`), the engine that settles events into groups (`settle/`), and replay |
+| `src/opon/` | The intake (`intake/`), each session's hash-chained logs (`ledger/`), the engine that settles events into groups (`settle/`), whether the Sentinel's watch rows prove it was watching (`watch/`, `src/opon/watch/proof.js`), and replay |
 | `src/babalawo/` | The judge: its rules, its verdicts, the session report |
 | `src/verify/` | The hash chain and the record schemas `orunmila verify` checks |
 | `src/render/` | Every page and report: terminal, HTML, the trail page and its Graph and 3D Map |
@@ -113,7 +113,10 @@ npm run lint          # eslint flat config
 A test is only trusted once you have seen it fail: write it, watch it fail on
 the old code, then make it pass. `npm run mutation:gate` breaks the code on
 purpose, one small change at a time (`scripts/mutation-gate.js` lists each), and
-fails if no test notices; add an entry there for new behaviour.
+fails if no test notices; add an entry there for new behaviour. An entry whose
+code runs on some platforms only (a launchd plist, `/proc`) names them in
+`platforms`; elsewhere the gate names it as not run, and CI runs it where it
+belongs.
 
 **A note on "95%".** The accuracy gate measures **detection accuracy** — how
 often the reconciler reaches the right verdict on a labelled fixture — *not* test

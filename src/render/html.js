@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -294,7 +294,7 @@ function stainByKeyFrom(files) {
  * phrase: untracked writes (disk changed, never disclosed) outrank everything; then claim problems; undisclosed changes
  * are worth a look too (they once read "looks clean").
  */
-function headerVerdict(totals) {
+function headerVerdict(totals, watch = null) {
   const verified = totals.verified || 0;
   const caution = (totals.partial || 0) + (totals.unverifiable || 0);
   const problems = (totals.phantom || 0) + (totals.phantom_verification || 0) + (totals.silently_dropped || 0);
@@ -309,13 +309,15 @@ function headerVerdict(totals) {
     ? { txt: 'Worth a look', c: COLORS.partial }
     : totalClaims === 0
     ? { txt: 'Nothing to check', c: NEUTRAL }
-    : { txt: 'Clean', c: COLORS.verified };
+    : watch && watch.proven
+    ? { txt: 'Clean', c: COLORS.verified }
+    : { txt: 'Unproven', c: NEUTRAL }; // W1 (fix round 3): never Clean unless the Sentinel's own rows prove it watched
 }
 
 // The headline. Instead of eight equal-weight pills (where "phantom 140" reads
 // the same as "verified 61"), lead with ONE number and a single proportion bar,
 // so the first glance answers "do I need to look?" before any detail.
-function renderVerdict(totals, turnCount, trail) {
+function renderVerdict(totals, turnCount, trail, watch = null) {
   const verified = totals.verified || 0;
   const caution = (totals.partial || 0) + (totals.unverifiable || 0);
   const problems = (totals.phantom || 0) + (totals.phantom_verification || 0) + (totals.silently_dropped || 0);
@@ -337,7 +339,7 @@ function renderVerdict(totals, turnCount, trail) {
   </div>`;
   }
 
-  const sev = headerVerdict(totals);
+  const sev = headerVerdict(totals, watch);
 
   const headNum = untracked > 0 ? untracked : problems > 0 ? problems : totalClaims === 0 ? '&mdash;' : verified;
   const headLabel = untracked > 0
@@ -377,7 +379,7 @@ function renderVerdict(totals, turnCount, trail) {
 /**
  * MR3 (LD316): the witness gap under the header, from the session's odù log (src/babalawo/report witnessGap): what
  * changed on disk, each change counted by what both witnesses recorded. `witnesses` undefined: the caller has no session
- * folder to read (`orunmila html`), and nothing is shown; null: there is no odù log, and the page says so.
+ * folder to read (`orunmila demo`; `orunmila html` reads one since R3d-3), and nothing is shown; null: there is no odù log, and the page says so.
  */
 function renderGap(witnesses) {
   if (witnesses === undefined) return '';
@@ -388,7 +390,7 @@ function renderGap(witnesses) {
 /**
  * PG1 (F33): the Babaláwo's verdict under the witness gap, from the session's verdict log (src/render/session-facts.js),
  * with why it can differ from the header and where its findings are. `judge` undefined: the caller read no session folder
- * (`orunmila html`), and nothing is shown; null: no verdict log that verifies, and the page says so.
+ * (`orunmila demo`), and nothing is shown; null: no verdict log that verifies, and the page says so.
  */
 function renderJudge(judge, sessionId) {
   if (judge === undefined) return '';
@@ -396,7 +398,19 @@ function renderJudge(judge, sessionId) {
   return `<p class="gap judge">${esc(judge.sentence)} The header above checks each turn's claims; the Babaláwo judges the whole record with its own rules, so the two can differ. Its findings: <code>orunmila report --verdicts --session ${esc(sessionId)}</code>.</p>`;
 }
 
-function renderSessionHtml(sessionId, reports, trail, { witnesses, judge } = {}) {
+/** R3d-3 (F3): how a session gets the watch rows that can prove it (the intake's record); the dashboard says the same. */
+const PROVEN_ROUTE = 'For a proven session, record it through the intake: orunmila install --intake, then orunmila intake start.';
+const PROVEN_ROUTE_HTML = 'For a proven session, record it through the intake: <code>orunmila install --intake</code>, then <code>orunmila intake start</code>.';
+
+/** W1 (fix round 3): whether the Sentinel's rows prove it watched; null (no session log to read) says so too. */
+function renderWatch(watch) {
+  if (watch === undefined) return '';
+  // R3d-3 (F3): the route to a proven session is named; the verdict stays Unproven (W1: no watcher row never shows clean).
+  if (watch === null) return `<p class="gap gap-none">Watcher: unproven: this session has no session log to read the Sentinel's watch rows from. ${PROVEN_ROUTE_HTML}</p>`;
+  return `<p class="gap${watch.proven ? '' : ' gap-none'}">${esc(watch.sentence)}</p>${watch.skipped_sentence ? `<p class="gap">${esc(watch.skipped_sentence)}</p>` : ''}${watch.outside_sentence ? `<p class="gap">${esc(watch.outside_sentence)}</p>` : ''}`;
+}
+
+function renderSessionHtml(sessionId, reports, trail, { witnesses, judge, watch } = {}) {
   const files = buildFileStains(reports);
   const trailByPath = indexTrailByPath(trail);
   // The rich, tabbed, stain-first visual (Graph/Tree/Timeline/Dashboard). Only
@@ -468,8 +482,9 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge } = {})
 </head>
 <body>
   <h1>orunmila &mdash; session ${esc(sessionId)}</h1>
-  ${renderVerdict(totals, reports.length, trail)}
+  ${renderVerdict(totals, reports.length, trail, watch)}
   ${renderGap(witnesses)}
+  ${renderWatch(watch)}
   ${renderJudge(judge, sessionId)}
 
   <h4>Files worth a look (ranked by severity)</h4>
@@ -487,4 +502,4 @@ function renderSessionHtml(sessionId, reports, trail, { witnesses, judge } = {})
 </html>`;
 }
 
-module.exports = { renderSessionHtml, COLORS, headerVerdict };
+module.exports = { renderSessionHtml, COLORS, headerVerdict, PROVEN_ROUTE };

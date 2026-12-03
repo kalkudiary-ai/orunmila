@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -67,17 +67,20 @@
  * This runs on every turn of every session. It must never hang, never throw and
  * never lose the user their work. Any error at all exits 0 silently: a broken
  * law engine is allowed to stop enforcing, and never allowed to stop the agent.
- * ORUNMILA_LAWS=off disables it outright.
+ * ORUNMILA_LAWS=off disables it outright, unless the laws lock is on and the
+ * value came from the repository's own .claude settings (Q15, repo-env.js).
  */
 
 const fs = require('fs');
 const path = require('path');
-const { dataDir, readTurn, readBetween } = require('../store/eventlog');
+const { dataDir, readTurn, readSession, readBetween } = require('../store/eventlog');
 const { loadLaws, activeLaws } = require('./load');
 const { evaluateTurn } = require('./evaluate');
 const { factsLine } = require('./facts');
 // Strict proof (ORUNMILA_STRICT_PROOF=1): a green claim needs a proof of pass.
 const { strictProofEnabled } = require('./proof');
+// Q15 (R3-5): a protection variable the repo's own .claude settings set is read as unset under the laws lock.
+const { gateEnv } = require('./repo-env');
 
 const DEFAULT_BLOCK_BUDGET = 2;
 const FACTS_HEAD = 'orunmila facts (from the records, not your prose): ';
@@ -178,8 +181,8 @@ function liveGateCounts(sessionId, { claims = null } = {}) {
   return counts;
 }
 
-function blockBudget() {
-  const raw = parseInt(process.env.ORUNMILA_LAW_BLOCK_BUDGET || '', 10);
+function blockBudget(env = process.env) {
+  const raw = parseInt(env.ORUNMILA_LAW_BLOCK_BUDGET || '', 10);
   return Number.isInteger(raw) && raw >= 0 ? raw : DEFAULT_BLOCK_BUDGET;
 }
 
@@ -189,6 +192,86 @@ function blockBudget() {
  */
 function factsLineEnabled() {
   return process.env.ORUNMILA_FACTS_LINE === '1';
+}
+
+/**
+ * G1 (LD416): ORUNMILA_GATE_SESSION_RECEIPTS=1 and nothing else. On, what the
+ * session's earlier turns read, wrote or ran counts as a receipt for the
+ * receipt, grep and absolute laws (evaluate.js withPriorReceipts); a green
+ * claim still needs a passing command in the turn it is made. Off, the gate
+ * reads the turn alone and prints exactly what it printed before.
+ */
+function sessionReceiptsEnabled() {
+  return process.env.ORUNMILA_GATE_SESSION_RECEIPTS === '1';
+}
+
+/**
+ * GATE3b (LD416): ORUNMILA_GATE_READ_CONTENT=1 and nothing else. On, a phrase
+ * quoted from a file the turn read in full is a receipt when the file's bytes on
+ * disk still hash to what the record holds (contentReader). Off, a read's receipt
+ * is its path alone, as before.
+ */
+function readContentEnabled() {
+  return process.env.ORUNMILA_GATE_READ_CONTENT === '1';
+}
+
+// A file above this size is not opened for a phrase: the Stop hook must stay fast.
+const CONTENT_CAP = 2 * 1024 * 1024;
+
+/**
+ * GATE3b (LD416): a reader of the bytes a full read saw. Given the recorded path
+ * and hash, it answers the file's text only while the file's sha256 is that hash
+ * (the bytes are what the turn read), else null: a missing, changed or oversized
+ * file is no receipt. One answer per path and hash for one check.
+ */
+function contentReader() {
+  const cache = new Map();
+  return (p, hash) => {
+    const key = `${hash} ${p}`;
+    if (cache.has(key)) return cache.get(key);
+    let text = null;
+    try {
+      const st = fs.statSync(p);
+      if (st.isFile() && st.size <= CONTENT_CAP) {
+        const buf = fs.readFileSync(p);
+        if (require('../capture/fs-sentinel/hasher').sha256(buf) === hash) text = buf.toString('utf8');
+      }
+    } catch {
+      text = null; // unreadable: no receipt
+    }
+    cache.set(key, text);
+    return text;
+  };
+}
+
+/**
+ * G3, G4 (LD416): ORUNMILA_GATE_ADMISSIONS=1 and nothing else. On, a sentence
+ * that says what was not checked, or opens as a guess, is graded by the green
+ * law alone (assert-extractor.js ADMISSION_RE, OPENING_HEDGE_RE). Off, every
+ * assertion is graded as before.
+ */
+function admissionsEnabled() {
+  return process.env.ORUNMILA_GATE_ADMISSIONS === '1';
+}
+
+const turnNumber = (id) => {
+  const m = /^t([1-9][0-9]*)$/.exec(String(id || ''));
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * G1 (LD416): the session's events from the turns before `turnId` (a lower
+ * turn number), a sub-agent's included: its work is the session's. Events with
+ * no turn, or of this turn or a later one, are left out, so a replay of an
+ * early turn never sees what the session read afterwards.
+ */
+function priorTurnEvents(sessionEvents, turnId) {
+  const n = turnNumber(turnId);
+  if (n === null) return [];
+  return (sessionEvents || []).filter((e) => {
+    const m = turnNumber(e && e.turn_id);
+    return m !== null && m < n;
+  });
 }
 
 /**
@@ -228,7 +311,9 @@ function renderFindings(findings, { blocking }) {
       lines.push(`  only pattern-matched, never read: ${ev.pattern_matched_targets.join(', ')}`);
     }
     if (ev.unreceipted_targets && ev.unreceipted_targets.length) {
-      lines.push(`  no receipt in this turn for: ${ev.unreceipted_targets.join(', ')}`);
+      // G1 (LD416): with the session's earlier turns read, the finding says so; the field is set only then.
+      const where = ev.receipts_scope === 'session' ? 'in this session (this turn or an earlier one)' : 'in this turn';
+      lines.push(`  no receipt ${where} for: ${ev.unreceipted_targets.join(', ')}`);
     }
     if (ev.exit_code_laundered_by_pipe && ev.exit_code_laundered_by_pipe.length) {
       lines.push(`  exit code laundered by a pipe (reports the LAST stage only): ${ev.exit_code_laundered_by_pipe[0]}`);
@@ -257,7 +342,7 @@ function renderFindings(findings, { blocking }) {
  * null when there is nothing to say — the overwhelmingly common case, and the
  * one that must cost nothing.
  */
-function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0 }) {
+function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [] }) {
   // With the switch on, the facts line comes first, ahead of any finding, and
   // stands alone on a turn with none. Everything after it is unchanged, and a
   // fault in the facts line drops the line, never a finding.
@@ -270,7 +355,10 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   const withFacts = (text) => (facts ? `${facts}\n\n${text}` : text);
   const factsOnly = facts ? { hookSpecificOutput: { hookEventName: 'Stop', additionalContext: facts } } : null;
 
-  const { laws, errors: lawErrors = [] } = loadLaws({ root });
+  // Q15 (R3-5): `lock` and `budgetGiven` as runGate read them; `envNotes`, each repo-set variable it refused, recorded first.
+  const loaded = loadLaws({ root, lock });
+  const laws = loaded.laws;
+  const lawErrors = [...envNotes, ...(loaded.errors || [])];
   const active = activeLaws(laws);
   if (!active.length) {
     onCheck({ findings: [], lawErrors });
@@ -278,7 +366,10 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   }
 
   // MR1 (LD319): the claims block's proved: lines, checked exactly, behind ORUNMILA_CLAIMS_BLOCK=1 (Leopard rule 2: the gate runs live)
-  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1' });
+  // G1 (LD416): priorEvents, the session's earlier turns, only with ORUNMILA_GATE_SESSION_RECEIPTS=1 (runGate reads them).
+  // GATE3b (LD416): the content reader, only with ORUNMILA_GATE_READ_CONTENT=1.
+  // G3, G4 (LD416): admissions, only with ORUNMILA_GATE_ADMISSIONS=1.
+  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
   if (!res.findings.length) {
     onCheck({ findings: [], lawErrors });
     return factsOnly;
@@ -294,7 +385,7 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   }
 
   const state = readState(sessionId, turnId);
-  const budget = blockBudget();
+  const budget = budgetGiven === undefined ? blockBudget() : budgetGiven;
   // The budget is spent per prompt (see the loop-trap note); the turn's own
   // file still records the blocks made in that turn.
   const spent = promptId ? readState(sessionId, promptId).blocks : state.blocks;
@@ -341,7 +432,10 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
     }
   };
   try {
-    if (String(process.env.ORUNMILA_LAWS || '').toLowerCase() === 'off') {
+    // Q15 (R3-5): with the laws lock on, a protection variable the repo's .claude settings set is read as unset.
+    const g = gateEnv(process.env, root || process.cwd());
+    const envNotes = g.refused.map((k) => `${k} is set by this repository's .claude settings (its env block, which the agent can write); with the laws lock on the gate reads it as unset (Q15)`);
+    if (String(g.env.ORUNMILA_LAWS || '').toLowerCase() === 'off') {
       report({ skipped: 'the law gate is switched off (ORUNMILA_LAWS=off)' });
       return null;
     }
@@ -371,7 +465,11 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
 
     writeState(sessionId, turn, Object.assign({}, readState(sessionId, turn), { claim_fp: claimFingerprint(claimText) }));
 
-    let turnEvents = readTurn(sessionId, turn);
+    // G1 (LD416): with ORUNMILA_GATE_SESSION_RECEIPTS=1 the session is read once and the earlier turns' events are
+    // kept for the receipts; off, the turn alone is read, as before.
+    const sessionEvents = sessionReceiptsEnabled() ? readSession(sessionId) : null;
+    let turnEvents = sessionEvents ? sessionEvents.filter((e) => e.turn_id === turn) : readTurn(sessionId, turn);
+    const priorEvents = sessionEvents ? priorTurnEvents(sessionEvents, turn) : null;
     const promptEvent = turnEvents.find((e) => e.type === 'user_prompt');
     let promptText = promptEvent ? String(promptEvent.text || '') : '';
     let receipts = null;
@@ -407,6 +505,10 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
       onCheck: report,
       receipts,
       open,
+      priorEvents,
+      lock: g.lock,
+      budget: blockBudget(g.env),
+      envNotes,
     });
   } catch (e) {
     // A broken law engine may stop enforcing. It may never stop the agent.
@@ -415,4 +517,4 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
   }
 }
 
-module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, DEFAULT_BLOCK_BUDGET };
+module.exports = { runGate, decideForTurn, renderFindings, statePath, liveGateCounts, blockBudget, factsLineEnabled, strictProofEnabled, sessionReceiptsEnabled, priorTurnEvents, readContentEnabled, contentReader, admissionsEnabled, DEFAULT_BLOCK_BUDGET };

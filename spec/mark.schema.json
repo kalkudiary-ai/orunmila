@@ -252,6 +252,19 @@
           }
         }
       }
+    },
+    {
+      "$comment": "agent's choice (W1, fix round 3, 2026-12-02): the Sentinel's watch rows each name the folder and how many folders the watch holds, and are only started, tick or exited",
+      "if": {
+        "properties": { "target": { "type": "object", "required": ["name"], "properties": { "kind": { "const": "process" }, "name": { "const": "sentinel" } } } }
+      },
+      "then": {
+        "properties": {
+          "source": { "const": "process" },
+          "says": { "enum": ["started", "tick", "exited"] },
+          "detail": { "required": ["root", "watchers"] }
+        }
+      }
     }
   ],
   "definitions": {
@@ -342,7 +355,7 @@
           "minLength": 1
         },
         "name": {
-          "description": "Any other tool targets `{ \"kind\": \"tool\", \"name\": ... }`. A process target may name the process: `intake` for Orunmila's own intake, `closeout` for the closeout's sweep.",
+          "description": "Any other tool targets `{ \"kind\": \"tool\", \"name\": ... }`. A process target may name the process: `intake` for Orunmila's own intake, `closeout` for the closeout's sweep, `sentinel` for the Sentinel's own watch rows (`started` when it begins watching a folder for the session, `tick` for its heartbeat, `exited` when it stops; each names the folder in `detail.root`).",
           "$comment": "brief v3 line 259; the process name is the agent's choice, LD56",
           "type": "string",
           "minLength": 1
@@ -685,14 +698,19 @@
           "const": "intake"
         },
         "what": {
-          "description": "On a tampered mark, what was tampered with: `hook_settings`, `frozen_config`, `log_location`, `orunmila_code`, `foreign_sender`, or `intake_stop` (the intake stopped by a signal that no one asked for through `orunmila intake stop`; target the process `intake`).",
-          "$comment": "brief v4 line 245; intake_stop is TE2's kind (LD283, Phase 5 plan section 4), approved by O as part of Q41 (2026-11-24)",
+          "description": "On a tampered mark, what was tampered with: `hook_settings`, `frozen_config`, `log_location`, `orunmila_code`, `foreign_sender`, or `intake_stop` (the intake stopped while it held this session: by a signal that no one asked for through `orunmila intake stop`, with `signal`, or over its socket, with `asked`; target the process `intake`).",
+          "$comment": "brief v4 line 245; intake_stop is TE2's kind (LD283, Phase 5 plan section 4), approved by O as part of Q41 (2026-11-24); the socket stop is SEC1 (LD415)",
           "enum": ["hook_settings", "frozen_config", "log_location", "orunmila_code", "foreign_sender", "intake_stop"]
         },
         "signal": {
           "description": "On a tampered mark for an intake stop no one asked for: the signal that stopped it.",
           "$comment": "agent's proposal (TE2, LD283), approved by O as part of Q41 (2026-11-24)",
           "enum": ["SIGTERM", "SIGINT", "SIGHUP"]
+        },
+        "asked": {
+          "description": "On a tampered mark for an intake stop: `socket` when the stop was asked over the intake's own socket, the line `orunmila intake stop` sends and the line any other process running as the same user can send. The mark says the record ends here by a stop that was asked for; it never says who asked, because the intake cannot tell.",
+          "$comment": "agent's proposal (SEC1, LD415, 2026-12-01): the fix for the red team's A2, pending O's decision on disclosure",
+          "enum": ["socket"]
         },
         "channel": {
           "description": "Glove marks: how the mark reached intake. `http` for HTTP hooks, whose sender intake pins to the session's process at first contact; `command` for a command hook, which the agent can forge: it runs as the agent's own account (a separate account for Orunmila is not part of the free version). Of Glove marks, only the pinning mark carries `sender_pid`: `http` alone does not mean the mark has one.",
@@ -809,6 +827,38 @@
           "description": "On an overlapped mark: whether the session it names was working at this mark's mono_ns (from its prompt to its turn's end, or with work it left running). A session never given this note counts as working all along.",
           "$comment": "agent's proposal (AT1, LD327), approved by O as Q45 (2026-11-26, LD330)",
           "type": "boolean"
+        },
+        "watchers": {
+          "description": "On a watch row of the Sentinel (target `{ \"kind\": \"process\", \"name\": \"sentinel\" }`): how many folders its watch of `root` held open when the row was written. 0 means the watch held nothing, so nothing there was being seen.",
+          "$comment": "agent's choice (W1, fix round 3, 2026-12-02): the Sentinel proves it was on",
+          "type": "integer",
+          "minimum": 0
+        },
+        "beat_ms": {
+          "description": "On a watch row that starts a watch: how often, in milliseconds, the Sentinel writes a heartbeat row for it while it lasts. A reader takes a watch as lapsed when no row came for twice this long.",
+          "$comment": "agent's choice (W1, fix round 3, 2026-12-02)",
+          "type": "integer",
+          "minimum": 1
+        },
+        "watched_as": {
+          "description": "On a watch row that starts a watch: why the folder is watched for this session. `project`: its project folder; `extra`: a folder the user named for every session (ORUNMILA_WATCH_EXTRA); `memory`: the agent's memory folder, which the user chose to have watched; `followed`: a folder the agent wrote in, watched from then on (inside the project, a folder the Sentinel otherwise skips; outside it, only when the user chose so).",
+          "$comment": "agent's choice (W1 and W2, fix round 3, 2026-12-02; LD416 item 15: the user decides about folders outside the project)",
+          "enum": ["project", "extra", "memory", "followed"]
+        },
+        "skipped": {
+          "description": "On a watch row of the project folder: for each folder at its top the Sentinel skips by design (.git, node_modules, .hg, .svn, the build folders, the user's own), how many changes its own shallow watch has counted since the Sentinel began watching the project, never what changed (nothing inside is hashed or diffed). A reader takes a session's own count as its last row's less its first. Absent when none was counted.",
+          "$comment": "agent's choice (W3, fix round 3, 2026-12-02): a write into a skipped folder shows as skipped by design, never as nothing",
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "git": {
+          "description": "On a watch row of a project with a .git folder: what its HEAD names now (`head`: a ref such as refs/heads/main, or a commit) and the refs under refs/heads, and packed-refs, that changed since the Sentinel began watching (`refs`, at most 20, sorted). A summary from the folder's own files, not git's record of what moved them.",
+          "$comment": "agent's choice (W3, fix round 3, 2026-12-02): .git's ref and HEAD changes recorded as a summary",
+          "type": "object",
+          "properties": {
+            "head": { "description": "What .git/HEAD names now: a ref (refs/heads/x) or a commit.", "$comment": "agent's choice (W3)", "type": "string" },
+            "refs": { "description": "The refs that changed since the watch began, at most 20, sorted.", "$comment": "agent's choice (W3)", "type": "array", "items": { "type": "string" } }
+          }
         }
       },
       "allOf": [

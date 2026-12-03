@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -16,7 +16,15 @@
  * Each mutant matches an exact snippet that must occur exactly once in its
  * file, so a mutant whose code has moved is a loud error, not a silent pass.
  *
+ * F47 (LD404): a mutant whose code runs on some platforms only (macOS's launchd plist and ps; Linux's /proc) names them
+ * in `platforms`, as process.platform names them. Elsewhere the gate does not run it: it is named by id with the reason,
+ * its snippet is still checked, and it is never counted as killed. CI runs the platform-bound mutants on each platform
+ * they name (ci.yml, mutation-gate-self), since the release publishes from Linux (release.yml) and run 46249888824
+ * stopped there on four mutants no Linux test can kill. A run with no mutant for its platform is an error, not a pass.
+ *
  * Run: npm run mutation:gate      (exit 0 = every mutant failed as predicted)
+ *      node scripts/mutation-gate.js --baseline         every suite unmutated, to its end (F45)
+ *      node scripts/mutation-gate.js --platform-bound   only the mutants that name platforms (F47; CI, per platform)
  */
 
 const fs = require('fs');
@@ -1228,7 +1236,7 @@ const MUTANTS = [
     from: ' && r.others.every((o) => o.session !== null) ? 0 : 1;', to: ' ? 0 : 1;',
     fails: ['report (LC2): a Slice commit no recorded run made'] },
   { id: 'LC2-3 a commit run with a heredoc message is not read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
-    from: 'if (!untilHeredoc) return null;', to: 'return null;',
+    from: 'if (!skipHeredocs) return null;', to: 'return null;',
     fails: ['report (LC2): a commit run is read through a heredoc'] },
   { id: 'LC2-4 a commit run that ended before the commit is its maker', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
     from: 'if (d >= 0 && d <= COMMIT_RUN_MAX_MS', to: 'if (d <= COMMIT_RUN_MAX_MS',
@@ -1255,10 +1263,16 @@ const MUTANTS = [
   { id: 'LA-5 the agent runs on another platform', file: 'src/opon/intake/launch-agent.js', test: 'test/launch-agent.js',
     from: "    if (platform !== 'darwin') return refuse();\n    fs.mkdirSync", to: "    fs.mkdirSync",
     fails: ['LA: on another platform'] },
-  { id: 'LA-6 the CLI installs a plist for another script', file: 'bin/orunmila.js', test: 'test/launch-agent.js',
+  { id: 'LA-6 the CLI installs a plist for another script', file: 'bin/orunmila.js', test: 'test/launch-agent.js', platforms: ['darwin'],
     // PM2c3 (LD334): the plist takes intakeArgv's list; with no starter in the home, this copy's own script.
+    // F47 (LD404): the plist is launchd's, written on macOS only (launch-agent.js refuses elsewhere before reading args).
     from: ": [__filename, 'intake', sub];", to: ": ['orunmila', 'intake', sub];", // W2b gave intakeArgv its subcommand
     fails: ['LA CLI: intake agent install'] },
+  { id: 'LA-6b intake start runs another script', file: 'bin/orunmila.js', test: 'test/intake-server.js',
+    // F47 (LD404): the same list is what `intake start` runs, on every platform: node finds no such script, so the intake
+    // never answers. LA-6 proved the plist only; run 46249888824 showed nothing proved the list where no plist is written.
+    from: ": [__filename, 'intake', sub];", to: ": ['orunmila', 'intake', sub];",
+    fails: ['B1e CLI: intake start'] },
   // Slice LC3: a file put back to its committed bytes starts its slice's count again (LD150).
   { id: 'LC3-1 a restore is never seen', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
     from: "w.hash !== undefined && w.hash === committedHash(rev, w.rel)) putBack.set(w.rel, w.t);", to: "false) putBack.set(w.rel, w.t);",
@@ -1297,10 +1311,10 @@ const MUTANTS = [
     from: "if (t.kind === 'dir' && typeof t.path === 'string') return m.cause_hint ? `dir:${t.path}|${m.cause_hint}` : alone;", to: "if (t.kind === 'dir' && typeof t.path === 'string') return `dir:${t.path}`;",
     fails: ['test 70:'] },
   { id: 'G1-2 a write outside the root: the Sentinel saw nothing', file: 'src/opon/settle/engine.js', test: 'test/group.js',
-    from: "      if (g.target && g.target.outside && !inWatchedExtra(g.target.path)) return { status: 'out_of_scope', scope: 'outside_root' };\n", to: "",
+    from: "      if (g.target && g.target.outside && !inWatchedExtra(g.target.path, g.first)) return { status: 'out_of_scope', scope: 'outside_root' };\n", to: "",
     fails: ['test 67 (group half)'] },
   { id: "G1-3 the header's exclusions are not read", file: 'src/opon/settle/engine.js', test: 'test/group.js',
-    from: "if (g.target && isIgnored(g.target.path, exclusions)) return", to: "if (false) return",
+    from: "if (g.target && isIgnored(g.target.path, exclusions) && ", to: "if (false && ",
     fails: ["a Glove write to a path the Sentinel does not watch"] },
   { id: 'G1-4 a read: the Sentinel saw nothing', file: 'src/opon/settle/engine.js', test: 'test/group.js',
     from: "      if (!disk) return { status: 'out_of_scope', scope: 'not_a_disk_event' };\n", to: "",
@@ -2111,7 +2125,7 @@ const MUTANTS = [
     from: 'return r.hash === line.hash ? null :', to: 'return true ? null :',
     fails: ['K4 line 454'] },
   { id: 'K4-3 a broken footer still verifies', file: 'src/verify/session.js', test: 'test/opon-live.js',
-    from: ' && (!footer || footer.ok), words,', to: ', words,',
+    from: ' && (!footer || footer.ok) && !(!footer && closedOut),', to: ',', // SEC2 (LD415): the ok line gained the closedOut guard and moved onto its own line
     fails: ['K4 line 454'] },
   { id: "K4-4 verify never checks the footer's odù line", file: 'src/verify/session.js', test: 'test/opon-live.js',
     from: '  if (f.odu) {\n', to: '  if (false) {\n',
@@ -2132,7 +2146,7 @@ const MUTANTS = [
     from: 'if (recs[0] && f.session_id !== recs[0].session_id) return', to: 'if (false) return',
     fails: ['K4b'] },
   { id: "K4b-2 a footer naming another line than the closeout's end verifies", file: 'src/verify/session.js', test: 'test/opon-live.js',
-    from: "if (!(end.says === 'exited' && end.source === 'process'", to: "if (false && !(end.says === 'exited' && end.source === 'process'",
+    from: "const closes = end.says === 'exited'", to: "const closes = true || end.says === 'exited'", // SEC2 (LD415): the closeout-end check is now a named `closes` (closeout or intake)
     fails: ['K4b'] },
   { id: 'K4b-3 the odù log the footer names is not chain-checked', file: 'src/verify/session.js', test: 'test/opon-live.js',
     from: 'if (!chain.ok && (!chain.cut || chain.line <= f.odu.seq + 1)) return', to: 'if (false) return',
@@ -2291,6 +2305,10 @@ const MUTANTS = [
   { id: 'MG2-3 the command not given a group of its own', file: 'scripts/mutation-gate.js', test: 'test/mutation-gate.js',
     from: "if (pre) env.ORUNMILA_MG_TREE = treeFile;\nconst c = spawn(cmd, argv, { detached: true,", to: "if (pre) env.ORUNMILA_MG_TREE = treeFile;\nconst c = spawn(cmd, argv, {",
     fails: ["MG2: a suite's own child", 'MG2: a gate that overruns'] },
+  // MG2b (LD410): the group SIGKILLed the moment the command dies after a timeout's SIGTERM, as it was until run 46306885934.
+  { id: "MG2-4 a timeout's second not kept once the command is gone", file: 'scripts/mutation-gate.js', test: 'test/mutation-gate.js',
+    from: '  if (hard) look();\n  else done();', to: '  done();',
+    fails: ['MG2b (LD410)'] },
   // IR1 (LD240): the intake restarted only while it holds no session.
   { id: 'IR1-1 a held session does not hold the restart back', file: 'scripts/intake-restart-idle.js', test: 'test/intake-restart.js',
     from: 'quiet = held.length === 0 ? quiet + 1 : 0;', to: 'quiet = quiet + 1;',
@@ -2364,7 +2382,7 @@ const MUTANTS = [
     from: "r.target.kind === 'session') > lastPrompt;", to: "r.target.kind === 'session') > -1;",
     fails: ['LD211 (5) (7) (LD249)'] },
   { id: 'LD249-5 the footer is written once', file: 'src/opon/intake/live.js', test: 'test/opon-live.js',
-    from: '  function writeFooter(st, rec) {\n    const dir', to: '  function writeFooter(st, rec) {\n    if (st.footed) return;\n    st.footed = true;\n    const dir',
+    from: '  function writeFooter(st, rec) {\n    const verdict = writeVerdicts(st);', to: '  function writeFooter(st, rec) {\n    if (st.footed) return;\n    const verdict = writeVerdicts(st);', // SEC2 (LD415): writeFooter now calls place(); the write-once guard would stop a resumed session's re-foot
     fails: ['LD211 (5) (7) (LD249)'] },
   { id: "LD249-6 verify says nothing of what follows the footer", file: 'src/verify/session.js', test: 'test/opon-live.js',
     from: ", ...after(footer.after.raw, 'raw log'), ...after(footer.after.odu, 'odù log'), ...after(footer.after.verdict, 'verdict log')]", to: ']',
@@ -2432,7 +2450,7 @@ const MUTANTS = [
   { id: 'MG4-12 a command name with ") " is cut at its first paren', file: 'scripts/mg-tree.js', test: 'test/mg-tree.js',
     from: "text.slice(text.lastIndexOf(')') + 2)", to: "text.slice(text.indexOf(')') + 2)",
     fails: ['parseStat:'] },
-  { id: "MG4-13 ps's own pid is in the table", file: 'scripts/mg-tree.js', test: 'test/mg-tree.js',
+  { id: "MG4-13 ps's own pid is in the table", file: 'scripts/mg-tree.js', test: 'test/mg-tree.js', platforms: ['darwin'], // F47 (LD404): Linux reads /proc and runs no ps
     from: '    t.delete(r.pid);\n', to: '',
     fails: ['table: '] },
   { id: 'MG4-14 the list is one line', file: 'scripts/mg-tree.js', test: 'test/mg-tree.js',
@@ -2538,7 +2556,7 @@ const MUTANTS = [
     fails: ['Q35, line 672'] },
   // BB6: the verdict log in the closeout, behind ORUNMILA_JUDGE_LIVE=1.
   { id: 'BB6-1 the footer names no verdict line', file: 'src/opon/intake/live.js', test: 'test/judge-live.js',
-    from: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict };', to: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict: null };',
+    from: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict });', to: 'odu: st.on ? { seq: st.oduLast.seq, hash: st.oduLast.hash } : null, verdict: null });', // SEC2 (LD415): the footer is now built inside the place(st, {...}) call
     fails: ['BB6: with the judge on'] },
   { id: "BB6-2 the rules file's text is not copied into the header", file: 'src/opon/intake/header.js', test: 'test/judge-live.js',
     from: "  if (o.rules && rules !== null) config.rules = rules.toString('utf8');\n", to: '',
@@ -2998,12 +3016,20 @@ function copyRepo(root) {
 
 const DEFAULT_SUITE = 'test/secure.js';
 const suiteOf = (m) => m.test || DEFAULT_SUITE;
+// F47 (LD404): a mutant runs here unless it names platforms and this is not one of them.
+const runsOn = (m, platform = process.platform) => !Array.isArray(m.platforms) || m.platforms.includes(platform);
+const shortId = (m) => m.id.split(' ')[0];
 
 const SUITE_TIMEOUT_MS = 300000; // MG1: one suite run's limit; a mutant that hangs its suite is caught, never waited on
 
 // MG2 (LD230): the command runs in a process group of its own under this launcher. When the command ends,
 // when it times out (SIGTERM to the group, SIGKILL a second later), and when the launcher itself gets
-// SIGTERM, SIGINT or SIGHUP, the whole group is killed: no process the command started outlives it. MG3 (LD239):
+// SIGTERM, SIGINT or SIGHUP, the whole group is killed: no process the command started outlives it. MG2b (LD410): the
+// second between a timeout's SIGTERM and its SIGKILL is kept even when the command dies at once. A launcher inside the
+// group (the gate's own, when the gate runs under this one, as test/mutation-gate.js runs it) acts on that SIGTERM by
+// killing its suite's group; a SIGKILL sent the moment the command died stopped it first, held off by as little as 3 ms,
+// and the suite and its child lived on (run 46306885934, macOS node 18). The exit is reported once the second is up,
+// or at once when the command ended on its own. MG3 (LD239):
 // a process that leaves the group (spawned detached, or setsid) is reached by its environment: the command runs
 // with ORUNMILA_MG_RUN holding every enclosing launcher's tag and this one's, and after each group kill every
 // process whose ORUNMILA_MG_RUN names this tag is killed too (macOS: ps -E; Linux: /proc/<pid>/environ). MG4: a
@@ -3066,20 +3092,25 @@ const end = () => {
 };
 let timedOut = false;
 let hard = null;
+let exited = null;
+const done = () => {
+  end();
+  if (timedOut) fs.writeSync(3, 'timeout');
+  process.exit(exited.code === null ? 128 + (os.constants.signals[exited.sig] || 0) : exited.code);
+};
 const t = setTimeout(() => {
   timedOut = true;
   look();
   group('SIGTERM');
-  hard = setTimeout(() => { look(); group('SIGKILL'); }, 1000);
+  hard = setTimeout(() => { hard = null; look(); group('SIGKILL'); if (exited) done(); }, 1000);
 }, Number(ms));
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { end(); process.exit(1); });
 c.on('error', (e) => { process.stderr.write(String(e) + '\\n'); process.exit(127); });
 c.on('exit', (code, sig) => {
   clearTimeout(t);
-  clearTimeout(hard);
-  end();
-  if (timedOut) fs.writeSync(3, 'timeout');
-  process.exit(code === null ? 128 + (require('os').constants.signals[sig] || 0) : code);
+  exited = { code, sig };
+  if (hard) look();
+  else done();
 });`;
 
 // MG4, Linux: python3 makes the launcher a subreaper (prctl PR_SET_CHILD_SUBREAPER, 36, kept across exec), then
@@ -3134,14 +3165,23 @@ function runSuite(dir, suite, timeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-mutant-home-'));
   const r = spawnGroupSync('node', [path.join(dir, suite)], { cwd: dir, env: { ...process.env, ORUNMILA_HOME: home }, timeoutMs, layers });
   fs.rmSync(home, { recursive: true, force: true });
-  if (r.timedOut) return { status: r.status, passed: [], failed: [], timedOut: true };
+  if (r.timedOut) return { status: r.status, passed: [], failed: [], timedOut: true, stderr: r.stderr };
   // The runner prints one line per test: a coloured PASS or FAIL, two spaces, the title.
   const lines = (r.stdout || '')
     .split('\n')
     // eslint-disable-next-line no-control-regex -- strips the runner's ANSI colour codes
     .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ''));
   const titled = (word) => lines.filter((l) => l.startsWith(word + '  ')).map((l) => l.slice(word.length + 2));
-  return { status: r.status, passed: titled('PASS'), failed: titled('FAIL') };
+  // F46: under each FAIL line the runner (test/helpers.js runAll) prints the failure's message and stack, indented six
+  // spaces, on stdout: each FAIL line with the indented lines after it, kept only when it has any.
+  const said = [];
+  lines.forEach((l, i) => {
+    if (!l.startsWith('FAIL  ')) return;
+    let j = i + 1;
+    while (j < lines.length && lines[j].startsWith('      ')) j++;
+    if (j > i + 1) said.push(lines.slice(i, j).join('\n'));
+  });
+  return { status: r.status, passed: titled('PASS'), failed: titled('FAIL'), said, stderr: r.stderr };
 }
 
 /**
@@ -3150,25 +3190,51 @@ function runSuite(dir, suite, timeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS) {
  * runs it on a tiny synthetic repo. A suite run past `suiteTimeoutMs` (MG1) is
  * killed: unmutated, it fails the baseline; mutated, the mutant broke the suite,
  * so it is killed, and the line says it timed out.
+ *
+ * F45 (LD400): with `baselineOnly`, only the baseline runs, every suite to its end however many fail, each failure
+ * followed by what its suite printed under each FAIL line (F46: the runner writes an assertion's message there, on
+ * stdout, not to stderr, so F45's stderr alone showed nothing in run 46239651310) and the last lines it wrote to
+ * stderr; no mutant runs. CI runs this on Linux, so every suite that fails only inside the gate shows in one run, not
+ * one per release attempt.
+ *
+ * F47 (LD404): a mutant named for other platforms is listed as not run, after its snippet check, and counts for nothing;
+ * the baseline runs the suites of the mutants that run here. With none for this platform the gate fails at once.
  */
-function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS } = {}) {
+function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeoutMs = SUITE_TIMEOUT_MS, layers = LAYERS, baselineOnly = false } = {}) {
+  const here = mutants.filter((m) => runsOn(m));
+  const elsewhere = mutants.filter((m) => !runsOn(m));
+  const notRun = elsewhere.length ? `; ${elsewhere.length} not run on ${process.platform}: ${elsewhere.map(shortId).join(', ')}` : '';
+  if (!here.length) {
+    log(`ERROR  no mutant runs on ${process.platform} (${mutants.length} named${elsewhere.length ? ', each for another platform' : ''})`);
+    log('\nmutation gate: FAIL');
+    log(reach());
+    return 1;
+  }
   const dir = copyRepo(root);
   let ok = true;
   try {
-    // Every suite a mutant names must be fully green unmutated, or a mutant
+    // Every suite a mutant that runs here names must be fully green unmutated, or a mutant
     // could look killed by a test that was failing anyway.
-    const suites = [...new Set(mutants.map(suiteOf))];
+    const suites = [...new Set(here.map(suiteOf))];
     const secs = `${Math.round(suiteTimeoutMs / 1000)} s`;
     for (const suite of suites) {
       const base = runSuite(dir, suite, suiteTimeoutMs, layers);
-      if (base.timedOut) {
-        log(`baseline: FAIL (${suite}, unmutated: timed out after ${secs})`);
-        return 1;
+      let fail = null;
+      if (base.timedOut) fail = `baseline: FAIL (${suite}, unmutated: timed out after ${secs})`;
+      else if (base.status !== 0 || base.failed.length || !base.passed.length) {
+        fail = `baseline: FAIL (${suite}, unmutated: exit ${base.status}, ${base.passed.length} passed, ${base.failed.length} failed${base.failed.length ? ': ' + base.failed.join('; ') : ''})`;
       }
-      if (base.status !== 0 || base.failed.length || !base.passed.length) {
-        log(`baseline: FAIL (${suite}, unmutated: exit ${base.status}, ${base.passed.length} passed, ${base.failed.length} failed${base.failed.length ? ': ' + base.failed.join('; ') : ''})`);
-        return 1;
-      }
+      if (!fail) continue;
+      log(fail);
+      if (!baselineOnly) return 1;
+      ok = false;
+      if (base.said && base.said.length) log(`  what ${suite} printed under each failure:\n${base.said.join('\n')}`);
+      const tail = (base.stderr || '').trimEnd().split('\n').slice(-40).join('\n');
+      if (tail) log(`  stderr of ${suite}, its last lines:\n${tail}`);
+    }
+    if (baselineOnly) {
+      log(ok ? `baseline: every test passes (${suites.length} suite(s))` : `\nbaseline: FAIL (${suites.length} suite(s) run)`);
+      return ok ? 0 : 1;
     }
     log(`baseline: every test passes (${suites.length} suite(s): ${suites.join(', ')})`);
     for (const m of mutants) {
@@ -3178,6 +3244,10 @@ function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeo
       if (hits !== 1) {
         log(`ERROR  ${m.id}: its snippet occurs ${hits} times in ${m.file}, not once`);
         ok = false;
+        continue;
+      }
+      if (!runsOn(m)) {
+        log(`not run  ${m.id} (its code runs only on ${m.platforms.join(', ')}; this is ${process.platform})`);
         continue;
       }
       fs.writeFileSync(p, orig.replace(m.from, () => m.to));
@@ -3199,7 +3269,7 @@ function runGate({ root = ROOT, mutants = MUTANTS, log = console.log, suiteTimeo
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  log(ok ? `\nmutation gate: PASS (${mutants.length} mutants, all killed as predicted)` : '\nmutation gate: FAIL');
+  log(ok ? `\nmutation gate: PASS (${here.length} mutants, all killed as predicted${notRun})` : `\nmutation gate: FAIL${notRun}`);
   log(reach());
   return ok ? 0 : 1;
 }
@@ -3235,7 +3305,7 @@ MUTANTS.push(
     id: 'Q42-1 the engine ignores the watched extra folders',
     file: 'src/opon/settle/engine.js',
     test: 'test/watch-extra.js',
-    from: 'if (g.target && g.target.outside && !inWatchedExtra(g.target.path)) return',
+    from: 'if (g.target && g.target.outside && !inWatchedExtra(g.target.path, g.first)) return',
     to: 'if (g.target && g.target.outside) return',
     fails: ['Q42: replay reads an outside file'],
   },
@@ -3464,7 +3534,7 @@ MUTANTS.push(
     id: 'PM2c1-4 a switch is not recorded',
     file: 'src/runtime/update.js',
     test: 'test/update.js',
-    from: "  recordUpdate(home, { from, to: latest, integrity, self_check: 'pass', switched: true });\n",
+    from: "  recordUpdate(home, { from, to: latest, integrity, self_check: 'pass', switched: true, publisher: identity });\n",
     to: '',
     fails: ['PM2c1: a newer version offered'],
   },
@@ -3578,6 +3648,7 @@ MUTANTS.push(
     id: 'PM2c3-5 intake agent install does not name the starter',
     file: 'bin/orunmila.js',
     test: 'test/intake-update.js',
+    platforms: ['darwin'], // F47 (LD404): the plist is written on macOS only; elsewhere install refuses before reading args
     from: 'args: intakeArgv(home) }); // PM2c3 (LD334)',
     to: '}); // PM2c3 (LD334)',
     fails: ['PM2c3: the launch agent runs the intake through the starter'],
@@ -4413,7 +4484,7 @@ MUTANTS.push(
     id: 'PG1-5 the verdict log is never read for the pages',
     file: 'src/render/session-facts.js',
     test: 'test/dashboard.js',
-    from: 'judge: verdicts ? report.verdictLine(verdicts) : null',
+    from: 'judge: verdicts ? report.verdictLine(verdicts, { watch }) : null',
     to: 'judge: null',
     fails: ['PG1 (F33, F34, F37)'],
   },
@@ -4735,6 +4806,276 @@ MUTANTS.push(
     from: 'const commandFactsOn = (env) => onUnlessZero(env && env.ORUNMILA_COMMAND_FACTS);', to: "const commandFactsOn = (env) => ({ on: Boolean(env) && env.ORUNMILA_COMMAND_FACTS === '1', from: env && env.ORUNMILA_COMMAND_FACTS === '1' ? 'environment' : 'default' });", fails: ['DF1 test 60:', 'DF1: vcsMarksOn and commandFactsOn'] },
 );
 
+// F46 (LD401): a zombie lock holder is dead, so a killed intake's lock does not refuse the next start. F47 (LD404): the
+// state is read from ps on macOS and /proc on Linux, one branch each, so each branch has its mutant, run on its platform.
+MUTANTS.push(
+  { id: 'F46-1 a zombie lock holder counts as alive', file: 'src/opon/intake/server.js', test: 'test/intake-server.js',
+    from: '  return !zombie(pid);', to: '  return true;', fails: ['F46: a lock naming a zombie'] },
+  { id: 'F46-2 every pid reads as a zombie (macOS: ps)', file: 'src/opon/intake/server.js', test: 'test/intake-server.js', platforms: ['darwin'],
+    from: "      return out.trim().startsWith('Z');", to: '      return true;', fails: ['F46: a lock naming a zombie'] },
+  { id: 'F46-3 every pid reads as a zombie (Linux: /proc)', file: 'src/opon/intake/server.js', test: 'test/intake-server.js', platforms: ['linux'],
+    from: "      return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0] === 'Z';", to: '      return true;', fails: ['F46: a lock naming a zombie'] },
+);
+
+// SW5 (the close-out's sweep, 2026-11-29): a link's #anchor names a heading its file has.
+MUTANTS.push(
+  { id: "SW5-1 the README's changelog link names 1.0.0's old date", file: 'README.md', test: 'test/docs-surfaces.js',
+    from: '[Changelog](CHANGELOG.md#100--2026-11-29).', to: '[Changelog](CHANGELOG.md#100--2026-11-28).', fails: ['SW5'] },
+);
+
+// B1f on Windows (CI test (node 18 / windows-latest) on 838638f): a moment's failure on the lock path (EPERM on an open
+// or a link while a removed name lingers, Windows only) is waited out, never a crash of the start. The moment is made on
+// any OS by test/helpers-fs-fault.js, so both mutants die here; the real race stays the eight-starter silence test.
+MUTANTS.push(
+  { id: 'B1f-4 a moment on the lock crashes the start', file: 'src/opon/intake/server.js', test: 'test/intake-windows.js',
+    from: '        if (!fsError(e)) throw e;', to: '        throw e;', fails: ['B1f on Windows'] },
+  { id: "B1f-5 a moment on the takeover lock's removal is a crash, or a refusal of the winner", file: 'src/opon/intake/server.js', test: 'test/intake-windows.js',
+    from: '        if (!fsError(e) || i >= FLUX_TRIES) throw e;', to: '        throw e;', fails: ['B1f on Windows'] },
+);
+
+// SEC1 (LD415; the red team's A2): a stop asked over the intake's socket is a mark in every held session, a note the
+// next start names, a sentence in verify and in the report; and `intake stop` reads the intake's answer, so it waits.
+MUTANTS.push(
+  { id: 'SEC1-1 the router writes no mark for a socket stop', file: 'src/opon/intake/router.js', test: 'test/intake-stop.js',
+    from: ": socket ? { what: 'intake_stop', asked: 'socket' } : null;", to: ': null;', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-2 intake run keeps no note of a socket stop', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: "fs.writeFileSync(lastStop, JSON.stringify({ socket: true, at: new Date().toISOString(), held }) + '\\n', { mode: 0o600 });", to: 'void held;', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-3 the next start never names a socket stop', file: 'src/opon/intake/prior-end.js', test: 'test/intake-stop.js',
+    from: 'if (lastStop && lastStop.socket === true) {', to: 'if (false) {', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-4 verify never names a socket stop', file: 'src/verify/session.js', test: 'test/intake-stop.js',
+    from: "if (d && d.what === 'intake_stop' && d.asked === 'socket') {", to: 'if (false) {', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-5 the report calls a socket stop a signal', file: 'src/babalawo/report/index.js', test: 'test/intake-stop.js',
+    from: "if (stop.detail && stop.detail.asked === 'socket') {", to: 'if (false) {', fails: ['TE2: the judge reads a stop no one asked for'] },
+  { id: "SEC1-6 intake stop never reads the intake's answer, so it ends silent before the intake has stopped", file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: "      c.resume();\n      c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop' }) + '\\n'));",
+    to: "      c.on('connect', () => c.end(JSON.stringify({ op: 'stop', reason: 'orunmila intake stop' }) + '\\n'));", fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-7 intake stop never says how many sessions were held', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: 'if (gone && held) console.log(', to: 'if (false) console.log(', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+  { id: 'SEC1-8 intake run stops without saying the socket asked', file: 'bin/orunmila.js', test: 'test/intake-stop.js',
+    from: 'await server.stop(`stopped as asked: ${reason}`, { socket: true });', to: 'await server.stop(`stopped as asked: ${reason}`);', fails: ['TE2 (LD283): a SIGTERM no one asked for'] },
+);
+
+// SEC2 (LD415; the red team's A1): a closeout with no footer is incomplete; the footer is written again at the intake's
+// closing note and verify accepts it there; status names a held session whose log is gone.
+MUTANTS.push(
+  { id: 'SEC2-1 verify reads a closeout with no footer as intact', file: 'src/verify/session.js', test: 'test/verify.js',
+    from: '} else if (!footer && closedOut) {', to: '} else if (false) {', fails: ["SEC2: a raw log holding a closeout's end"] },
+  { id: "SEC2-2 verify refuses a footer naming the intake's closing note", file: 'src/verify/session.js', test: 'test/verify.js',
+    from: "(end.target.name === 'closeout' || end.target.name === 'intake');", to: "end.target.name === 'closeout';", fails: ["SEC2: a footer naming the intake's closing note"] },
+  { id: 'SEC2-3 the footer is never written again at the closing note', file: 'src/opon/intake/live.js', test: 'test/judge-live.js',
+    from: "      else if (rec.target.name === 'intake' && st.footed) refoot(st, rec); // SEC2 (LD415): the intake let the session go\n", to: '', fails: ['SEC2: a session resumed after its closeout and released'] },
+  { id: 'SEC2-4 status never names a held session with no log', file: 'bin/orunmila.js', test: 'test/status-hooks.js',
+    from: "    const gone = held.filter((id) => typeof id !== 'string' || !sessionLogDir(id));", to: '    const gone = [];', fails: ['SEC2 (LD415): status names each session the intake holds'] },
+);
+
+// SEC3 (LD415; the red team's A3): verify cross-checks each odù's witness slots against the raw marks they name, so a
+// raw mark edited after the odù sealed (the raw chain re-sealed) no longer verifies.
+MUTANTS.push(
+  { id: "SEC3-1 verify never cross-checks an odù slot against its raw mark", file: 'src/verify/session.js', test: 'test/verify-odu.js',
+    from: 'if (k in slot && (!d || d[k] !== slot[k])) return broken(i + 1,', to: 'if (false) return broken(i + 1,', fails: ["SEC3 (LD415; the red team's A3): an odù whose witness slot"] },
+);
+
+// SEC6 (LD415; the red team's A14): the updater fetches over http only from a local mirror on loopback; any other http
+// host, and a redirect onto one, is refused before a byte.
+MUTANTS.push(
+  { id: 'SEC6-1 the updater fetches over http from any host', file: 'src/runtime/registry.js', test: 'test/update.js',
+    from: 'if (lib === http && !LOOPBACK.has(host)) return reject(', to: 'if (false) return reject(', fails: ["SEC6 (LD415; the red team's A14): an update over http"] }, // SEC6b: the host is unbracketed first
+);
+
+// SEC3b (LD415; the red team's A3, second half): with markUnrestored, a log whose copy was changed too is still marked.
+MUTANTS.push(
+  { id: 'SEC3b-1 a log not put back is never marked, flag or no flag', file: 'src/opon/ledger/session-log.js', test: 'test/tamper-log.js',
+    from: 'if (!r.restored && !markUnrestored) continue;', to: 'if (!r.restored) continue;', fails: ['SEC3b (LD415): with markUnrestored', 'SEC3b (LD415) in the intake'] },
+);
+
+// SEC4 (LD415; the red team's A4): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses a runtime copy whose bytes do not
+// match its folder's fingerprint; with ORUNMILA_TRIPWIRE_RUNTIME=1 the tripwire fingerprints the runtime copy and `current`.
+MUTANTS.push(
+  { id: 'SEC4-1 the starter never fingerprints the runtime copy, flag or no flag', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "if (verifyRuntime(home, env)) {", to: 'if (false) {', fails: ['SEC4 (LD415): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses'] },
+  { id: 'SEC4-2 the tripwire never lists the runtime copy, flag or no flag', file: 'src/capture/outside-tripwire.js', test: 'test/outside-tripwire.js',
+    from: "if (env.ORUNMILA_TRIPWIRE_RUNTIME !== '0') {", to: 'if (false) {', fails: ['SEC4 (LD415), R3-3: unless ORUNMILA_TRIPWIRE_RUNTIME=0 the list adds', 'SEC4 (LD415) at the router: by default (R3-3)'] },
+);
+
+// SEC5 (LD415; the red team's A5): with ORUNMILA_LAWS_LOCK=1 a project law file cannot switch off, downgrade or redefine a
+// canon blocking law, and the intake names the user's own law file in each session's header.
+MUTANTS.push(
+  { id: 'SEC5-1 the loader never locks the blocking laws, flag or no flag', file: 'src/laws/load.js', test: 'test/laws.js',
+    from: "const lock = typeof lockGiven === 'boolean' ? lockGiven : process.env.ORUNMILA_LAWS_LOCK !== '0';", to: 'const lock = false;', fails: ['SEC5 (LD415): with ORUNMILA_LAWS_LOCK=1 a project file cannot'] },
+  { id: "SEC5-2 the header never names the user's law file, flag or no flag", file: 'src/opon/intake/router.js', test: 'test/intake-router.js',
+    from: "...(o.lawsLock === true ? { user: path.join(home, 'laws.json') } : {})", to: "...(false ? { user: path.join(home, 'laws.json') } : {})", fails: ['SEC5 (LD415): with lawsLock the header names'] },
+);
+
+// SEC5b (LD415; the cold verifier's r5): the lock refuses any `enabled` that is not exactly true, not only false.
+MUTANTS.push(
+  { id: 'SEC5b-1 the lock refuses enabled:false alone, so 0, null and "" switch a blocking law off', file: 'src/laws/load.js', test: 'test/laws.js',
+    from: "(has('enabled') && entry.enabled !== true)", to: 'entry.enabled === false', fails: ['SEC5b (LD415): with ORUNMILA_LAWS_LOCK=1 a project file'] },
+);
+
+// SEC6b (LD415; the cold verifier's r4): an IPv6 loopback literal keeps its brackets in URL.hostname; they are stripped first.
+MUTANTS.push(
+  { id: 'SEC6b-1 the loopback set is asked with the brackets on, so [::1] is refused', file: 'src/runtime/registry.js', test: 'test/update.js',
+    from: "const host = u.hostname.replace(/^\\[|\\]$/g, '');", to: 'const host = u.hostname;', fails: ["SEC6 (LD415; the red team's A14): an update over http"] },
+);
+
+// GATE1 (LD416; G6): the Leopard checker judges a sub-agent's rows as the session's own only with --include-sub-agents.
+MUTANTS.push(
+  { id: 'GATE1-1 the checker drops sub-agent rows, flag or no flag', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: 'const author = includeSubAgents ? own : own.filter((e) => !e.sub_agent_id);', to: 'const author = own.filter((e) => !e.sub_agent_id);', fails: ['G6 (LD416): with --include-sub-agents'] },
+);
+
+// GATE2 (LD416; G6): the checker's shell reader skips a heredoc body and reads the commit after it (how 0a19503 was made).
+MUTANTS.push(
+  { id: 'GATE2-1 a heredoc body is never skipped, so every heredoc command is not modelled', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '        const body = skipHeredocBody(s, i + 1, heredoc);', to: '        const body = null;', fails: ['report (LC2): a commit run is read through a heredoc message', 'G6 (LD416): the reader skips'] },
+  { id: 'GATE2-2 the reader stops at the first heredoc, as before, so a commit after it is not read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '        if (!skipHeredocs) return null;\n        if (s[i + 2] === \'<\') {',
+    to: '        if (!skipHeredocs) return null;\n        if (argv.length) out.push({ op, argv });\n        return out.filter((st, k) => st.argv.length || k === 0);\n        // eslint-disable-next-line no-unreachable\n        if (s[i + 2] === \'<\') {', fails: ['report (LC2): a commit run is read through a heredoc message', 'G6 (LD416): the reader skips'] },
+);
+
+// GATE3 (LD416; G1): with ORUNMILA_GATE_SESSION_RECEIPTS=1 the earlier turns' reads, writes and command output count
+// for the receipt, grep and absolute laws; never their commands for the green law; never a later turn's for an earlier claim.
+MUTANTS.push(
+  { id: 'GATE3-1 the earlier turns count, flag or no flag', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "  return process.env.ORUNMILA_GATE_SESSION_RECEIPTS === '1';", to: '  return true;', fails: ['G1 (LD416): through the gate'] },
+  { id: "GATE3-2 an earlier turn's passing command licenses a green claim made now", file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: '    weak: receipts.weak.concat(prior.weak),', to: '    weak: receipts.weak.concat(prior.weak), passingCommands: receipts.passingCommands.concat(prior.passingCommands),', fails: ["G1 (LD416): an earlier turn's passing command"] },
+  { id: "GATE3-3 a later turn's events count as earlier ones", file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: '    return m !== null && m < n;', to: '    return m !== null && m !== n;', fails: ['G1 (LD416): priorTurnEvents keeps', 'G1 (LD416): laws --check reads the same switch'] },
+);
+
+// GATE3b (LD416): with ORUNMILA_GATE_READ_CONTENT=1 a phrase quoted from a file the turn read in full is a receipt, only
+// while the file's bytes still hash to the recorded hash, and never for a path target.
+MUTANTS.push(
+  { id: 'GATE3b-1 the files a turn read are opened for a phrase, flag or no flag', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "  return process.env.ORUNMILA_GATE_READ_CONTENT === '1';", to: '  return true;', fails: ['GATE3b (LD416): through the gate'] },
+  { id: 'GATE3b-2 the bytes on disk count whatever their hash, so a file changed since the read is a receipt', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "        if (require('../capture/fs-sentinel/hasher').sha256(buf) === hash) text = buf.toString('utf8');", to: "        text = buf.toString('utf8');", fails: ['GATE3b (LD416): contentReader answers', 'GATE3b (LD416): through the gate'] },
+  { id: 'GATE3b-3 a path named in a file the turn read counts as a read of that path', file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: "  if (target.kind !== 'path' && typeof receipts.contentReader === 'function' && receipts.full.some(", to: "  if (typeof receipts.contentReader === 'function' && receipts.full.some(", fails: ['GATE3b (LD416): with a content reader'] },
+);
+
+// GATE4 (LD416; G3, G4, G5 held): with ORUNMILA_GATE_ADMISSIONS=1 a sentence that says what was not checked, or opens as a
+// guess, is graded by the green law alone; a negative quantifier alone is no admission, so an absolute read by eye stays a finding.
+MUTANTS.push(
+  { id: 'GATE4-1 admissions are skipped, flag or no flag', file: 'src/laws/gate.js', test: 'test/laws.js',
+    from: "  return process.env.ORUNMILA_GATE_ADMISSIONS === '1';", to: '  return true;', fails: ['G3, G4 (LD416): through the gate'] },
+  { id: 'GATE4-2 an admission is graded by every law anyway', file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: "      if (assertion.admission && law.rule !== 'verification_without_command') continue;", to: '      if (false) continue;', fails: ['G3, G4 (LD416): with admissions'] },
+  { id: 'GATE4-3 an admission shields a green claim from the green law', file: 'src/laws/evaluate.js', test: 'test/laws.js',
+    from: "      if (assertion.admission && law.rule !== 'verification_without_command') continue;", to: '      if (assertion.admission) continue;', fails: ['G3, G4 (LD416): a green claim beside an admission'] },
+  { id: 'GATE4-4 any "neither" reads as an admission, so an absolute read by eye is no longer a finding (G5 lost)', file: 'src/laws/assert-extractor.js', test: 'test/laws.js',
+    from: '    const admission = admissions && (ADMISSION_RE.test(masked) || OPENING_HEDGE_RE.test(sentence));', to: '    const admission = admissions && (ADMISSION_RE.test(masked) || OPENING_HEDGE_RE.test(sentence) || /\\bneither\\b/i.test(masked));', fails: ['G5 (LD416)'] },
+);
+
+// W5 (fix round 3, R3-D23): the turn's thinking text is kept only redacted, and a sub-agent's lines are not the turn's.
+MUTANTS.push(
+  { id: 'W5-1 the thinking text is kept as the transcript holds it, unredacted', file: 'src/capture/core.js', test: 'test/transcript.js',
+    from: "fs.writeFileSync(slot, redactString(b.thinking_texts.join('\\n\\n---\\n\\n')).text + '\\n', { mode: 0o600 });", to: "fs.writeFileSync(slot, b.thinking_texts.join('\\n\\n---\\n\\n') + '\\n', { mode: 0o600 });", fails: ['W5: with ORUNMILA_TURN_BLOCKS=1'] },
+  { id: "W5-2 a sub-agent's lines count as the turn's", file: 'src/capture/transcript.js', test: 'test/transcript.js',
+    from: "filter((l) => typeof l === 'object' && l.isSidechain !== true)", to: "filter((l) => typeof l === 'object')", fails: ['W5: turnBlocks counts'] },
+);
+
+// R3-6 (LD423): the joint figure leaves out an inside edit at a time no watch row shows the Sentinel watching.
+MUTANTS.push(
+  { id: 'R3-6-1 an edit at an unwatched time counts as a Sentinel miss', file: 'src/babalawo/report/index.js', test: 'test/joint-coverage.js',
+    from: '    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);', to: '    } else if (false) j.unproven.push(name);', fails: ['R3-6: the witness gap leads', 'R3-6: with no watch row at all'] },
+);
+
+// R3-9 (Q1; O, 2026-12-03): under the laws lock the project's .claude settings cannot set the starter's variables.
+MUTANTS.push(
+  { id: "R3-9-1 the project's ORUNMILA_VERIFY_RUNTIME is used", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '    if (fromProject.has(k) && out[k] !== undefined) {', to: '    if (false) {', fails: ["R3-9 (Q1): with the runtime check switched on", "R3-9 (Q1): the script always gets"] },
+  { id: "R3-9-2 the script gets the environment's ORUNMILA_HOME", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '  out.ORUNMILA_HOME = home;\n', to: '', fails: ["R3-9 (Q1): the script always gets"] },
+  // R3c-2: the folders above the working folder and CLAUDE_PROJECT_DIR are read, and a file not readable as JSON is unknown.
+  { id: 'R3c-2-1 only the starting folders are read, never the folders above them', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '      if (path.dirname(d) === d) break;', to: '      break;', fails: ['R3c-2 (Q1): a hook started in a subfolder'] },
+  { id: 'R3c-2-2 a settings file not readable as JSON sets nothing', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unsure.push(file);", to: 'if (false) unsure.push(file);', fails: ['R3c-2 (Q1): a hook started in a subfolder', 'R3-9 (Q1), R3c-2, in process'] },
+);
+
+// R3c-1 (R3-D32): the Sentinel's health counts the path events that reached it, so a test can wait on its state.
+MUTANTS.push(
+  { id: 'R3c-1-1 no path event is counted', file: 'src/opon/intake/sentinel.js', test: 'test/intake-sentinel.js',
+    from: '        w.raw += 1; // R3c-1: every path event the walker hands over, for health()\n', to: '', fails: ['R3c-1: health(root) says'] },
+);
+
+// R3c-3 (F8): under the laws lock a settings file's ORUNMILA_UPDATES cannot stop the daily update check.
+MUTANTS.push(
+  { id: 'R3c-3-1 the daily check reads the environment as handed to the hook', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '    const v = env.ORUNMILA_UPDATES;', to: '    const v = process.env.ORUNMILA_UPDATES;', fails: ['R3c-3 (F8)'] },
+  { id: 'R3c-3-2 a settings file may set ORUNMILA_UPDATES', file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "const SWITCHES = ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_UPDATES'];", to: "const SWITCHES = ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'];", fails: ['R3c-3 (F8)'] },
+);
+
+// R3-10 (Q3; O, 2026-12-03): the checker reads a session's sub-agent transcripts and names its blind spots, always.
+MUTANTS.push(
+  { id: 'R3-10-1 the sub-agent transcripts are never read', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '  for (const p of projects) {', to: '  for (const p of []) {', fails: ['R3-10 (Q3)'] },
+  { id: 'R3-10-2 no blind spots are named', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: '  head.blind_spots = blindSpots({', to: '  head.blind_spots = void blindSpots({', fails: ['R3-10 (Q3)'] },
+  { id: 'R3-10-3 a transcript run in another folder counts', file: 'scripts/leopard-check.js', test: 'test/leopard-check.js',
+    from: "    if (e.type !== 'command_run' || !e.cwd || inRoots(e.cwd)) return true;", to: '    return true;', fails: ['R3-10 (Q3)'] },
+);
+
+// R3d-1 (F1, fix round 3d): the trailer and the pages' judge line read a clean verdict through the watch proof, as the
+// report does. R3d-2 (F2): the session facts and the session report get the trail rows' redaction.
+MUTANTS.push(
+  { id: "R3d-1-1 a judge's clean is taken as it is, watch or no watch", file: 'src/opon/watch/proof.js', test: 'test/trailer.js',
+    from: "  return verdict === 'clean' && !(watch && watch.proven === true) ? 'unproven' : verdict;", to: '  return verdict;', fails: ['R3d-1 (F1)'] },
+  { id: 'R3d-1-2 the trailer reads no watch rows', file: 'bin/orunmila.js', test: 'test/trailer.js',
+    from: "  const watch = sessionVerdict ? require('../src/render/session-facts').watchOf(dir) : null;", to: '  const watch = { proven: true };', fails: ['R3d-1 (F1)'] },
+  { id: "R3d-1-3 the pages' judge line reads no watch rows", file: 'src/render/session-facts.js', test: 'test/watch-proof.js',
+    from: 'report.verdictLine(verdicts, { watch })', to: 'report.verdictLine(verdicts, { watch: { proven: true } })', fails: ['R3d-1 (F1): session facts'] },
+  { id: "R3d-2-1 the trail page's session facts are not redacted", file: 'bin/orunmila.js', test: 'test/redact.js',
+    from: "  const f = facts === undefined ? undefined : require('../src/render/redact').redactFacts(facts, { home, root: process.cwd() });", to: '  const f = facts;', fails: ['R3d-2 (F2): end to end, the trail page'] },
+  { id: 'R3d-2-2 the report --verdicts model is not redacted', file: 'bin/orunmila.js', test: 'test/redact.js',
+    from: '  const rep = redact.redactDeep(buildReport(', to: '  const rep = ((x) => x)(buildReport(', fails: ['R3d-2 (F2): end to end, the trail page'] },
+  { id: "R3d-2-3 the dashboard's cards are not redacted", file: 'bin/dashboard.js', test: 'test/redact.js',
+    from: '    const facts = redactDeep(sessionFacts(ORUNMILA_HOME, id), R);', to: '    const facts = sessionFacts(ORUNMILA_HOME, id);', fails: ["R3d-2 (F2): end to end, the dashboard"] },
+  { id: 'R3d-2-4 a Windows home is matched with its drive letter in one case only', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '    else if (i === 0 && h[1] === \':\' && /[A-Za-z]/.test(ch)) src += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;', to: '    else if (false) src += ch;', fails: ['R3d-2 (F2): the home folder collapses'] },
+  { id: 'R3d-2-5 the home collapses without a folder boundary', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: "(?=$|[\\\\\\\\/\\\\s'\"\\`),;:<>|&\\\\]]|\\\\.(?:$|\\\\s))", to: '', fails: ['R3d-2 (F2): the home folder collapses'] },
+);
+
+// R3d-3 (F3, F5): the Watcher line names the route to a proven session; `orunmila html` reads the session facts.
+MUTANTS.push(
+  { id: "R3d-3-1 orunmila html reads no session facts", file: 'bin/orunmila.js', test: 'test/redact.js',
+    from: "  // as the rows are, so this page's Unproven header says why.\n  const { reports, trail, facts } = applyRedaction(rawReports, rawTrail, sessionFactsOf(sessionId));", to: "  const { reports, trail } = applyRedaction(rawReports, rawTrail);\n  const facts = undefined;", fails: ['R3d-3 (F5)'] },
+  { id: "R3d-3-2 the trail page's Watcher line names no route to a proven session", file: 'src/render/html.js', test: 'test/watch-proof.js',
+    from: " ${PROVEN_ROUTE_HTML}</p>`;", to: "</p>`;", fails: ['R3d-3 (F3)'] },
+  { id: "R3d-3-3 the dashboard card names no route to a proven session", file: 'bin/dashboard.js', test: 'test/dashboard.js',
+    from: "watch rows from. ${PROVEN_ROUTE}`", to: "watch rows from.`", fails: ['R3d-3 (F3)'] },
+);
+
+// R3d-4 (#11, F6, #17): the install refuses a remote http registry, says what the laws lock allows, and that the outside
+// folders' watches need the intake.
+MUTANTS.push(
+  { id: 'R3d-4-1 any http host is a local mirror', file: 'src/runtime/registry-rule.js', test: 'test/update-auto.js',
+    from: '  return LOOPBACK.has(host) ? null :', to: '  return true ? null :', fails: ['R3d-4 (#11)'] },
+  { id: 'R3d-4-2 install --registry never asks the rule', file: 'bin/orunmila.js', test: 'test/update-auto.js',
+    from: "  const refused = require('../src/runtime/registry-rule').httpRefusal(url);", to: '  const refused = null;', fails: ['R3d-4 (#11)'] },
+  { id: 'R3d-4-3 the law review offers a switch-off with no word on the lock', file: 'bin/orunmila.js', test: 'test/laws-lock.js',
+    from: "  console.log(dim('  While the laws lock is on (the default), only your own file can switch off or downgrade a law that blocks;'));", to: '', fails: ['R3d-4 (F6)'] },
+  { id: 'R3d-4-4 the outside-folder offers say nothing of the intake', file: 'bin/orunmila.js', test: 'test/follow.js',
+    from: "    if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {", to: '    if (false) {', fails: ['R3d-4 (#17)'] },
+);
+
+// F10 (the deep sweep's R3c-2 twin for the gate): the gate's settings reader walks up from its root, its working folder
+// and CLAUDE_PROJECT_DIR, and a settings file not readable as JSON counts as setting all three protection variables.
+MUTANTS.push(
+  { id: 'F10-1 the gate reads only its starting folders, never the folders above them', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: '      if (path.dirname(d) === d) break;', to: '      break;', fails: ['F10 (the deep sweep'] },
+  { id: 'F10-2 a settings file not readable as JSON sets nothing for the gate', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') for (const k of PROTECTED_ENV) named.add(k);", to: 'if (false) named.add(0);', fails: ['Q15 (R3-5): repoEnv names'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
-if (require.main === module) process.exit(runGate());
+if (require.main === module) {
+  // F47 (LD404): --platform-bound runs only the mutants that name platforms: CI's per-platform step (ci.yml, mutation-gate-self).
+  const bound = process.argv.includes('--platform-bound');
+  process.exit(runGate({ baselineOnly: process.argv.includes('--baseline'), ...(bound ? { mutants: MUTANTS.filter((m) => Array.isArray(m.platforms)) } : {}) }));
+}

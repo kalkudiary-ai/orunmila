@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -297,6 +297,152 @@ it('artifact nested touches[], touched[] and output_path are all redacted (trail
   assert.deepStrictEqual(turnArt.touched, ['~/proj/src/other.js'], 'touched lineage array collapsed');
   assert.strictEqual(t.turns[0].trail[0].output_path, '~/.orunmila/output/s1/c.txt', 'trail-row output_path collapsed');
   assert.deepStrictEqual(t.artifacts[0].touched, ['~/proj/src/other.js'], 'session touched array collapsed');
+});
+
+// R3d-2 (F2, fix round 3d): the session facts (the witness gap, the judge's line, the watch's sentences and name lists)
+// reached the trail page and the dashboard raw, though both say the home prefix is collapsed. A made-up home on every
+// OS: `/home/jane` and `C:\Users\jane` (either separator, either case of drive letter), passed as `homeDir`, and, end to
+// end, as HOME and USERPROFILE for the child, so os.homedir() names it on macOS, Linux and Windows alike.
+it('R3d-2 (F2): the home folder collapses to ~ in text on a folder boundary only, in both separators and either drive-letter case; a home at the root collapses nothing', () => {
+  const R = buildRedactor({ root: tmpDir(), homeDir: '/home/jane' });
+  assert.strictEqual(R.text('in /home/jane/notes (watched), /home/janet/x and /home/jane.'), 'in ~/notes (watched), /home/janet/x and ~.');
+  assert.strictEqual(R.path('/home/jane/notes/n.md'), '~/notes/n.md');
+  const W = buildRedactor({ root: tmpDir(), homeDir: 'C:\\Users\\jane' });
+  assert.strictEqual(W.text('c:/Users/jane/notes; C:\\Users\\jane\\proj\\a.js; C:\\Users\\janet\\b'), '~/notes; ~\\proj\\a.js; C:\\Users\\janet\\b');
+  assert.strictEqual(W.path('c:\\Users\\jane\\x.js'), '~/x.js');
+  assert.strictEqual(W.path('C:/Users/jane'), '~');
+  for (const root of ['/', 'C:\\']) assert.strictEqual(buildRedactor({ root: tmpDir(), homeDir: root }).text('/etc/x and C:\\y'), '/etc/x and C:\\y', `home ${root}`);
+});
+
+it('R3d-2 (F2): redactFacts takes every string of the session facts through the same redaction, on a copy; the user\'s .orunmila/redact list applies too', () => {
+  const { redactFacts } = require('../src/render/redact');
+  const root = tmpDir();
+  fs.mkdirSync(path.join(root, '.orunmila'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.orunmila', 'redact'), 'private-notes/\n');
+  const H = '/home/jane';
+  const facts = {
+    witnesses: { sentence: `No agent action explains this change: ${H}/proj/x.js.`, joint: { missed: [`${H}/proj/m.js`], down: [], unproven: [`${H}/proj/u.js`], unexplained: [`${H}/proj/x.js`] } },
+    judge: { verdict: 'unproven', judge_verdict: 'clean', label: 'Unproven', counts: { clean: 1 }, sentence: "The Babaláwo's verdict on this session's whole record: Unproven." },
+    watch: { proven: false, roots: [{ root: `${H}/proj`, watched_as: 'project', spans: 1, beats: 0 }], unproven_edits: [`${H}/proj/u.js`], skipped_edits: [], outside: [{ folder: `${H}/private-notes`, how: 'edited', watched: null }], sentence: `Watcher: unproven for 1 agent edit inside the project: (${H}/proj/u.js).`, skipped_sentence: null, outside_sentence: `Outside the project the agent wrote in 2 folders: ${H}/private-notes (not watched), ${H}/scratch (not watched).` },
+  };
+  const before = JSON.stringify(facts);
+  const r = redactFacts(facts, { root, homeDir: H });
+  assert.strictEqual(JSON.stringify(facts), before, 'the facts given are not changed');
+  const blob = JSON.stringify(r);
+  assert.ok(!blob.includes(H), blob);
+  assert.ok(!blob.includes('private-notes'), 'a listed fragment is masked: ' + blob);
+  assert.strictEqual(r.watch.outside_sentence, `Outside the project the agent wrote in 2 folders: ~/${PLACEHOLDER} (not watched), ~/scratch (not watched).`);
+  assert.deepStrictEqual(r.witnesses.joint.unexplained, ['~/proj/x.js']);
+  assert.strictEqual(r.watch.proven, false);
+  assert.strictEqual(redactFacts(null, { root, homeDir: H }), null);
+  assert.strictEqual(redactFacts(facts, { root, homeDir: H, home: false }).watch.roots[0].root, `${H}/proj`, '--no-redact-home keeps the home');
+});
+
+/** A session log whose project and the agent's outside writes sit under a made-up home; its odù and verdict logs replayed. */
+const SID = 'ab12cd34-0000-4000-8000-0000000000f2'; // the dashboard serves /session/<hex and hyphens>
+function sessionUnderHome(base) {
+  const { makeLog, M, as } = require('./helpers-opon');
+  const { replayFolder } = require('../src/opon/replay');
+  const home = path.join(base, 'jane-home');
+  const project = path.join(home, 'proj');
+  fs.mkdirSync(project, { recursive: true });
+  const oh = path.join(base, 'orunmila-home');
+  const s = makeLog(path.join(oh, 'sessions'), {}, { root: project, sessionId: SID });
+  s.append(as(SID, M.prompted(10)));
+  s.append(as(SID, { ...M.edited(100, 'e1', 'x'), target: { kind: 'file', path: path.join(home, 'notes', 'n.md'), outside: true } }));
+  s.append(as(SID, M.exited(150, 'e2', `echo x > ${path.join(home, 'scratch', 'out.txt')}`)));
+  s.append(as(SID, M.edited(200, 'e3', 'src/a.ts')));
+  s.append(as(SID, M.turnEnded(300)));
+  s.append(as(SID, M.tick(20000)));
+  const r = replayFolder(s.dir);
+  assert.strictEqual(r.ok, true, r.words);
+  fs.writeFileSync(path.join(s.dir, 'odu.jsonl'), r.odu);
+  fs.writeFileSync(path.join(s.dir, 'verdict.jsonl'), r.verdict);
+  return { home, oh, env: { HOME: home, USERPROFILE: home, ORUNMILA_HOME: oh } };
+}
+
+it('R3d-2 (F2): end to end, the trail page and `report --verdicts` (text, HTML, JSON) name no path under the home folder; the watch sentences still name the folders, as ~', () => {
+  const { run } = require('./helpers');
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { home, env } = sessionUnderHome(base);
+    const out = path.join(base, 'trail.html');
+    const t = run('bin/orunmila.js', { args: ['trail', '--session', SID, '--out', out], env, cwd: base });
+    assert.strictEqual(t.status, 0, t.stdout + t.stderr);
+    const page = fs.readFileSync(out, 'utf8');
+    assert.ok(page.includes('Outside the project the agent wrote in'), 'the page carries the outside sentence');
+    assert.ok(!page.includes(home), 'the trail page names no path under the home folder');
+    assert.ok(page.includes('~/notes') || page.includes('~\\notes'), 'the folder is still named, as ~');
+    for (const form of [[], ['--json']]) {
+      const r = run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', SID, ...form], env, cwd: base });
+      assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+      assert.ok(r.stdout.includes('Outside the project the agent wrote in'), r.stdout);
+      assert.ok(!r.stdout.includes(home), `report --verdicts ${form.join(' ')} names no path under the home folder: ${r.stdout}`);
+    }
+    const html = path.join(base, 'r.html');
+    assert.strictEqual(run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', SID, '--html', html], env, cwd: base }).status, 0);
+    assert.ok(!fs.readFileSync(html, 'utf8').includes(home), 'report --verdicts --html names no path under the home folder');
+    const kept = run('bin/orunmila.js', { args: ['report', '--verdicts', '--session', SID, '--no-redact-home'], env, cwd: base });
+    assert.ok(kept.stdout.includes(home), '--no-redact-home keeps the paths whole');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('R3d-2 (F2): end to end, the dashboard\'s card, its JSON and its session page name no path under the home folder', async () => {
+  const http = require('http');
+  const { spawn } = require('child_process');
+  const { sleep, ROOT } = require('./helpers');
+  const base = fs.realpathSync(tmpDir());
+  const { home, oh, env } = sessionUnderHome(base);
+  // The dashboard lists sessions from the old event log and its turn reports; one of each for this session.
+  fs.mkdirSync(path.join(oh, 'reports', SID), { recursive: true });
+  fs.writeFileSync(path.join(oh, 'events.jsonl'), JSON.stringify({ session_id: SID, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n');
+  fs.writeFileSync(path.join(oh, 'reports', SID, 't1.json'), JSON.stringify({ turn_id: 't1', summary: { verified: 1 }, claims: [], subtasks: [], undisclosed: [], untracked: [] }));
+  const get = (port, p) => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: p }, (res) => {
+    let body = '';
+    res.on('data', (d) => (body += d));
+    res.on('end', () => resolve(body));
+  }).on('error', reject));
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { cwd: base, env: { ...process.env, ...env, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const card = await get(port, '/');
+    assert.ok(card.includes('Watcher: '), 'the card carries the watch sentence');
+    assert.ok(!card.includes(home), 'the card names no path under the home folder');
+    assert.ok(!(await get(port, '/api/sessions')).includes(home), 'nor its JSON');
+    const page = await get(port, `/session/${SID}`);
+    assert.ok(page.includes('Outside the project the agent wrote in'), 'the session page carries the outside sentence');
+    assert.ok(!page.includes(home), 'the session page names no path under the home folder');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
+it('R3d-3 (F5): `orunmila html` reads the session facts as `trail` does: the Watcher line and the joint figure, redacted; with no session log, the route to a proven one', () => {
+  const { run } = require('./helpers');
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { home, env } = sessionUnderHome(base);
+    const out = path.join(base, 'old.html');
+    const r = run('bin/orunmila.js', { args: ['html', '--session', SID, '--out', out], env, cwd: base });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const page = fs.readFileSync(out, 'utf8');
+    assert.ok(page.includes('shows the Sentinel watching its project folder'), 'the Watcher line, from the session log');
+    assert.ok(page.includes('Seen by both witnesses:'), 'the joint figure');
+    assert.ok(page.includes('Outside the project the agent wrote in') && !page.includes(home), 'redacted, as the trail page is');
+    const none = path.join(base, 'none.html');
+    const n = run('bin/orunmila.js', { args: ['html', '--session', 'ab12cd34-0000-4000-8000-0000000000aa', '--out', none], env, cwd: base });
+    assert.strictEqual(n.status, 0, n.stdout + n.stderr);
+    assert.ok(fs.readFileSync(none, 'utf8').includes('orunmila install --intake</code>, then <code>orunmila intake start'), 'no session log: the route to a proven session');
+  } finally {
+    rmrf(base);
+  }
 });
 
 runAll('redact (privacy pass)');

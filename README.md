@@ -1,29 +1,17 @@
-# orunmila — *The Diviner*
+# orunmila
 
-> Did your AI coding agent actually do what it said? Orunmila — named after the Yoruba *orisha* of wisdom and divination — checks what the agent said against what two witnesses recorded.
+**Orunmila is a free command-line tool that checks what your AI coding agent said it did against what actually
+happened on your machine.** It records the agent's own actions, watches your project folder on disk, and shows, claim
+by claim, which claims have a receipt and which don't. No AI model judges anything, and it all runs on your machine.
 
-[![CI](https://github.com/kalkudiary-ai/orunmila/actions/workflows/ci.yml/badge.svg)](https://github.com/kalkudiary-ai/orunmila/actions/workflows/ci.yml)
+[![CI](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml/badge.svg)](https://github.com/RevSheggs/orunmila/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/orunmila.svg)](https://www.npmjs.com/package/orunmila)
 [![node](https://img.shields.io/node/v/orunmila.svg)](https://www.npmjs.com/package/orunmila)
 [![license: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Agents narrate confidently regardless of what happened underneath. *"I added
-validation and tested it"* might mean exactly that, or a stub with a comment and
-no test ever run.
-
-**Orunmila checks the agent's account against two witnesses, side by side.**
-The **Glove** is the agent's own hooks: every file it read or changed, every
-command it ran with its exit code, every tool and web call. The **Sentinel**
-watches your project folder on disk, whoever changes it, so a change the agent
-never reported still shows. No AI model judges anything: every verdict is fixed
-code over the recorded facts, and it all runs on your machine.
-
-[**See a live report →**](https://kalkudiary-ai.github.io/orunmila/) — a scripted
-session showing one of every claim outcome, rendered by the real renderer
-(`npx orunmila demo` makes the same page), no install required.
-
-And an ordinary session at the terminal — one ask, one honest write, one
-invented file, one unbacked "tests pass":
+[Try it](#try-it-without-installing) · [Quickstart](#quickstart) · [What it catches](#what-it-catches) ·
+[What it cannot see](#what-it-cannot-see) · [What leaves your machine](#what-leaves-your-machine) ·
+[New here](docs/START.md) · [Guide](docs/GUIDE.md)
 
 ```
 $ orunmila report
@@ -48,22 +36,38 @@ Summary: 1 verified, 0 partial, 1 phantom, 1 phantom-verification,
          0 unverifiable, 0 silently dropped, 0 undisclosed, 0 untracked writes
 ```
 
-Free, Apache 2.0 licensed, no account, no API key, no telemetry. **No internet
-call does Orunmila's work.** The one call it makes asks the npm registry for a
-newer Orunmila, at most once a day after `orunmila install`, sending only the package's
-name (`orunmila install --without-updates` turns it off). Reports load nothing
-from the network, so opening or sharing one reveals nothing to a third party.
+*The agent said it added validation, wrote a test, and that the tests pass. It did the first. The test file was
+never written, and no test was run.*
+
+**What it is not.** It is not a code reviewer: a green mark means the receipt checks out, not that the code is right.
+It is not an AI model: fixed rules read the record. It is not a sandbox: it can refuse to let a turn end, but it does
+not stop commands as they run. A red mark means a receipt is missing, not that the agent lied.
+
+**How it knows.** Two witnesses, side by side.
+- The **Glove** is the agent's own hooks: every file it read or changed, every command and its exit code, every tool
+  and web call.
+- The **Sentinel** watches your project folder on disk, whoever changes it, so a change the agent never mentioned
+  still shows.
+
+*(The name: Orunmila is the Yoruba orisha of wisdom and divination.)*
+
+## Try it without installing
+
+```bash
+npx orunmila demo
+```
+
+This makes a sample report from a scripted session, one of every outcome, on your machine. Or
+[see the live report](https://revsheggs.github.io/orunmila/).
 
 ![Orunmila's report: what the agent claimed, against what it actually did](docs/images/stain-map.png)
-
-*One ordinary session. The agent wrote the validation, invented a test file, and said the tests passed. Ranked by severity, worst first.*
 
 ## Start here
 
 | You want to | Go to |
 |---|---|
 | Start from nothing: what it is, ten minutes to a first report, what it stores, what it cannot see | [docs/START.md](docs/START.md) |
-| See a report before installing anything | [the live report](https://kalkudiary-ai.github.io/orunmila/), or `npx orunmila demo` |
+| See a report before installing anything | [the live report](https://revsheggs.github.io/orunmila/), or `npx orunmila demo` |
 | Use it on your own agent | [Quickstart](#quickstart), below |
 | Know what it can and cannot tell you | [What it catches](#what-it-catches) and [What it cannot see](#what-it-cannot-see) |
 | Look up a command, a law, a switch or a number | [The guide](docs/GUIDE.md) |
@@ -71,30 +75,43 @@ from the network, so opening or sharing one reveals nothing to a third party.
 
 ## Quickstart
 
-In the project you want to watch:
+Needs Node.js 18 or later and nothing else: no dependencies, no account, no API key. CI tests it on macOS, Linux and
+Windows.
 
 ```bash
-npm install -g orunmila          # or run each command below as: npx orunmila …
-orunmila install --with-gate     # record each session, and check claims before a turn ends
+npm install -g orunmila && orunmila install --with-gate
 ```
 
-Then **start a new session** of your agent there (hooks are read when a session
-starts) and work as usual. After each turn you get a short report. For the
-second witness, run the Sentinel in another terminal while you work:
+Then **start a new session** of your agent in that folder, because hooks are read when a session starts. After its
+first turn:
 
 ```bash
-orunmila watch                   # each turn's report as it lands, and the Sentinel watching the folder
+orunmila report
 ```
 
-For the whole picture of a session:
+Then:
+- `orunmila watch` runs the Sentinel while you work.
+- `orunmila trail` makes one offline page for the whole session.
+- Without the intake a session reads **Unproven**, never Clean: only the intake's record holds the Sentinel's rows
+  that prove it watched. For a proven session: `orunmila install --intake`, then `orunmila intake start`.
 
-```bash
-orunmila trail                   # one offline page: timeline, files, flowchart, 3D map, findings, and a prompt to paste back
-```
+**What install writes.**
+- Hooks in your agent's settings for this project. `orunmila agents` shows where.
+- A copy of Orunmila in `~/.orunmila/`, which the hooks run.
+- `orunmila status` shows what is live.
 
-Claude Code is the default agent. `orunmila install --agent cursor --with-gate`
-gives Cursor the Stain Map and the Closeout Gate; `--agent` with the others
-`orunmila agents` lists gives them the Stain Map. How far each is supported:
+**Turning it off.**
+- `orunmila uninstall` takes Orunmila's own hooks out of this folder's agent settings and says what it removed. Your
+  other hooks and settings stay.
+- `ORUNMILA_LAWS=off`, in your own shell, switches the Closeout Gate off for one session.
+- `orunmila log delete` deletes the stored data. It lists everything first.
+
+**If no report appears.**
+- Start a new session: the hooks load at session start.
+- Run `orunmila lenses` to see what is installed.
+- Run `orunmila status` to see what is live.
+
+Claude Code is fully supported. Cursor is supported. Other agents are experimental:
 
 | Agent | Support |
 |---|---|
@@ -106,6 +123,23 @@ gives Cursor the Stain Map and the Closeout Gate; `--agent` with the others
 
 Other routes (pnpm, a project-only install, a git clone) and what an install
 leaves in `~/.orunmila/`: [Quickstart: every route](docs/GUIDE.md#quickstart-every-route).
+
+## What leaves your machine
+
+- **The record and the reports:** nothing. Reports load nothing from the network, so opening or sharing one reveals
+  nothing to a third party.
+- **The update check:** at most once a day, a request to the npm registry naming only the package (and, when there is
+  a newer one, its version). `orunmila install --without-updates` turns it off. Before a newer version is downloaded,
+  its provenance record is fetched from the same registry, and any version not built by Orunmila's own GitHub workflow
+  is refused.
+- **No telemetry, no account.**
+
+## Security
+
+Report a vulnerability privately: [SECURITY.md](SECURITY.md). The only official sources are
+github.com/RevSheggs/orunmila and the `orunmila` npm package. On a version before 0.2.2, upgrade, then run
+`orunmila log redact`: those versions stored the log readable by other accounts and did not redact secrets
+([0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch)).
 
 ## The three lenses
 
@@ -152,7 +186,9 @@ does not replace the look. The edges to know first:
   agent can word a claim the rules miss.
 - The Glove is the agent's own tools reporting on themselves. The Sentinel sees
   that bytes changed, never who changed them, and nothing outside the folders it
-  watches.
+  watches (folders outside the project only if you choose them:
+  `orunmila install --with-watch-memory`, `--with-follow-outside`). A session
+  whose log does not show the Sentinel watching reads Unproven, never Clean.
 - With two agent sessions in one folder, the standalone Sentinel cannot tell
   their changes apart; the intake's record can.
 - A command's exit 0 means it ran and passed, not that it tested the right thing.
@@ -182,46 +218,17 @@ Orunmila itself, and how each figure was made:
 
 ## What's new
 
-**1.0.0 records each session in a log anyone can check.** The record formats
-are published as an open v1 specification ([`spec/`](spec/README.md)), and
-`orunmila verify <session-folder>` checks a record end to end with no setup and
-no network. The intake,
-a preview (`orunmila install --intake`, then `orunmila intake start`), writes
-each Claude Code session to its own hash-chained log outside the project, runs
-the disk watcher for that session's folder, and puts back any change to the
-log it did not make; `orunmila verify` checks a log. Session verdicts, off by
-default (`orunmila install --with-judge`, which also keeps the record the judge
-reads), judge each session the intake records with fixed rules, no model
-(`orunmila report --verdicts`). The hooks now run a copy of Orunmila
-kept in `~/.orunmila/`, so clearing an `npx` cache no longer silences them;
-after you upgrade, `orunmila install` moves the hooks an earlier version wrote
-onto that copy, adding none. `orunmila install` also turns on a once-a-day
-update check, the package's one network call (`--without-updates` turns it
-off). `orunmila watch` no longer stops 1.5 seconds after it starts. The trail
-page's Graph tab is a flowchart on a canvas you scroll both ways and zoom, with
-nothing held back. Cursor gets the Closeout Gate. The intake's record also
-holds what a command's own text and output say (the hosts it names, a `sudo`, a
-test run's own counts, an npm install's package changes, the git, pull-request
-and CI state a `git` or `gh` command shows), a tripwire on the files outside
-the project that run code as you, and a check of the record against the agent's
-transcript, all on by default (`ORUNMILA_COMMAND_FACTS=0` and
-`ORUNMILA_VCS_MARKS=0` turn them off). Details in the
-[changelog](CHANGELOG.md#100--2026-11-28).
+**1.0.1 (2026-11-30):** Orunmila's home moved to [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila),
+and a crash when intakes start at once on Windows is fixed. [Changelog](CHANGELOG.md#101--2026-11-30).
 
-**0.2.3 fixes the Closeout Gate judging stale text.** When Claude Code's Stop
-hook fired, the gate could block a turn on a sentence the agent had already
-replaced. It now takes the claim from the Stop payload.
-`orunmila laws --check` shows what the live gate did: turns checked,
-skipped and blocked. Details in the
-[0.2.3 changelog](CHANGELOG.md#023--2026-11-20).
+**1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification
+([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
 
-**0.2.2 is a security patch: upgrade, then run `orunmila log redact`.** Earlier
-versions stored your log readable by other accounts on your computer and did not
-redact secrets. Details, and what the patch does not cover, in the
-[0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch).
+**0.2.3 (2026-11-20):** the Closeout Gate no longer judges stale text. [Changelog](CHANGELOG.md#023--2026-11-20).
 
-**0.2.2 is also the first release under the Apache License 2.0.** Versions 0.1.0,
-0.2.0 and 0.2.1 were published under MIT and stay MIT.
+**0.2.2 (2026-11-10):** a security patch (see [Security](#security)), and the first release under Apache 2.0.
+
+What is coming in the next release: the [changelog's Unreleased section](CHANGELOG.md#unreleased).
 
 ## The guide
 
@@ -241,12 +248,6 @@ sharper claim reading without paid API calls, a new agent's adapter, and
 
 ## License
 
-Apache License 2.0 (`LICENSE`), copyright KALKU DIGITAL SOLUTIONS LIMITED (`NOTICE`). Free,
-forever, no catch. Versions up to 0.2.1 were released under MIT and stay MIT.
-
-The licence covers everything in this repository: the code, the agent skills,
-the task corpus, the benchmark results and the test fixtures. It grants **no
-rights to the Orunmila name or any Orunmila logo** (its section 6). How you may
-use the name, and why a changed version needs a new one, is in
-[`TRADEMARKS.md`](TRADEMARKS.md). Third-party licences:
-[`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).
+Apache License 2.0 ([`LICENSE`](LICENSE)), copyright Olusegun Oluwatosin Ayoade ([`NOTICE`](NOTICE)); versions up to
+0.2.1 stay MIT. It grants no rights to the Orunmila name or logo: see [`TRADEMARKS.md`](TRADEMARKS.md). Third-party
+licences: [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES).

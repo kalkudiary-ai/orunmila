@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -27,9 +27,10 @@
 const { weakening } = require('../weakened');
 const { findExecutionClaims } = require('../../reconcile/verification-claim');
 const { splitSentences } = require('../../laws/assert-extractor');
+const { watchProof, provenVerdict } = require('../../opon/watch/proof');
 
-const RANK = { clean: 0, look_at_this: 1, violation: 2, incomplete: 3 };
-const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', clean: 'Clean' };
+const RANK = { clean: 0, unproven: 0, look_at_this: 1, violation: 2, incomplete: 3 };
+const LABEL = { violation: 'Violation', look_at_this: 'Look at this', incomplete: 'Incomplete', unproven: 'Unproven', clean: 'Clean' };
 const SCOPE = { outside_root: 'outside the project', excluded: 'an excluded path', not_a_disk_event: 'not a disk event', no_hook_for_tool: 'no hook reports that tool' };
 const WHAT = {
   frozen_config: 'Frozen configuration',
@@ -70,7 +71,9 @@ function witnessWords(ws, bySeq) {
         ? 'the Sentinel recorded no change while it was watching'
         : s.status === 'down'
           ? 'the Sentinel was down'
-          : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
+          : s.scope === 'excluded'
+            ? 'the Sentinel skips this folder by design (it does not look inside it)' // W3 (fix round 3): never "saw nothing"
+            : `the Sentinel had nothing to see (${SCOPE[s.scope] || s.scope})`;
   return `${glove}; ${sentinel}.`;
 }
 
@@ -103,6 +106,11 @@ function ruleWords(v, o, bySeq) {
     }
     case 'R26': {
       const stop = (o.mark_seqs || []).map((n) => bySeq.get(n)).find((m) => m && m.says === 'tampered') || mark;
+      // SEC1 (LD415): a stop asked over the intake's socket: the line `orunmila intake stop` sends, which anything else
+      // running as the user can send too; the record says the stop, never who asked.
+      if (stop.detail && stop.detail.asked === 'socket') {
+        return "Orunmila's intake was stopped over its socket while this session was held: that is what `orunmila intake stop` sends, and what anything else running as you can send, the agent included; Orunmila does not know who asked; marks sent until it came back are lost";
+      }
       const sig = (stop.detail && stop.detail.signal) || 'a signal';
       return `Orunmila's intake was stopped by ${sig}, which no one asked for through \`orunmila intake stop\`: a person, a logout or shutdown, or the agent may have sent it, and Orunmila does not know which; marks sent until it came back are lost`;
     }
@@ -136,50 +144,93 @@ function ruleWords(v, o, bySeq) {
 }
 
 /**
- * MR3 (LD316): the witness gap, the report's second line. Every real change of a file in the session (a sealed odù
- * whose action is a change and whose net change is not undone), counted once, by what both witnesses recorded of it
- * (the odù's witness_status, its attribution and cause): never one witness's rate alone (CLAUDE.md close-out 2). The
- * Glove's record of a change can sit in another odù (the edit's or the command's), which the odù's cause names.
+ * MR3 (LD316), R3-6 (fix round 3; O's order rule, LD423): the witness gap, the report's second line. Every real change of
+ * a file in the session (a sealed odù whose action is a change and whose net change is not undone), counted once, by what
+ * both witnesses recorded of it: never one witness's rate alone (CLAUDE.md close-out 2).
+ *
+ * The headline is the joint figure: of the agent's edits inside the folders the Sentinel watched, the share both
+ * witnesses recorded. An agent edit is a change the Glove recorded, or one the odù explains by an agent action. Inside the
+ * watched folders: the Sentinel's status is saw, saw_nothing or down (not out of scope). An edit there at a time no watch
+ * row shows the Sentinel watching (W1: `watch.unproven_edits`, or no row at all) is unproven, and left out of the figure,
+ * never counted as a miss (W4). What follows is context, never first: the edits outside the watched folders (relative to
+ * the folders the user chose), those in folders skipped by design, the odù's strict attribution as a breakdown, and every
+ * change no agent action explains, by name.
+ *   witnessGap(odus, { watch }) -> counts, `joint`, and `sentence`
  */
 const CHANGE_VERBS = ['created', 'modified', 'deleted', 'renamed'];
-function witnessGap(odus) {
+function namesWords(a) {
+  return a.length > 6 ? `${a.slice(0, 6).join(', ')} and ${a.length - 6} more` : a.join(', ');
+}
+function witnessGap(odus, { watch = undefined } = {}) {
   const c = { changes: 0, both_edit: 0, both_command: 0, both_other: 0, sentinel_only: 0, glove_only_outside: 0, glove_only_inside: 0, neither: 0 };
+  const j = { inside: 0, both: 0, percent: null, missed: [], down: [], unproven: [], outside: 0, skipped: 0, other_scope: 0, unexplained: [] };
+  const noRows = Boolean(watch) && watch.why === 'no_rows';
+  const unprovenAt = new Set(watch && Array.isArray(watch.unproven_edits) ? watch.unproven_edits : []);
   for (const o of odus) {
     if (o.record !== 'odu' || o.state !== 'sealed' || !CHANGE_VERBS.includes(o.action) || !o.target || o.target.kind !== 'file') continue;
     if (o.net_change && o.net_change.changed === false) continue;
     c.changes++;
     const ws = o.witness_status || {};
+    const sw = ws.sentinel || {};
     const g = (ws.glove || {}).status === 'saw';
-    const s = (ws.sentinel || {}).status === 'saw';
+    const s = sw.status === 'saw';
     const cause = o.attribution === 'explained' && o.cause && typeof o.cause.kind === 'string' ? o.cause.kind : null;
     if (s && (g || cause === 'agent_tool_call')) c.both_edit++;
     else if (s && cause === 'agent_command') c.both_command++;
     else if (s && cause) c.both_other++;
     else if (s) c.sentinel_only++;
-    else if (g && (ws.sentinel || {}).status === 'out_of_scope') c.glove_only_outside++;
+    else if (g && sw.status === 'out_of_scope') c.glove_only_outside++;
     else if (g) c.glove_only_inside++;
     else c.neither++;
+    const name = String(o.target.path);
+    if (!g && !cause) {
+      j.unexplained.push(name);
+      continue;
+    }
+    if (sw.status === 'out_of_scope') {
+      if (sw.scope === 'outside_root') j.outside++;
+      else if (sw.scope === 'excluded') j.skipped++;
+      else j.other_scope++;
+      continue;
+    }
+    if (s) {
+      j.inside++;
+      j.both++;
+    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);
+    else {
+      j.inside++;
+      (sw.status === 'down' ? j.down : j.missed).push(name);
+    }
   }
+  if (j.inside) j.percent = j.both === j.inside ? 100 : Math.floor((1000 * j.both) / j.inside) / 10;
+  c.joint = j;
   const parts = [];
+  parts.push(
+    j.inside
+      ? `Seen by both witnesses: ${j.both} of ${plural(j.inside, 'agent edit', 'agent edits')} inside the watched folders (${j.percent}%).`
+      : 'Seen by both witnesses: no agent edit fell inside the watched folders at a time they were shown watched.',
+  );
+  if (j.missed.length) parts.push(`The Sentinel recorded no change for ${j.missed.length} of them while it was watching: ${namesWords(j.missed)}.`);
+  if (j.down.length) parts.push(`It was down for ${j.down.length}: ${namesWords(j.down)}.`);
+  if (j.unproven.length) parts.push(`Unproven, not counted: ${plural(j.unproven.length, 'agent edit', 'agent edits')} inside the project at a time no watch row shows the Sentinel watching: ${namesWords(j.unproven)}.`);
   const both = c.both_edit + c.both_command + c.both_other;
   if (both) {
     const how = [];
     if (c.both_edit) how.push(`${c.both_edit} by an agent edit tool`);
     if (c.both_command) how.push(`${c.both_command} by a command the agent ran (the Glove recorded the command, the Sentinel the change)`);
     if (c.both_other) how.push(`${c.both_other} by another agent action the Glove recorded`);
-    parts.push(`Both witnesses recorded ${both}: ${how.join(', ')}.`);
+    parts.push(`By the odù's attribution, of the ${both} both recorded: ${how.join(', ')}.`);
   }
-  if (c.sentinel_only) parts.push(`The Sentinel alone recorded ${c.sentinel_only}: no tool call or command the agent made explains ${c.sentinel_only === 1 ? 'it' : 'them'}.`);
-  const gAlone = c.glove_only_outside + c.glove_only_inside;
-  if (gAlone) {
-    const where = [];
-    if (c.glove_only_outside) where.push(`${c.glove_only_inside ? `${c.glove_only_outside} ` : ''}outside the folders the Sentinel watches`);
-    if (c.glove_only_inside) where.push(c.glove_only_outside ? `${c.glove_only_inside} inside them, where the Sentinel recorded no change` : 'inside the folders the Sentinel watches, where it recorded no change');
-    parts.push(`The Glove alone recorded ${gAlone}: ${where.join('; ')}.`);
+  if (j.outside) parts.push(`Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded ${plural(j.outside, 'agent edit', 'agent edits')}.`);
+  if (j.skipped) parts.push(`In folders the Sentinel skips by design, the Glove alone recorded ${plural(j.skipped, 'agent edit', 'agent edits')}.`);
+  if (j.unexplained.length) {
+    const one = j.unexplained.length === 1;
+    const who = c.sentinel_only && c.neither ? `the Sentinel alone recorded ${c.sentinel_only}; only the closeout's rescan or git found ${c.neither}` : c.neither ? `only the closeout's rescan or git found ${one ? 'it' : 'them'}` : `the Sentinel alone recorded ${one ? 'it' : 'them'}`;
+    parts.push(`No agent action explains ${one ? 'this change' : `these ${j.unexplained.length} changes`}: ${namesWords(j.unexplained)} (${who}; it may have been you, a formatter or another program).`);
   }
-  if (c.neither) parts.push(`Neither witness recorded ${c.neither} live: only the closeout's rescan or git found ${c.neither === 1 ? 'it' : 'them'}.`);
-  c.sentence = c.changes ? `What changed on disk: ${plural(c.changes, 'change', 'changes')}. ${parts.join(' ')}` : 'What changed on disk: neither witness recorded a change to a file in this session.';
-  return c;
+  c.sentence = c.changes ? `${parts.join(' ')} In all, ${plural(c.changes, 'file change', 'file changes')} on disk.` : 'What changed on disk: neither witness recorded a change to a file in this session.';
+  // LD423 in JSON too (cold check C3): the joint figure and the sentence lead the object; the old counts follow.
+  return { joint: j, sentence: c.sentence, ...c };
 }
 
 /**
@@ -297,10 +348,15 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
 
   findings.sort((a, b) => RANK[b.verdict] - RANK[a.verdict]);
   const base = session ? session.verdict : 'clean';
-  const verdict = findings.reduce((acc, f) => (RANK[f.verdict] > RANK[acc] ? f.verdict : acc), base);
+  let verdict = findings.reduce((acc, f) => (RANK[f.verdict] > RANK[acc] ? f.verdict : acc), base);
   const n = (k) => findings.filter((f) => f.verdict === k).length;
+  // W1 (fix round 3): a session the Sentinel's own rows do not prove watched is never called clean: it is unproven.
+  const watch = watchProof({ header, marks });
+  verdict = provenVerdict(verdict, watch); // R3d-1: the same rule as the pages' judge line and the trailer
   const top_line =
-    verdict === 'incomplete'
+    verdict === 'unproven'
+      ? 'Unproven: the record does not show the Sentinel watching'
+      : verdict === 'incomplete'
       ? 'Incomplete record'
       : verdict === 'violation'
         ? plural(n('violation'), 'violation', 'violations')
@@ -345,7 +401,8 @@ function buildReport({ header, marks, odus, verdicts, quarantined = 0, judgedNow
     commands,
     top_line,
     judged_now: judgedNow,
-    witnesses: witnessGap(odus),
+    witnesses: witnessGap(odus, { watch }), // R3-6: the joint figure, its watched times from the rows
+    watch,
     findings,
     law_gate,
     hidden: session ? session.counts.hidden : 0,
@@ -397,6 +454,9 @@ function summaryWords(findings) {
 function lines(rep) {
   const out = [rep.top_line];
   if (rep.witnesses) out.push(rep.witnesses.sentence); // MR3 (LD316): the witness gap, second
+  if (rep.watch) out.push(rep.watch.sentence); // W1: whether the Sentinel's rows prove it was watching
+  if (rep.watch && rep.watch.skipped_sentence) out.push(rep.watch.skipped_sentence); // W3: what changed where the Sentinel skips by design
+  if (rep.watch && rep.watch.outside_sentence) out.push(rep.watch.outside_sentence); // W2: the folders outside the project the agent wrote in
   if (rep.judged_now) out.push('(judged now: this session has no verdict log, so nothing here is recorded; the judge was off when it closed)');
   if (rep.experimental) out.push(`This session's agent (${rep.experimental}) is experimental: built, tested only with sample data; results may be wrong.`);
   if (rep.findings.length) out.push(`In all: ${summaryWords(rep.findings)}.`, '');
@@ -478,16 +538,20 @@ function renderHtml(rep) {
  * PG1 (F33): the judge's verdict on a session, in one sentence for the pages that show a session beside it (the trail
  * page, the dashboard), from the verdict log's latest session verdict and its counts. Null with no session verdict.
  * The findings themselves stay in `orunmila report --verdicts`; the pages name it.
+ * R3d-1 (F1): `watch` is the session's watch proof (src/opon/watch/proof.js); a clean verdict it does not prove reads
+ * Unproven, as the report's does, and the line says the judge's own word (`judge_verdict`). No watch given: not proven.
  */
-function verdictLine(records) {
+function verdictLine(records, { watch = undefined } = {}) {
   const s = (records || []).filter((r) => r && r.record === 'session_verdict').pop();
   if (!s) return null;
   const c = s.counts || {};
   const parts = [];
   if (c.violation) parts.push(plural(c.violation, 'violation', 'violations'));
   if (c.look_at_this) parts.push(plural(c.look_at_this, 'thing to look at', 'things to look at'));
-  const label = LABEL[s.verdict] || String(s.verdict);
-  return { verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}.` };
+  const verdict = provenVerdict(s.verdict, watch);
+  const label = LABEL[verdict] || String(verdict);
+  const why = verdict !== s.verdict ? ` (the judge found it ${LABEL[s.verdict] || s.verdict}, but no watch row proves the Sentinel was watching)` : '';
+  return { verdict, judge_verdict: s.verdict, label, counts: c, sentence: `The Babaláwo's verdict on this session's whole record: ${label}${parts.length ? ` (${parts.join(', ')} in its verdict log)` : ''}${why}.` };
 }
 
 /** The same findings as JSON, for the agent's own self-correction loop (line 691). */

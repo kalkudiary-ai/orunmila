@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -28,7 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 
-function createWalker({ root, isIgnored, onPath, onError, onWatcherCount }) {
+function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkipped }) {
   const watchers = new Map(); // absDir -> FSWatcher
   let closed = false;
 
@@ -82,6 +82,13 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount }) {
   // Something changed at `abs`. If it's a (new) directory, start watching it and
   // walk it. Either way, tell the caller a path may have changed so it can hash.
   function handle(abs) {
+    if (ignored(abs)) {
+      // W3 (fix round 3): a path skipped by design changed (made, changed or removed); the caller may count it. It is
+      // never hashed, and nothing inside it is watched from here. (Before, a skipped path that vanished went to onPath,
+      // which recorded nothing for it: the store never holds a skipped path.)
+      if (onSkipped) onSkipped(abs);
+      return;
+    }
     let stat;
     try {
       stat = fs.statSync(abs);
@@ -92,7 +99,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount }) {
       return;
     }
     if (stat.isDirectory()) {
-      if (!ignored(abs)) {
+      {
         attach(abs);
         // Files that landed in this newly-appeared dir before our watcher
         // attached are genuinely new writes — report them, don't silently
@@ -105,7 +112,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount }) {
       }
       return;
     }
-    if (!ignored(abs)) onPath(abs);
+    onPath(abs);
   }
 
   // On a filename-less raw event, we can't know which child changed; re-stat the

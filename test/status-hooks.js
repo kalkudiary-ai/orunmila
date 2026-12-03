@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -89,6 +89,27 @@ it("F42: status counts sessions by their ids only: the Sentinel's rows, which na
     fs.writeFileSync(path.join(home, 'log-state.json'), JSON.stringify({ schema: 2 }));
     const st = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
     assert.ok(st.stdout.includes('Sessions seen: 1\n'), st.stdout);
+  } finally {
+    rmrf(project);
+    rmrf(home);
+  }
+});
+
+it('SEC2 (LD415): status names each session the intake holds (intake/held.json) whose log is not on disk, and exits 1; with every held log there it names none', () => {
+  const project = fs.realpathSync(tmpDir());
+  const home = tmpDir();
+  try {
+    fs.mkdirSync(path.join(home, 'intake'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'sessions', 'ses_here'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'sessions', 'ses_here', 'raw.jsonl'), '{"not":"checked here"}\n');
+    fs.writeFileSync(path.join(home, 'intake', 'held.json'), JSON.stringify(['ses_gone', 'ses_here']));
+    const r = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('Sessions the intake holds: 2; 1 of them has no log on disk: ses_gone'), r.stdout);
+    fs.writeFileSync(path.join(home, 'intake', 'held.json'), JSON.stringify(['ses_here']));
+    const ok = run('bin/orunmila.js', { args: ['status'], env: { ORUNMILA_HOME: home }, cwd: project });
+    assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+    assert.ok(ok.stdout.includes('Sessions the intake holds: 1\n') && !ok.stdout.includes('no log on disk'), ok.stdout);
   } finally {
     rmrf(project);
     rmrf(home);

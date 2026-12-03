@@ -11,8 +11,8 @@
 > License 2.0 from 0.2.2 (versions up to 0.2.1 were MIT and stay MIT), not "MIT"
 > as §14 and the header say. No AI model judges anything in the free version: the
 > optional LLM judge of §4, §10 and M9 is not part of it. The free tool stays
-> free; later outputs plan paid team and compliance features beside it, never a
-> paid record format or verifier. Windsurf has no adapter. The tool can now
+> free; later outputs are paid products beside it (the Ọ̀pẹ̀lẹ̀ harness, then team
+> and compliance features), never a paid record format or verifier. Windsurf has no adapter. The tool can now
 > refuse a turn (the Closeout Gate), which §4 ruled out for v1.
 
 # PRD: Orunmila — Claim-vs-Reality Verification for AI Coding Agents

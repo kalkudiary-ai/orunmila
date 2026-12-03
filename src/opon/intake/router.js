@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -71,6 +71,26 @@
  *                       absolute path (outside the project); one that holds the
  *                       project, or lies inside it, is skipped; the ones a session's
  *                       Sentinel watches are in its header, config.watch_extra (Q42)
+ *   watchRows, watchBeatMs
+ *                       W1 (fix round 3, R3-D17; off unless given, the intake's ORUNMILA_WATCH_ROWS, on unless 0):
+ *                       the Sentinel's own rows in each session's log, one per folder it watches for that session
+ *                       (its project, and each extra folder), on the target { kind: process, name: sentinel }:
+ *                       `started` when the watch begins (before the session's first mark of that payload), a
+ *                       `tick` heartbeat every watchBeatMs (60 s by default) while it lasts, each naming how many
+ *                       folders the watch holds open, and `exited` when it stops: after the session's end mark, before
+ *                       the intake's release note, or before the closing note of a stop. A session resumed after its
+ *                       end, released, or reopened after a restart gets a new `started`. No rows after the end.
+ *   followOutside, watchMemory
+ *                       W2 (fix round 3; LD416 item 15; each off unless the user chose it: orunmila install
+ *                       --with-follow-outside, --with-watch-memory): the Sentinel follows the agent. Inside the project,
+ *                       the agent's write into a folder the Sentinel skips by design starts a watch of that folder (its
+ *                       own files, not what is under it), always. Outside it, with followOutside, the folder of each
+ *                       file the agent writes is watched the same way, unless it is too broad (tooBroad: the file
+ *                       system's root, the home folder or above it, the project or above it); with watchMemory, the
+ *                       agent's memory folder (`memory/` beside the session's transcript) is watched whole from the
+ *                       session's first payload, or from the agent's first write in it. Each such watch has its own
+ *                       rows (watched_as followed or memory), and a change there is a Sentinel mark on its path (an
+ *                       outside one absolute, as an extra folder's)
  *   router.watching()   the folders the Sentinel watches, sorted (slice
  *                       B4, LD145): with `sentinel: true`, each session's root
  *                       is watched from its first payload until it is released,
@@ -126,6 +146,20 @@ const { canonicalize } = require('../../verify/canonical');
 const { installManager, readLock, lockChange } = require('../../capture/package-lock');
 const { tripwirePaths, tripwireFingerprints, tripwireChanges } = require('../../capture/outside-tripwire');
 const { readTranscriptCalls, completeness } = require('../../capture/completeness');
+const { isIgnored } = require('../../capture/fs-sentinel/ignore');
+
+/**
+ * W2 (fix round 3): a folder too broad for the Sentinel to follow: the file system's root (a drive's on Windows), the
+ * home folder or one above it, the project or one above it. Watching one would read every file in it at the start.
+ */
+function tooBroad(dir, { root, home }) {
+  const r = path.resolve(dir);
+  const holds = (outer, inner) => inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : outer + path.sep);
+  if (path.parse(r).root === r) return true;
+  if (home && holds(r, path.resolve(home))) return true;
+  if (root && holds(r, path.resolve(root))) return true;
+  return false;
+}
 const crypto = require('crypto');
 
 const CC = getAdapter('claude-code');
@@ -231,7 +265,9 @@ function createRouter(o) {
   const clock = o.clock;
   const releaseNs = BigInt(o.releaseMs === undefined ? RELEASE_MS : o.releaseMs) * NS_PER_MS;
   const hookSettingsFor = o.hookSettingsFor || defaultHookSettings;
-  const lawPacksFor = o.lawPacksFor || ((root) => ({ canon: path.join(o.codeRoot, 'laws', 'packs', 'canon.json'), project: path.join(root, '.orunmila', 'laws.json') }));
+  // SEC5 (LD415): with `lawsLock` (ORUNMILA_LAWS_LOCK, on unless 0 since R3-3) the user's own law file is named in the header too,
+  // and (SEC5c, R3-4) its config.laws_lock is true, so the judge refuses a repo rules file's `R1 off` and `R7 off`.
+  const lawPacksFor = o.lawPacksFor || ((root) => ({ canon: path.join(o.codeRoot, 'laws', 'packs', 'canon.json'), project: path.join(root, '.orunmila', 'laws.json'), ...(o.lawsLock === true ? { user: path.join(home, 'laws.json') } : {}) }));
   const diffOf = o.diff || unifiedDiff;
   const sessionsDir = path.join(home, 'sessions');
   const intakeDir = path.join(home, 'intake');
@@ -257,7 +293,7 @@ function createRouter(o) {
         maxPending: o.sentinelMaxPending, // T32 (LD374): no limit unless set
         emit: (root, mark, keep) => {
           for (const [id, s] of [...states].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-            if (s.watched && s.root !== root && (s.extras || []).includes(root)) {
+            if (s.watched && s.root !== root && ((s.extras || []).includes(root) || (s.follows && s.follows.has(root)))) {
               // Q12 (a): a file under an extra folder, by its absolute path (normalise marks it outside).
               const abs = mark.target && mark.target.kind === 'file' ? { ...mark, target: { ...mark.target, path: path.join(root, mark.target.path) } } : mark;
               engine.receive(normalise(s, { ...abs, session_id: id }), {}, keep);
@@ -281,11 +317,71 @@ function createRouter(o) {
     s.extras = extrasFor(s.root); // Q12 (a)
     for (const x of s.extras) sentinels.watch(x, s.limit);
   }
+
+  // W1 (fix round 3, R3-D17): the Sentinel's own rows, per folder it watches for a session (see the head comment).
+  const watchRows = Boolean(sentinels) && o.watchRows === true;
+  const beatMs = o.watchBeatMs === undefined ? 60000 : o.watchBeatMs;
+  const beatNs = BigInt(beatMs) * NS_PER_MS;
+  const watchedRoots = (s) => [[s.root, 'project'], ...(s.extras || []).map((x) => [x, 'extra']), ...(s.follows || new Map())];
+  /** W3: a watch row's counts of what changed in the folders skipped by design, and .git's state, when there is any. */
+  function summaryOf(root) {
+    const s = sentinels.summary(root);
+    return { ...(Object.keys(s.skipped).length ? { skipped: s.skipped } : {}), ...(s.git ? { git: s.git } : {}) };
+  }
+  function rowMark(id, says, detail) {
+    const now = clock();
+    return { schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'sentinel' }, says, detail, cause_hint: null };
+  }
+  function rowsStart(id, s) {
+    if (!watchRows || !s.watched || s.rows || s.ended) return;
+    s.rows = { beat: BigInt(clock().mono) };
+    for (const [root, as] of watchedRoots(s)) engine.receive(rowMark(id, 'started', { root, watched_as: as, watchers: sentinels.health(root).watchers, beat_ms: beatMs, ...summaryOf(root) }), {});
+  }
+  function rowsBeat(id, s, now) {
+    if (!s.rows || now - s.rows.beat < beatNs) return;
+    s.rows.beat = now;
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'tick', { root, watchers: sentinels.health(root).watchers, ...summaryOf(root) }), {});
+  }
+  function rowsEnd(id, s, reason) {
+    if (!s.rows) return;
+    s.rows = null;
+    for (const [root] of watchedRoots(s)) engine.receive(rowMark(id, 'exited', { root, exit_status: 'pass', reason, watchers: sentinels.health(root).watchers, ...summaryOf(root) }), {});
+  }
   function unwatchFor(s) {
     if (!sentinels || !s.watched) return;
     s.watched = false;
     sentinels.unwatch(s.root);
     for (const x of s.extras || []) sentinels.unwatch(x);
+    for (const d of (s.follows || new Map()).keys()) sentinels.unwatch(d); // W2: a return starts them again as the agent writes
+    s.follows = new Map();
+  }
+
+  /** W2: the agent's memory folder for a session: `memory/` beside its transcript (Claude Code's projects folder). */
+  const memoryDir = (s) => (typeof s.transcriptPath === 'string' && s.transcriptPath ? path.join(path.dirname(s.transcriptPath), 'memory') : null);
+  /** W2: start watching `dir` for session `s` (once), with its started row when the session's rows have begun. */
+  function follow(id, s, dir, as) {
+    try {
+      dir = fs.realpathSync(dir);
+    } catch {
+      return; // not there: nothing to watch
+    }
+    s.follows = s.follows || new Map();
+    if (dir === s.root || s.follows.has(dir) || (s.extras || []).includes(dir)) return;
+    s.follows.set(dir, as);
+    sentinels.watch(dir, s.limit, null, { depth: as === 'followed' ? 'folder' : 'tree' });
+    if (s.rows) engine.receive(rowMark(id, 'started', { root: dir, watched_as: as, watchers: sentinels.health(dir).watchers, beat_ms: beatMs }), {});
+  }
+  /** W2: the agent wrote `abs`: inside the project, a folder skipped by design is followed; outside it, only as chosen. */
+  function followWrite(id, s, abs) {
+    if (!sentinels || !s.watched) return;
+    const rel = path.relative(s.root, abs);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+      if (isIgnored(rel.split(path.sep).join('/'), s.exclusions || [])) follow(id, s, path.dirname(abs), 'followed');
+      return;
+    }
+    const mem = memoryDir(s);
+    if (o.watchMemory === true && mem && (abs === mem || abs.startsWith(mem + path.sep))) return follow(id, s, mem, 'memory');
+    if (o.followOutside === true && !tooBroad(path.dirname(abs), { root: s.root, home: o.outsideHome || os.homedir() })) follow(id, s, path.dirname(abs), 'followed');
   }
 
   const ensureDir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 });
@@ -298,7 +394,8 @@ function createRouter(o) {
   }
   // TE1 (LD279): with `guard` (ORUNMILA_LOG_GUARD=1, off by default), each session's raw and quarantine logs are watched
   // against Orunmila's own copy in <home>/intake/keep/<session>/, at every write and every heartbeat.
-  const guardFor = (id) => (o.guard ? { shadowDir: path.join(intakeDir, 'keep', sessionFolderName(id)) } : null);
+  // SEC3b (LD415): with `guardUnrestored` (ORUNMILA_GUARD_UNRESTORED=1, off by default), a log whose copy was changed too is still marked.
+  const guardFor = (id) => (o.guard ? { shadowDir: path.join(intakeDir, 'keep', sessionFolderName(id)), markUnrestored: o.guardUnrestored === true } : null);
 
   function writeHeld() {
     const text = JSON.stringify(engine.held());
@@ -484,7 +581,7 @@ function createRouter(o) {
     // K5b (LD210 (1)): swept before: never again; ended and not swept: a lag grace after this reopen.
     if (t.swept) facts.closeoutAt = true;
     else if (t.ended && lv) facts.closeoutAt = BigInt(clock().mono) + facts.graceNs;
-    return { log, root, ci: isCaseInsensitive(root), n: t.n, open: t.open, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
+    return { log, root, ci: isCaseInsensitive(root), n: t.n, open: t.open, ended: t.ended, pre: new Map(), last: BigInt(clock().mono), limit: t.header.config.diff_size_limit_bytes, tamper, lv, ...facts };
   }
 
   /** A new session's header, as its first payload arrives (`at`): its root, its `.env` entries and whether it folds case. */
@@ -506,7 +603,8 @@ function createRouter(o) {
       codeRoot: o.codeRoot,
       lawPacks: lawPacksFor(root),
       hookSettings: hookSettingsFor(root),
-      config: sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config,
+      // SEC5c (R3-4): with the laws lock on, the header says so, and the judge reads the repo's rules file under it.
+      config: { ...(sentinels ? { ...(o.config || {}), exclusions: sentinels.ignoreFor(root), ...(extras.length ? { watch_extra: extras } : {}) } : o.config || {}), ...(o.lawsLock === true ? { laws_lock: true } : {}) },
       observedAt: now.wall,
       monoNs: now.mono,
       envValues: entries.map((e) => e.value),
@@ -688,9 +786,12 @@ function createRouter(o) {
     const tp = CC.fields.transcriptPath(p);
     if (typeof tp === 'string' && tp) s.transcriptPath = tp; // CF5: the transcript the closeout reads
     watchFor(s);
+    if (o.watchMemory === true && sentinels && memoryDir(s) && fs.existsSync(memoryDir(s))) follow(id, s, memoryDir(s), 'memory'); // W2
     // What was frozen at session start, fingerprinted again at every payload (B3, LD147).
     const tampered = s.tamper.check().map((m) => engine.receive(normalise(s, { ...m, session_id: id }), {}));
     const ev = p.hook_event_name;
+    if (ev === 'UserPromptSubmit') s.ended = false; // LD249: a prompt after the end resumes the session
+    if (ev !== 'SessionEnd') rowsStart(id, s); // W1: the watch's started row, before this payload's marks
     if (ev === 'SessionStart') {
       writeHeld();
       return { ok: tampered.every((r) => r.ok), results: tampered };
@@ -764,7 +865,12 @@ function createRouter(o) {
       };
       results.push(engine.receive(normalise(s, gap), {}));
     }
+    if (abs && kind === 'write' && ev === 'PostToolUse') followWrite(id, s, abs); // W2: follow the agent
     if (ev === 'Stop') s.open = false;
+    if (ev === 'SessionEnd') {
+      rowsEnd(id, s, 'the session ended'); // W1: after the end mark; no heartbeat after it
+      s.ended = true;
+    }
     if (ev === 'SessionEnd' && s.lv && s.closeoutAt === null) s.closeoutAt = BigInt(clock().mono) + s.graceNs; // K5: a lag grace after the end
     writeHeld();
     return { ok: t.rejects.length === 0 && results.every((r) => r.ok), results };
@@ -774,6 +880,7 @@ function createRouter(o) {
     if (o.guard) for (const s of states.values()) s.log.guard(); // TE1: a change to a log is found by the next heartbeat at the latest
     const ticks = engine.poll();
     const now = BigInt(clock().mono);
+    for (const [id, s] of states) if (!s.sweeping) rowsBeat(id, s, now); // W1: each watch's heartbeat (SN2: never inside a sweep's marks)
     for (const [id, s] of states) {
       if (s.closeoutAt !== null && s.closeoutAt !== true && now >= s.closeoutAt) {
         s.closeoutAt = true; // once per session
@@ -797,6 +904,7 @@ function createRouter(o) {
             if (s.sweeping) continue;
           } else sweep(id, s);
         }
+        rowsEnd(id, s, 'released: the intake let the session go'); // W1: before the release note
         engine.release(id, `released: no payload for ${quiet}`);
       }
       unwatchFor(s);
@@ -827,18 +935,25 @@ function createRouter(o) {
     }
     const out = engine.resume(entries, { also: opts.also });
     for (const e of entries) if (states.get(e.id).lv) live.pair(states.get(e.id).lv); // L2: after the gaps, as the engine resumes first
+    for (const e of entries) rowsStart(e.id, states.get(e.id)); // W1: watched again from now, after the restart's gap
     writeHeld();
     return { ...out, failed: [...out.failed, ...failed] };
   }
 
   /**
    * The intake's stop (LD56). With `signal` (TE2, LD283): a stop no one asked for through `orunmila intake stop`, so a
-   * tampered mark (what: intake_stop, the signal) goes before the closing note in every session not yet ended.
+   * tampered mark (what: intake_stop, the signal) goes before the closing note in every session not yet ended. With
+   * `socket` (SEC1, LD415): a stop asked over the intake's socket, the line `orunmila intake stop` sends and the line
+   * anything else running as the same user can send; the same mark, with asked: socket in place of the signal, so the
+   * record says where the witness stopped and that it was asked, never who asked.
    */
-  function stop(reason, { signal } = {}) {
+  function stop(reason, { signal, socket } = {}) {
+    const held = new Set(engine.held());
+    for (const [id, s] of states) if (held.has(id)) rowsEnd(id, s, 'the intake stopped'); // W1: before the closing note
     if (sentinels) sentinels.stop();
-    const first = signal
-      ? (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'intake' }, says: 'tampered', detail: { what: 'intake_stop', signal }, cause_hint: null })
+    const detail = signal ? { what: 'intake_stop', signal } : socket ? { what: 'intake_stop', asked: 'socket' } : null;
+    const first = detail
+      ? (id, now) => ({ schema_version: 1, session_id: id, source: 'process', agent: null, turn: null, sub_agent: null, observed_at: now.wall, mono_ns: now.mono, target: { kind: 'process', name: 'intake' }, says: 'tampered', detail, cause_hint: null })
       : undefined;
     return engine.stop(reason, { first });
   }
@@ -854,7 +969,10 @@ function createRouter(o) {
 
   const watching = () => (sentinels ? sentinels.roots() : []);
 
-  return { payload, poll, resume, stop, error, gap, held: engine.held, watching };
+  // R3c-1: the Sentinel's health of one watched folder (sentinel.js health), so a caller can wait on its state.
+  const watchHealth = (root) => (sentinels ? sentinels.health(root) : { watchers: 0, pending: 0, dropping: false, raw: 0 });
+
+  return { payload, poll, resume, stop, error, gap, held: engine.held, watching, watchHealth };
 }
 
-module.exports = { createRouter, RELEASE_MS, gitChanged };
+module.exports = { createRouter, RELEASE_MS, gitChanged, tooBroad };

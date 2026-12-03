@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -24,6 +24,15 @@ it('an unknown command still prints the usage and exits 1; no command prints it 
   const bad = spawnSync(process.execPath, [BIN, 'no-such-command'], { encoding: 'utf8' });
   const none = spawnSync(process.execPath, [BIN], { encoding: 'utf8' });
   assert.deepStrictEqual([bad.status, bad.stdout.startsWith('orunmila - '), none.status, none.stdout.startsWith('orunmila - ')], [1, true, 0, true]);
+});
+
+// R3-8 (2026-12-02, TODO "Small items"): asking for help is not an error. `--help`, `-h` and `help` print the usage and
+// exit 0, as most tools do; before, they fell through the unknown-command path and exited 1.
+it('R3-8: --help, -h and help print the usage and exit 0', () => {
+  for (const flag of ['--help', '-h', 'help']) {
+    const r = spawnSync(process.execPath, [BIN, flag], { encoding: 'utf8' });
+    assert.deepStrictEqual([r.status, r.stdout.startsWith('orunmila - '), r.stderr], [0, true, ''], flag);
+  }
 });
 
 runAll('version');

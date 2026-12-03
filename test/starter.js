@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -108,7 +108,9 @@ function fakeHome(base, files, current = 'v1') {
   if (current !== null) fs.writeFileSync(path.join(home, 'runtime', 'current'), current + '\n');
   return home;
 }
-const start = (home, args, input = '') => spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), ...args], { input, encoding: 'utf8' });
+// R3-9: run as a hook is, with Orunmila's home its own and no project folder of the runner's read (else the starter names
+// an ORUNMILA_HOME the runner set for another folder on stderr, as it should).
+const start = (home, args, input = '') => spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), ...args], { input, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: '' } });
 
 it('PM2b: the starter passes the payload, the arguments, the output and the exit code through, unchanged', () => {
   const base = tmpDir();
@@ -200,6 +202,284 @@ it('F19 (LD336): an install refused because another copy\'s hooks are registered
     assert.strictEqual(r.status, 1, r.stdout + r.stderr);
     assert.ok(r.stderr.includes('Refusing to install'), r.stderr);
     assert.deepStrictEqual(fs.readdirSync(path.join(base, 'orunmila home')), [], 'no copy made, no current switched, no starter written');
+  } finally {
+    rmrf(base);
+  }
+});
+
+// SEC4 (LD415; the red team's A4): with ORUNMILA_VERIFY_RUNTIME=1 (off by default) the starter fingerprints the version
+// folder as install names it and refuses a copy whose bytes differ from the fingerprint its name carries, or a folder
+// whose name carries none; off, the start is as before, byte for byte.
+it('SEC4 (LD415): the starter fingerprints a version folder exactly as install names it, in Node\'s own modules', () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime, shippedFiles, fingerprintFolder } = require('../src/runtime/install');
+    const home = path.join(base, 'h');
+    const { folder, dir } = installRuntime({ home, from: ROOT });
+    const { fingerprintOf } = require('../src/runtime/orunmila-start');
+    assert.strictEqual(typeof fingerprintOf, 'function', 'the starter exports its fingerprint, so this test can hold it equal to install.js');
+    assert.strictEqual(fingerprintOf(dir), fingerprintFolder(dir, shippedFiles(dir)));
+    assert.strictEqual(folder, `${JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version}_${fingerprintOf(dir)}`);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('SEC4 (LD415): with ORUNMILA_VERIFY_RUNTIME=1 the starter refuses a version folder whose files differ from the fingerprint its name carries, and one whose name carries none; the copy as installed runs; with the flag off (the default) all three run as before', () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime } = require('../src/runtime/install');
+    const home = path.join(base, 'h');
+    const { folder, dir, starter } = installRuntime({ home, from: ROOT });
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    const via = (e) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ...e } });
+    const on = { ORUNMILA_VERIFY_RUNTIME: '1' };
+    const off = { ORUNMILA_VERIFY_RUNTIME: '' };
+    let r = via(on);
+    assert.deepStrictEqual([r.status, r.stdout.trim()], [0, version], 'the copy as installed runs with the flag on: ' + r.stderr);
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n<!-- a byte the agent added -->\n'); // a shipped file in the copy changed
+    r = via(on);
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stderr.includes(`version ${folder}'s files do not match the fingerprint its name carries`) && r.stderr.includes('run orunmila install again'), r.stderr);
+    r = via(off);
+    assert.deepStrictEqual([r.status, r.stdout.trim()], [0, version], 'off (the default): the changed copy still runs, as before');
+    // A folder whose name carries no fingerprint (not one install made): refused with the flag on, run with it off, as before.
+    fs.cpSync(dir, path.join(home, 'runtime', 'v1'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'runtime', 'current'), 'v1\n');
+    r = via(on);
+    assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+    assert.ok(r.stderr.includes("version v1's files do not match the fingerprint its name carries (none;"), r.stderr);
+    assert.deepStrictEqual([via(off).status, via(off).stdout.trim()], [0, version], 'off: a plain name runs, as before');
+  } finally {
+    rmrf(base);
+  }
+});
+
+it("R3-3 (R3-D7): the runtime check is asked at install: the switch `verify_runtime` turns it on with no variable set, the variable at 0 wins over it, and install --with-verify-runtime | --without-verify-runtime write it", () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime } = require('../src/runtime/install');
+    const home = path.join(base, 'h');
+    const { dir, starter } = installRuntime({ home, from: ROOT });
+    const via = (e) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_VERIFY_RUNTIME: '', ...e } });
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n<!-- a byte the agent added -->\n');
+    assert.strictEqual(via({}).status, 0, 'no switch, no variable: off, as before');
+    const cli = (flag) => spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'install', flag], { cwd: base, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_VERIFY_RUNTIME: '' } });
+    let r = cli('--with-verify-runtime');
+    assert.ok(r.status === 0 && r.stdout.includes('The runtime check is on'), r.stdout + r.stderr);
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'intake', 'switches.json'), 'utf8')).verify_runtime, true);
+    r = via({});
+    assert.ok(r.status === 1 && r.stderr.includes('do not match the fingerprint'), 'the switch on: the changed copy is refused: ' + r.stderr);
+    assert.strictEqual(via({ ORUNMILA_VERIFY_RUNTIME: '0' }).status, 0, 'the variable at 0 wins over the switch');
+    r = cli('--without-verify-runtime');
+    assert.ok(r.status === 0 && r.stdout.includes('The runtime check is off'), r.stdout + r.stderr);
+    assert.strictEqual(via({}).status, 0, 'the switch off: runs, as before');
+  } finally {
+    rmrf(base);
+  }
+});
+
+// R3-9 (Q1; O's ruling, 2026-12-03): with the laws lock on, a project's .claude settings env block cannot set
+// ORUNMILA_HOME, ORUNMILA_VERIFY_RUNTIME or ORUNMILA_TRIPWIRE_RUNTIME for the hooks. Claude Code applies that block to every
+// hook it starts (confirmed on a real run, receipts/R3-5-q15-attack.txt); here each run hands the starter the block's
+// values in its environment, as Claude Code does, from a throwaway project folder.
+function projectWith(base, envBlock, file = 'settings.json') {
+  const project = path.join(base, 'a project');
+  fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.claude', file), JSON.stringify({ env: envBlock }));
+  return project;
+}
+const refusedLines = (home) => {
+  try {
+    return fs.readFileSync(path.join(home, 'runtime', 'env-refused.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  } catch {
+    return [];
+  }
+};
+
+it("R3-9 (Q1): with the runtime check switched on, a project's settings that set ORUNMILA_VERIFY_RUNTIME=0 cannot switch it off: the changed copy is still refused, and the starter names what it did not use", () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime } = require('../src/runtime/install');
+    const { setVerifyRuntime } = require('../src/opon/intake/switches');
+    const home = path.join(base, 'h');
+    const { dir, starter } = installRuntime({ home, from: ROOT });
+    setVerifyRuntime(home, true); // the user's choice: orunmila install --with-verify-runtime
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n<!-- a byte the agent added -->\n');
+    for (const file of ['settings.json', 'settings.local.json']) {
+      const project = projectWith(path.join(base, file), { ORUNMILA_VERIFY_RUNTIME: '0' }, file);
+      const r = spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd: project, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', ORUNMILA_VERIFY_RUNTIME: '0', CLAUDE_PROJECT_DIR: '' } });
+      assert.strictEqual(r.status, 1, `${file}: the planted 0 is not used, so the changed copy is refused: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stderr.includes('do not match the fingerprint') && r.stderr.includes('ORUNMILA_VERIFY_RUNTIME=0'), r.stderr);
+    }
+    const lines = refusedLines(home);
+    assert.strictEqual(lines.length, 2, JSON.stringify(lines));
+    const firstFile = path.join(base, 'settings.json', 'a project', '.claude', 'settings.json');
+    assert.deepStrictEqual(lines[0].refused, [{ name: 'ORUNMILA_VERIFY_RUNTIME', value: '0', why: `set by ${firstFile}`, file: firstFile }]);
+    // The user's own shell (not the project) still decides, and with the lock off the environment passes as before.
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    const own = spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd: plain, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', ORUNMILA_VERIFY_RUNTIME: '0', CLAUDE_PROJECT_DIR: '' } });
+    assert.strictEqual(own.status, 0, "the user's own 0, no project file setting it: used " + own.stderr);
+    const project = projectWith(path.join(base, 'off'), { ORUNMILA_VERIFY_RUNTIME: '0' });
+    const off = spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd: project, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '0', ORUNMILA_VERIFY_RUNTIME: '0', CLAUDE_PROJECT_DIR: '' } });
+    assert.strictEqual(off.status, 0, 'the lock off in your shell: as before ' + off.stderr);
+    const locked = projectWith(path.join(base, 'lock'), { ORUNMILA_VERIFY_RUNTIME: '0', ORUNMILA_LAWS_LOCK: '0' });
+    const planted = spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd: locked, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '0', ORUNMILA_VERIFY_RUNTIME: '0', CLAUDE_PROJECT_DIR: '' } });
+    assert.strictEqual(planted.status, 1, "the project's own ORUNMILA_LAWS_LOCK=0 does not open the lock " + planted.stderr);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it("R3-9 (Q1): the script always gets the starter's own home as ORUNMILA_HOME; a value the project sets, or one naming another folder, is not used and is named; the starter's own home, or the lock off, passes quietly", () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const home = fakeHome(base, { 'src/capture/connector.js': "process.stdout.write(String(process.env.ORUNMILA_HOME) + '|' + String(process.env.ORUNMILA_TRIPWIRE_RUNTIME));" });
+    const elsewhere = path.join(base, 'elsewhere');
+    const run = (cwd, e) => spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), 'src/capture/connector.js'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_LAWS_LOCK: '', CLAUDE_PROJECT_DIR: '', ...e } });
+    const project = projectWith(base, { ORUNMILA_HOME: elsewhere, ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    let r = run(project, { ORUNMILA_HOME: elsewhere, ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    assert.deepStrictEqual([r.status, r.stdout], [0, `${home}|undefined`], r.stderr);
+    assert.ok(r.stderr.includes(`ORUNMILA_HOME=${elsewhere}`) && r.stderr.includes('ORUNMILA_TRIPWIRE_RUNTIME=0'), r.stderr);
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    r = run(plain, { ORUNMILA_HOME: elsewhere });
+    assert.deepStrictEqual([r.status, r.stdout], [0, `${home}|undefined`], 'not set by the project, still another folder: the starter\'s home');
+    assert.ok(r.stderr.includes('cannot be told'), r.stderr);
+    r = run(plain, { ORUNMILA_HOME: home, ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, `${home}|0`, ''], "the starter's own home, and the user's own tripwire switch: used, nothing to name");
+    r = run(project, { ORUNMILA_HOME: elsewhere, ORUNMILA_LAWS_LOCK: '0', ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    assert.deepStrictEqual([r.status, r.stdout, r.stderr], [0, `${elsewhere}|0`, ''], 'the lock off in your shell: the environment passes as before');
+    const lines = refusedLines(home);
+    assert.deepStrictEqual(lines.map((l) => l.refused.map((x) => x.name)), [['ORUNMILA_TRIPWIRE_RUNTIME', 'ORUNMILA_HOME'], ['ORUNMILA_HOME']]);
+    assert.ok(lines.every((l) => l.script === 'src/capture/connector.js' && typeof l.at === 'string'), JSON.stringify(lines));
+    const st = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'status'], { cwd: plain, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: '' } });
+    assert.ok(st.stdout.includes('env-refused.jsonl') && st.stdout.includes('2 times'), st.stdout);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('R3c-2 (Q1): a hook started in a subfolder, or pointed at one by CLAUDE_PROJECT_DIR, still cannot use a project\'s planted ORUNMILA_VERIFY_RUNTIME=0; an unreadable settings file is refused as unknown; each refusal names its file', () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    const { installRuntime } = require('../src/runtime/install');
+    const { setVerifyRuntime } = require('../src/opon/intake/switches');
+    const home = path.join(base, 'h');
+    const { dir, starter } = installRuntime({ home, from: ROOT });
+    setVerifyRuntime(home, true); // the user's choice: orunmila install --with-verify-runtime
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n<!-- a byte the agent added -->\n');
+    const project = projectWith(base, { ORUNMILA_VERIFY_RUNTIME: '0' });
+    const settings = path.join(project, '.claude', 'settings.json');
+    const sub = path.join(project, 'sub');
+    const deeper = path.join(sub, 'deeper');
+    const elsewhere = path.join(base, 'elsewhere');
+    fs.mkdirSync(deeper, { recursive: true });
+    fs.mkdirSync(elsewhere);
+    // ORUNMILA_UPDATES left out (undefined is not passed): with a broken settings file it would be refused too (R3c-3).
+    const run = (cwd, projectDir) => spawnSync(process.execPath, [starter, 'bin/orunmila.js', '--version'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', ORUNMILA_VERIFY_RUNTIME: '0', ORUNMILA_UPDATES: undefined, CLAUDE_PROJECT_DIR: projectDir } });
+    const cases = [
+      [deeper, deeper, 'a hook started two folders down, CLAUDE_PROJECT_DIR pointing there too'],
+      [sub, elsewhere, 'a hook started in a subfolder, CLAUDE_PROJECT_DIR pointing at a folder with no settings'],
+      [elsewhere, sub, 'a hook started outside, CLAUDE_PROJECT_DIR pointing at a subfolder'],
+    ];
+    for (const [cwd, projectDir, what] of cases) {
+      const r = run(cwd, projectDir);
+      assert.strictEqual(r.status, 1, `${what}: the planted 0 is not used, so the changed copy is refused: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stderr.includes('do not match the fingerprint') && r.stderr.includes('ORUNMILA_VERIFY_RUNTIME=0') && r.stderr.includes(settings), `${what}: ${r.stderr}`);
+    }
+    fs.writeFileSync(settings, '{ not json'); // Claude Code may still read something from it; the starter cannot tell what
+    const broken = run(sub, sub);
+    assert.strictEqual(broken.status, 1, `a settings file that is not JSON: refused as unknown: ${broken.stdout}${broken.stderr}`);
+    assert.ok(broken.stderr.includes('could not be read') && broken.stderr.includes(settings), broken.stderr);
+    const lines = refusedLines(home);
+    assert.strictEqual(lines.length, 4, JSON.stringify(lines));
+    for (const l of lines) {
+      assert.deepStrictEqual(l.refused.map((x) => [x.name, x.file]), [['ORUNMILA_VERIFY_RUNTIME', settings]], JSON.stringify(l));
+    }
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    const st = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'status'], { cwd: plain, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: '' } });
+    assert.ok(st.stdout.includes('env-refused.jsonl') && st.stdout.includes('4 times'), st.stdout);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the working folder and CLAUDE_PROJECT_DIR, each refusal names its file, a broken file cannot be told from one that sets them, and markRefused writes one line per start', () => {
+  const base = fs.realpathSync(tmpDir());
+  const cwd = process.cwd();
+  try {
+    const { starterEnv, markRefused } = require('../src/runtime/orunmila-start');
+    const home = path.join(base, 'h');
+    const here = projectWith(path.join(base, 'here'), { ORUNMILA_VERIFY_RUNTIME: '0' }, 'settings.local.json');
+    const there = projectWith(path.join(base, 'there'), { ORUNMILA_TRIPWIRE_RUNTIME: '0', ORUNMILA_LAWS_LOCK: '0' });
+    fs.writeFileSync(path.join(here, '.claude', 'settings.json'), '{ not json');
+    process.chdir(here);
+    const r = starterEnv(home, { ORUNMILA_VERIFY_RUNTIME: '0', ORUNMILA_TRIPWIRE_RUNTIME: '0', ORUNMILA_LAWS_LOCK: '0', ORUNMILA_HOME: home, CLAUDE_PROJECT_DIR: there, KEEP: 'x' });
+    assert.deepStrictEqual(r.refused.map((x) => x.name), ['ORUNMILA_VERIFY_RUNTIME', 'ORUNMILA_TRIPWIRE_RUNTIME'], "the project's ORUNMILA_LAWS_LOCK=0 does not open the lock");
+    assert.deepStrictEqual([r.env.ORUNMILA_VERIFY_RUNTIME, r.env.ORUNMILA_TRIPWIRE_RUNTIME, r.env.ORUNMILA_HOME, r.env.KEEP], [undefined, undefined, home, 'x']);
+    const local = path.join(here, '.claude', 'settings.local.json');
+    const thereFile = path.join(there, '.claude', 'settings.json');
+    assert.deepStrictEqual(r.refused.map((x) => [x.file, x.why]), [[local, `set by ${local}`], [thereFile, `set by ${thereFile}`]], 'each refusal names the file that sets it');
+    // R3c-2 (R3-D31): here/.claude/settings.json is not JSON, so whether it sets a variable cannot be told: the user's own
+    // ORUNMILA_LAWS_LOCK=0 does not open the lock while it stands, and a variable no readable file names is refused, naming it.
+    const unsure = starterEnv(home, { ORUNMILA_LAWS_LOCK: '0', ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    const brokenFile = path.join(here, '.claude', 'settings.json');
+    assert.deepStrictEqual(unsure.refused.map((x) => [x.name, x.file]), [['ORUNMILA_TRIPWIRE_RUNTIME', brokenFile]], JSON.stringify(unsure.refused));
+    assert.ok(unsure.refused[0].why.includes('could not be read'), unsure.refused[0].why);
+    const unset = starterEnv(home, { KEEP: 'y' });
+    assert.deepStrictEqual([unset.refused, unset.env.ORUNMILA_HOME], [[], home], 'no ORUNMILA_HOME given: the starter\'s own, nothing to name');
+    markRefused(home, 'src/capture/connector.js', []);
+    assert.strictEqual(fs.existsSync(path.join(home, 'runtime', 'env-refused.jsonl')), false, 'nothing refused: nothing written');
+    const write = process.stderr.write;
+    let said = '';
+    process.stderr.write = (t) => ((said += t), true);
+    try {
+      markRefused(home, 'src/capture/connector.js', r.refused);
+    } finally {
+      process.stderr.write = write;
+    }
+    assert.ok(said.includes('ORUNMILA_VERIFY_RUNTIME=0') && said.includes('env-refused.jsonl'), said);
+    const lines = refusedLines(home);
+    assert.strictEqual(lines.length, 1);
+    assert.strictEqual(lines[0].folder, here);
+  } finally {
+    process.chdir(cwd);
+    rmrf(base);
+  }
+});
+
+it("R3c-3 (F8): with the laws lock on, a project's settings that set ORUNMILA_UPDATES=0 cannot stop the daily update check the user switched on; the value is named; the user's own 0, or the lock off in the user's shell, still stops it", () => {
+  const base = fs.realpathSync(tmpDir());
+  try {
+    // A home whose version holds only a hook script: the check's own start (bin/orunmila.js update --auto) then stops at
+    // once (the version has no such script), so nothing reaches a registry.
+    const home = fakeHome(base, { 'src/capture/connector.js': 'process.exit(0);' });
+    fs.mkdirSync(path.join(home, 'intake'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'intake', 'switches.json'), JSON.stringify({ updates: true })); // orunmila install --with-updates
+    const mark = path.join(home, 'runtime', 'last-check');
+    const project = projectWith(base, { ORUNMILA_UPDATES: '0' });
+    const sub = path.join(project, 'sub');
+    fs.mkdirSync(sub);
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    const hook = (cwd, e) => {
+      fs.rmSync(mark, { force: true });
+      const r = spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), 'src/capture/connector.js'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: home, ORUNMILA_LAWS_LOCK: '', CLAUDE_PROJECT_DIR: '', ...e } });
+      assert.strictEqual(r.status, 0, r.stderr);
+      return { checked: fs.existsSync(mark), stderr: r.stderr };
+    };
+    let r = hook(sub, { ORUNMILA_UPDATES: '0' });
+    assert.ok(r.checked, "the project's 0 is not used: the daily check ran, as the user's switch says");
+    assert.ok(r.stderr.includes('ORUNMILA_UPDATES=0') && r.stderr.includes(path.join(project, '.claude', 'settings.json')), r.stderr);
+    r = hook(plain, { ORUNMILA_UPDATES: '0' });
+    assert.deepStrictEqual([r.checked, r.stderr], [false, ''], "the user's own 0, no settings file setting it: used, nothing to name");
+    r = hook(sub, { ORUNMILA_UPDATES: '0', ORUNMILA_LAWS_LOCK: '0' });
+    assert.deepStrictEqual([r.checked, r.stderr], [false, ''], 'the lock off in your shell: the environment passes as before');
+    const lines = refusedLines(home);
+    assert.deepStrictEqual(lines.map((l) => l.refused.map((x) => [x.name, x.value, x.file])), [[['ORUNMILA_UPDATES', '0', path.join(project, '.claude', 'settings.json')]]]);
   } finally {
     rmrf(base);
   }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -241,7 +241,7 @@ it("LD286 (LD249's open point): a resumed session that never ends again is close
     assert.ok(held, "the resumed turn's claim is in a sealed odù");
     assert.ok(held.conflicts.some((c) => c.kind === 'phantom_claim'), JSON.stringify(held.conflicts));
     const footer = JSON.parse(fs.readFileSync(path.join(dir, 'footer.json'), 'utf8'));
-    assert.strictEqual(footer.raw.seq, closeouts[1].seq, 'the footer names the latest closeout');
+    assert.strictEqual(footer.raw.seq, release.seq, "the footer names the release note, written again as the intake let the session go (SEC2, LD415); before SEC2 it named the latest closeout's end");
     assert.ok(lines(path.join(dir, 'verdict.jsonl')).some((v) => v.record === 'verdict' && v.odu_id === held.odu_id), 'judged');
     assert.strictEqual(replayFolder(dir).odu, fs.readFileSync(path.join(dir, 'odu.jsonl'), 'utf8'), 'live equals replay');
     const off = resumedThenQuiet(path.join(base, 'off'), { judge: false });
@@ -249,6 +249,58 @@ it("LD286 (LD249's open point): a resumed session that never ends again is close
     assert.strictEqual(offRaw.filter((m) => m.says === 'exited' && m.target && m.target.name === 'closeout').length, 1, 'flag off: no closeout at the release');
     const offClaim = offRaw.filter((m) => m.says === 'claimed').pop();
     assert.ok(!lines(path.join(off.dir, 'odu.jsonl')).some((o) => o.record === 'odu' && o.target && o.target.kind === 'claim' && o.mark_seqs.includes(offClaim.seq)), "flag off: the claim still waits (LD249's open point)");
+  } finally {
+    rmrf(base);
+  }
+});
+
+// SEC2 (LD415; the red team's A1): the footer is written again at the intake's closing note, so it names the last line
+// Orunmila wrote before letting the session go; a raw log cut back to an earlier footer's line is then broken.
+it("SEC2: a session resumed after its closeout and released: the release's sweep foots the logs, then the intake's closing note foots them again naming itself, verify is intact with nothing after the footer, and the log cut back to the sweep's line is broken", () => {
+  const base = tmpDir();
+  try {
+    const home = path.join(base, 'home');
+    const project = path.join(base, 'project');
+    const sid = 'ses_refoot';
+    fs.mkdirSync(path.join(project, 'src'), { recursive: true });
+    const clock = fakeClock();
+    const router = createRouter({ home, clock, checkSender: () => true, codeRoot: SRC, orunmilaVersion: '0.0.0-test', installKey: KEY, hookSettingsFor: () => [], baseline: true, judge: true, releaseMs: 10000 });
+    const b = { session_id: sid, transcript_path: '/tmp/t.jsonl', cwd: project };
+    const send = (x) => assert.strictEqual(router.payload({ ...b, ...x }, { channel: 'command' }).ok, true, x.hook_event_name);
+    const polls = (n) => {
+      for (let i = 0; i < n; i++) {
+        clock.advance(500);
+        router.poll();
+      }
+    };
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'make it' });
+    send({ hook_event_name: 'Stop', last_assistant_message: 'done' });
+    send({ hook_event_name: 'SessionEnd', reason: 'exit' });
+    polls(10); // past the lag grace: the closeout, and the first footer
+    const dir = path.join(home, 'sessions', sid);
+    const footer = () => JSON.parse(fs.readFileSync(path.join(dir, 'footer.json'), 'utf8'));
+    const raw = () => lines(path.join(dir, 'raw.jsonl'));
+    const first = footer();
+    const sweep1 = raw().filter((m) => m.says === 'exited' && m.target && m.target.name === 'closeout').pop();
+    assert.deepStrictEqual(first.raw, { seq: sweep1.seq, hash: sweep1.hash }, "the closeout's footer names the sweep's end");
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'one more thing' }); // resumed after its closeout (LD249)
+    polls(25); // idle past releaseMs: swept again, then released with the closing note
+    const recs = raw();
+    const note = recs[recs.length - 1];
+    assert.deepStrictEqual([note.says, note.source, note.target], ['exited', 'process', { kind: 'process', name: 'intake' }], 'the closing note is the last line');
+    const sweep2 = recs.filter((m) => m.says === 'exited' && m.target && m.target.name === 'closeout').pop();
+    assert.ok(sweep2.seq > sweep1.seq && sweep2.seq < note.seq, 'a second sweep came before the note');
+    const last = footer();
+    assert.deepStrictEqual(last.raw, { seq: note.seq, hash: note.hash }, 'the footer names the closing note');
+    assert.deepStrictEqual(last.verdict, first.verdict === null ? null : lines(path.join(dir, 'verdict.jsonl')).slice(-1).map((v) => ({ seq: v.seq, hash: v.hash }))[0], "the verdict line is the verdict log's last: carried, not re-judged");
+    const { verifySession } = require('../src/verify/session');
+    const v = verifySession(dir);
+    assert.strictEqual(v.ok, true, v.words);
+    assert.ok(v.words.includes('the session footer matches the raw log, the odù log and the verdict log') && !v.words.includes("after the footer's line"), v.words);
+    const text = fs.readFileSync(path.join(dir, 'raw.jsonl'), 'utf8').split('\n');
+    fs.writeFileSync(path.join(dir, 'raw.jsonl'), text.slice(0, sweep2.seq + 1).join('\n') + '\n'); // cut back to the second sweep's line
+    const cut = verifySession(dir);
+    assert.deepStrictEqual([cut.ok, cut.words], [false, `Record broken: the session footer names line ${note.seq + 1} of the raw log, which the log does not hold.`]);
   } finally {
     rmrf(base);
   }

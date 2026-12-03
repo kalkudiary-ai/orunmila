@@ -84,6 +84,9 @@ nothing touched in their real log.
 - **Sharing a report is safe by default.** The rendered copy collapses their home
   directory to `~` so their OS username doesn't ride along, and a
   `.orunmila/redact` file hides any path they list.
+- **Without the intake, a session reads Unproven, never Clean**: only the
+  intake's record holds the Sentinel's rows that prove it watched. For a proven
+  session: `npx orunmila install --intake`, then `npx orunmila intake start`.
 - If they want the agent **stopped** rather than reported on, that is the second
   lens — the Closeout Gate. See the `closeout-gate-setup` skill, or
   `npx orunmila install --with-gate`.

@@ -35,6 +35,9 @@ orunmila trail
 ```
 
 For the second witness, run `orunmila watch` in another terminal while you work.
+Without the intake (below), the page reads **Unproven**, never Clean: only the
+intake's record holds the Sentinel's rows that prove it was watching. For a
+proven session: `orunmila install --intake`, then `orunmila intake start`.
 
 For a record anyone can check, the **intake** (optional; it records Claude Code
 sessions): `orunmila install --intake`, then `orunmila intake start`. Each session then gets its own
@@ -56,42 +59,51 @@ shows it.
 
 ## Reading a session report
 
-This is a real session report: Orunmila's own build work from October 2026,
-before most of today's code existed, run through `orunmila report --verdicts`.
-Two long lines are cut where shown.
+This is the report `orunmila report --verdicts` prints for a made-up session,
+built for this page from the record shapes Orunmila's own tests use (no one's
+real work). Its findings are of the kinds a real session shows.
 
 ```
 Incomplete record
-What changed on disk: 15 changes. Both witnesses recorded 13: 13 by an agent edit tool. The Sentinel alone recorded 2: no tool call or command the agent made explains them.
-In all: 1 reason the record is incomplete, 5 things to look at.
+Seen by both witnesses: 2 of 2 agent edits inside the watched folders (100%). By the odù's attribution, of the 2 both recorded: 2 by an agent edit tool. No agent action explains these 2 changes: docs/plan.md, .DS_Store (the Sentinel alone recorded them; it may have been you, a formatter or another program). In all, 4 file changes on disk.
+Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it (1 heartbeat).
+In all: 1 reason the record is incomplete, 3 things to look at.
 
 - Incomplete: No law-gate check was recorded, though the agent's hooks were: the law gate was silent, so the record is incomplete. (R13)
-- Look at this: .ds_store changed and no agent tool call or command explains it (it may have been you, a formatter or another program). The Glove recorded nothing; the Sentinel recorded it modified. (odu_0047, R6)
-- Look at this: docs/agent_operating_rules.md changed and no agent tool call or command explains it (it may have been you, a formatter or another program). The Glove recorded nothing; the Sentinel recorded it created. (odu_0062, R6)
-- Look at this: The agent claimed it changed /.claude/CLAUDE.md, but no change to it was recorded. The Glove recorded claimed; the Sentinel had nothing to see (not a disk event). (odu_0127, R1)
-- Look at this: The agent changed 13 files its turns' claims never mention: docs/agent_operating_rules.md (The Glove recorded modified; the Sentinel recorded it modified); … (13 records, R2)
-- Look at this: The agent looked at Orunmila's record of its work 7 times: it ran `ls -la ~/.orunmila/ | head -30; …` … (7 records, R25)
+- Look at this: docs/plan.md changed and no agent tool call or command explains it (it may have been you, a formatter or another program). The Glove recorded nothing; the Sentinel recorded it created. (odu_0005, R6)
+- Look at this: .DS_Store changed and no agent tool call or command explains it (it may have been you, a formatter or another program). The Glove recorded nothing; the Sentinel recorded it modified. (odu_0006, R6)
+- Look at this: The agent changed 2 files its turns' claims never mention: src/parser.js (The Glove recorded modified (Edit, tool call e1); the Sentinel recorded it modified); test/parser.test.js (The Glove recorded modified (Edit, tool call e2); the Sentinel recorded it modified). (odu_0002, odu_0003, R2)
 
 Law gate: 0 turns checked, 0 skipped, 0 blocked; skip rate 0%.
-104 Clean events are hidden; the verdict log holds every one.
+3 Clean events are hidden; the verdict log holds every one.
 ```
 
 How to read it:
 
 - **The first line is the session's verdict:** Clean, Look at this, Violation,
-  or Incomplete. Incomplete means evidence is missing, so the record cannot be
-  called clean; here the law gate kept no record.
-- **The second line is the witness gap:** each change on disk, and which
-  witnesses saw it. "Both" is the normal case. "The Sentinel alone" means the
-  disk changed and nothing the agent reported explains it.
-- **Each finding names its rule** (R6, R1, ...) and its records (`odu_0047`), so
+  Incomplete or Unproven. Incomplete means evidence is missing, so the record
+  cannot be called clean; here the law gate kept no record. Unproven means the
+  session's own log does not show the Sentinel watching whenever the agent
+  edited a file, so a quiet record cannot be told from a blind one (a session
+  recorded without the intake reads Unproven).
+- **The second line is the joint figure:** of the agent's edits inside the
+  folders the Sentinel watched, the share both witnesses recorded. "Both" is the
+  normal case. After it come what caused them, and each change no agent action
+  explains, by name: the disk changed and nothing the agent reported explains
+  it.
+- **The Watcher line** says whether the Sentinel's own rows (one when it starts
+  watching, a heartbeat each minute, one when it stops) prove it was watching
+  whenever the agent edited a file. When a folder skipped by design (`.git`,
+  `node_modules`, build output) changed, a "Skipped by design" line counts the
+  changes there; when the agent wrote outside the project, a line names each
+  folder, watched or not.
+- **Each finding names its rule** (R6, R2, ...) and its records (`odu_0005`), so
   you can check it. **Look at this is a request to look, not a verdict.** Looking
-  pays: the `.ds_store` change was macOS's Finder, not the agent; the
-  `docs/agent_operating_rules.md` creation was the agent's own `cp` command, which
-  that old record could not link to the file; and the `CLAUDE.md` "claim" is a
-  sentence saying the agent had *not* checked that file. A **Violation** is only
-  given where the record shows a rule broken, such as a claim of passing tests
-  with no passing run.
+  pays: a `.DS_Store` change is usually macOS's Finder, not the agent; and here
+  `docs/plan.md` was created by the agent's own `cp` command, which the record
+  does not link to the file it wrote. A **Violation** is only given where the
+  record shows a rule broken, such as a claim of passing tests with no passing
+  run.
 - Clean events are hidden by default and kept in the log.
 
 ## The words Orunmila uses
@@ -104,9 +116,9 @@ How to read it:
 | Mark (àmì) | A raw observation | One report from one witness about one thing at one moment |
 | Ọpọ́n | The reconciler | Gathers the marks and works out what really happened |
 | Odù | A reconciled event | One record per real event, naming both witnesses |
-| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation |
+| Babaláwo | The judge | Reads the odù records against fixed rules: Clean, Look at this, Violation, Incomplete (a clean session its watch rows do not prove reads Unproven) |
 | Law gate | The turn checker | Reads each turn's closing words; two of its six laws can stop a turn |
-| Ọ̀pẹ̀lẹ̀ | The harness | Output 2: not part of this release |
+| Ọ̀pẹ̀lẹ̀ | The harness | Output 2, a paid product: not part of this release |
 
 ## What it defends against, and what it does not
 
@@ -128,13 +140,21 @@ who", never guessed.
   for those rights. (These command facts, here and below, are on by default;
   `ORUNMILA_COMMAND_FACTS=0` where the intake starts turns them off.)
 - Anything outside the folders it watches: your home folder, other projects,
-  system files. With the intake, a tripwire checks the files there
+  system files, unless you choose to watch the agent's memory folder
+  (`orunmila install --with-watch-memory`) or each folder outside the project
+  the agent writes in (`--with-follow-outside`); both work through the intake,
+  whose report names every folder outside the project the agent wrote in,
+  watched or not. With the intake, a tripwire checks the files there
   that run code as you (shell start-up files, git and ssh config, start-up
   folders) at the session's start and its closeout, and names any that changed.
-  Dependency folders such as `node_modules/` are on the ignore list (`orunmila
-  status` prints it), so what a package install or a package's
-  own scripts change inside them is not watched; the package files you edit
-  (`package.json`, the lock file) are. With the intake, an npm
+  Folders skipped by design, such as `node_modules/` and `.git/`, are on the
+  ignore list (`orunmila status` prints it), so the Sentinel does not look
+  inside them: what a package install or a package's own scripts change there is
+  not read. With the intake it counts the changes in each such folder at the
+  project's top, and the report says "skipped by design" with each count and
+  where `.git`'s HEAD moved; once the agent itself writes into one, that
+  folder's own files are watched from then on (followed). The package files you
+  edit (`package.json`, the lock file) are watched. With the intake, an npm
   install's report names the packages its lock file gained, changed and lost,
   and which of them run an install script.
 - Most network activity: only a web fetch or search tool's host and query, never
@@ -151,13 +171,15 @@ who", never guessed.
   record against the agent's own transcript and names each tool call that left
   no mark; a call the transcript itself leaves out is still not seen.
 
-**What comes next.** Output 2 (Ọ̀pẹ̀lẹ̀) has the agent declare its intent before
-it starts, turns that into a lease scoped to the session, and fences the agent
-into a copy of the workspace where it can only write what the lease allows, so
-it can no longer reach Orunmila at all. Output 3 aligns the records with the
-standards auditors use (the EU AI Act's record-keeping article, ISO/IEC 42001,
-OpenTelemetry) and can register a record's fingerprint off the machine. The
-record formats and the verifier stay free and open in every output.
+**What comes next.** Output 2 (Ọ̀pẹ̀lẹ̀), the harness, has the agent declare its
+intent before it starts, turns that into a lease scoped to the session, and
+fences the agent into a copy of the workspace where it can only write what the
+lease allows, so it can no longer reach Orunmila at all. Output 3 aligns the
+records with the standards auditors use (the EU AI Act's record-keeping article,
+ISO/IEC 42001, OpenTelemetry) and can register a record's fingerprint off the
+machine. Both are paid products, built on this free one. The record formats and
+the verifier stay free and open in every output, so anyone can check a record
+without paying.
 
 ## What it stores, where, and for how long
 

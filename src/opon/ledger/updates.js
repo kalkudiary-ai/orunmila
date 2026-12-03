@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -14,10 +14,11 @@
  *                                  the chain (spec/hash-chain.md) checked, then every record against its schema
  *                                  (spec/updates-header.schema.json, spec/update.schema.json); the first line that
  *                                  breaks either is named. No log yet is ok, `exists: false`.
- *   recordUpdate(home, { from, to, integrity, self_check, switched }, at) -> { ok: true, seq } | { ok: false, reason }
+ *   recordUpdate(home, { from, to, integrity, self_check, switched, publisher? }, at) -> { ok: true, seq } | { ok: false, reason }
  *                                  the record is checked against its schema before anything is written (a refusal
  *                                  names the field); the first update makes the log, its header first; a broken log
- *                                  is never extended (throws). Owner-only, like the other logs.
+ *                                  is never extended (throws). Owner-only, like the other logs. `publisher` (SEC8,
+ *                                  R3-2): the identity the version's provenance attestation named, on a switch.
  *
  * Limits: a crash that cuts the last line leaves the log broken, and updates are then refused until someone looks, as
  * the retention log does.
@@ -72,7 +73,7 @@ function recordUpdate(home, u, at = new Date().toISOString()) {
   if (!log.ok) throw new Error(`the update log ${updatesFile(home)} is broken, so nothing is written: ${log.words}`);
   const created = !log.exists;
   const head = created ? seal({ schema_version: 1, record: 'updates_header', seq: 0, created_at: at }, null) : log.records[log.records.length - 1];
-  const rec = seal({ schema_version: 1, record: 'update', seq: head.seq + 1, at, from: u.from, to: u.to, integrity: u.integrity, self_check: u.self_check, switched: u.switched }, head.hash);
+  const rec = seal({ schema_version: 1, record: 'update', seq: head.seq + 1, at, from: u.from, to: u.to, integrity: u.integrity, self_check: u.self_check, switched: u.switched, ...(u.publisher && typeof u.publisher === 'object' ? { publisher: u.publisher } : {}) }, head.hash);
   const s = schemas();
   const errors = [...(created ? s.updates_header(head) : []), ...s.update(rec)];
   if (errors.length) return { ok: false, reason: `the update record does not fit its schema, so nothing is written: ${firstError(errors)}` };

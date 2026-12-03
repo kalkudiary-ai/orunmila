@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -46,11 +46,11 @@ it('DOC3 (LD340): the dashboard\'s cards and session page give the witness gap, 
     const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
     const page = await get(port, '/');
     assert.strictEqual(page.status, 200);
-    assert.ok(page.body.includes('What changed on disk: 2 changes.'), 'the card gives the witness gap');
+    assert.ok(page.body.includes('Seen by both witnesses: 1 of 1 agent edit inside the watched folders (100%).') && page.body.includes('No agent action explains this change: src/hand.ts'), 'the card gives the witness gap, the joint figure first (R3-6)');
     assert.ok(!/fabricated|silently ignored/.test(page.body), 'neutral words');
     const session = await get(port, `/session/${SID}`);
     assert.strictEqual(session.status, 200);
-    assert.ok(session.body.includes('What changed on disk: 2 changes.'), 'the session page gives it too, as orunmila trail does');
+    assert.ok(session.body.includes('Seen by both witnesses: 1 of 1 agent edit inside the watched folders (100%).'), 'the session page gives it too, as orunmila trail does');
   } finally {
     child.kill('SIGKILL');
     rmrf(base);
@@ -86,6 +86,28 @@ it("PG1 (F33, F34, F37): the dashboard's card uses the trail page's header words
     assert.ok(!/s-reliability" style="color:var\(--green\)/.test(page), 'the score is not green beside an untracked write');
     const session = (await get(port, `/session/${SID}`)).body;
     assert.ok(session.includes('The Babaláwo&#39;s verdict on this session&#39;s whole record'), 'the session page gives it too, as orunmila trail does');
+  } finally {
+    child.kill('SIGKILL');
+    rmrf(base);
+  }
+});
+
+it("R3d-3 (F3): a card for a session with no session log names the route to a proven one (the intake), and still never reads Clean", async () => {
+  const base = tmpDir();
+  const h = path.join(base, 'home');
+  fs.mkdirSync(path.join(h, 'reports', SID), { recursive: true });
+  fs.writeFileSync(path.join(h, 'events.jsonl'), JSON.stringify({ session_id: SID, turn_id: 't1', type: 'user_prompt', ts: '2026-11-26T10:00:00.000Z', text: 'go', agent: 'claude-code' }) + '\n');
+  fs.writeFileSync(path.join(h, 'reports', SID, 't1.json'), JSON.stringify({ summary: { verified: 2 } }));
+  const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'dashboard.js')], { env: { ...process.env, ORUNMILA_HOME: h, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  try {
+    for (let i = 0; i < 100 && !/127\.0\.0\.1:(\d+)/.test(out); i++) await sleep(50);
+    const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
+    const page = (await get(port, '/')).body;
+    assert.ok(page.includes('For a proven session, record it through the intake: orunmila install --intake, then orunmila intake start.'), page.slice(page.indexOf('Watcher:'), page.indexOf('Watcher:') + 300));
+    assert.ok(page.includes('>Unproven<'), 'the card still says Unproven');
   } finally {
     child.kill('SIGKILL');
     rmrf(base);

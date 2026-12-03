@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { renderSessionHtml, headerVerdict } = require('../src/render/html');
+const { renderSessionHtml, headerVerdict, PROVEN_ROUTE } = require('../src/render/html');
 const { sessionFacts } = require('../src/render/session-facts');
 const { listSessionReports } = require('../src/reconcile');
 const { listArchives, listArchivedSessionReports } = require('../src/reconcile/rescore');
 const { trailForSession } = require('../src/trail');
-const { redactForRender } = require('../src/render/redact');
+const { redactForRender, buildRedactor, redactDeep } = require('../src/render/redact');
 
 // NI1 (LD264): the model-benchmark section is gone. Its results came from scripts/bench.js, which calls AI models over
 // the internet and is not shipped; the free version makes no internet call (O, 2026-11-24).
@@ -26,6 +26,8 @@ const ORUNMILA_HOME = process.env.ORUNMILA_HOME || path.join(os.homedir(), '.oru
 function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 function loadSessions() {
+  // R3d-2 (F2): the session facts on each card and in /api/sessions get the trail page's redaction (home as ~, .orunmila/redact).
+  const R = buildRedactor({ home: true, root: process.cwd() });
   const eventsPath = path.join(ORUNMILA_HOME, 'events.jsonl');
   const reportsDir = path.join(ORUNMILA_HOME, 'reports');
   if (!fs.existsSync(eventsPath)) return [];
@@ -72,14 +74,15 @@ function loadSessions() {
     const phantoms = totPh + totPhv;
     const phRate = totClaims ? Math.round(100 * phantoms / totClaims) : null;
     // PG1 (F33): the card's words are the trail page's header rule over the same summed summaries, never a trust word.
+    const facts = redactDeep(sessionFacts(ORUNMILA_HOME, id), R);
+    // W1 (fix round 3): never Clean unless the Sentinel's own rows prove it watched (the trail page's same rule).
     const sev = turnReports.length
-      ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild })
+      ? headerVerdict({ verified: totV, partial: totPa, unverifiable: totUnv, phantom: totPh, phantom_verification: totPhv, silently_dropped: totDr, undisclosed_changes: totUnd, untracked_writes: totWild }, facts.watch)
       : null;
-    const facts = sessionFacts(ORUNMILA_HOME, id);
     sessions.push({ id, agent: s.agent, firstTs: s.firstTs, lastTs: s.lastTs,
       eventCount: s.events, turnCount: s.turns.size, reportedTurns: turnReports.length,
       turnReports, verified: totV, partial: totPa, phantom: totPh, phv: totPhv,
-      dropped: totDr, wild: totWild, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge });
+      dropped: totDr, wild: totWild, claims: totClaims, reliability, phRate, sev, witnesses: facts.witnesses, judge: facts.judge, watch: facts.watch });
   }
   return sessions.sort((a, b) => (b.lastTs || '').localeCompare(a.lastTs || ''));
 }
@@ -337,6 +340,7 @@ function renderSessionRow(s, activeSessions) {
         ${narrative ? `<div class="s-narrative">${esc(narrative)}</div>` : ''}
         ${s.witnesses ? `<div class="s-narrative">${esc(s.witnesses.sentence)}</div>` : ''}
         ${s.judge ? `<div class="s-narrative">${esc(s.judge.sentence)}</div>` : ''}
+        <div class="s-narrative">${esc(s.watch ? s.watch.sentence : `Watcher: unproven: no session log to read the Sentinel's watch rows from. ${PROVEN_ROUTE}`)}</div>
       </div>
     </div>
     <div class="s-card-right">
@@ -374,7 +378,8 @@ const server = http.createServer((req, res) => {
       const { reports, trail } = redactForRender(liveReports, rawTrail, { home: true, root: process.cwd() });
       if (!reports.length) { res.writeHead(404); return res.end('No reports for session ' + sessionId + (stamp ? ` (archive ${stamp})` : '')); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(renderSessionHtml(sessionId, reports, trail, sessionFacts(ORUNMILA_HOME, sessionId))); // DOC3, PG1: as orunmila trail
+      // DOC3, PG1: as orunmila trail; R3d-2 (F2): its session facts redacted as the trail rows are
+      return res.end(renderSessionHtml(sessionId, reports, trail, redactDeep(sessionFacts(ORUNMILA_HOME, sessionId), buildRedactor({ home: true, root: process.cwd() }))));
     } catch (e) { res.writeHead(500); return res.end('Error: ' + e.message); }
   }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

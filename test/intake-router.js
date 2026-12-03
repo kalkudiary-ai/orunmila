@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -365,6 +365,26 @@ it(
     clock.advance(5000);
     assert.strictEqual(router.poll(), 0);
     assert.deepStrictEqual(make().resume().gaps, []);
+  }),
+);
+
+// SEC5 (LD415; the red team's A5): with `lawsLock` (ORUNMILA_LAWS_LOCK=1 on the intake; off by default) the session
+// header's frozen.law_packs names the user's own law file, <home>/laws.json, beside canon and project, with its
+// fingerprint (null when absent), so the record names every layer-5 law file in effect at session start; off, as before.
+it(
+  'SEC5 (LD415): with lawsLock the header names the user law file in frozen.law_packs, null when absent and its fingerprint when there; without it (the default) the header names canon and project alone, as before',
+  withRouter(({ make, home, project, dir }) => {
+    const c = cc(project);
+    const packs = (r, sid) => {
+      r.payload({ ...c.prompt('go'), session_id: sid }, { channel: 'command' });
+      return raw(dir(sid))[0].frozen.law_packs;
+    };
+    assert.deepStrictEqual(Object.keys(packs(make(), 'ses_off')).sort(), ['canon', 'project'], 'off: canon and project, as before');
+    assert.deepStrictEqual(Object.keys(packs(make({ lawsLock: true }), 'ses_on')).sort(), ['canon', 'project', 'user']);
+    assert.strictEqual(packs(make({ lawsLock: true }), 'ses_on2').user, null, 'absent: null');
+    fs.writeFileSync(path.join(home, 'laws.json'), '{"laws":[]}\n');
+    assert.strictEqual(packs(make({ lawsLock: true }), 'ses_on3').user, 'sha256:' + require('crypto').createHash('sha256').update('{"laws":[]}\n').digest('hex'));
+    for (const sid of ['ses_off', 'ses_on', 'ses_on2', 'ses_on3']) assert.strictEqual(verifySessionLog(dir(sid)).ok, true, sid);
   }),
 );
 

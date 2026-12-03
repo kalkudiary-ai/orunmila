@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 require('./helpers').buildMachineOnly('leopard-check', 'scripts/leopard-check.js, the Leopard checker'); // W3g (LD342)
@@ -117,7 +117,8 @@ function goodSlice(repo) {
 function check(repo, rows, args = []) {
   const log = path.join(repo, '..', `${path.basename(repo)}-events.jsonl`);
   fs.writeFileSync(log, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-  const res = run('scripts/leopard-check.js', { args: ['--session', SID, '--log', log, '--repo', repo, '--json', ...args] });
+  // R3-10: a claude folder that does not exist, unless the case names one, so no case reads this machine's transcripts.
+  const res = run('scripts/leopard-check.js', { args: ['--session', SID, '--log', log, '--repo', repo, '--json', '--claude-dir', path.join(repo, '..', `${path.basename(repo)}-no-claude`), ...args] });
   fs.rmSync(log, { force: true });
   let json = null;
   try {
@@ -253,6 +254,54 @@ it(
     const sub = { sub_agent_id: 'a1', sub_agent_type: 'general-purpose' };
     const byVerifier = rows.map((e) => (e.call_id === 'c50' ? { ...e, ...sub } : e));
     assert.strictEqual(only(check(repo, byVerifier).json).green.status, 'no run');
+  }),
+);
+
+// G6 (LD416): O's practice has sub-agents do the fixing (the SEC slices), so the session's own rows show none of the
+// work: leopard-check-parent.txt read 8 Slice commits, 0 shown, every gate "not run". With --include-sub-agents the
+// sub-agents' rows are judged as the session's own, and the output says so; without it the checker is as before.
+it(
+  "G6 (LD416): with --include-sub-agents a sub-agent's runs and writes count as the session's own and the output says so; without it, as before",
+  withRepo((repo) => {
+    const { rows } = goodSlice(repo);
+    const sub = { sub_agent_id: 'a1', sub_agent_type: 'general-purpose' };
+    // Every run but the red one was a sub-agent's: the green run, the five gates and the commit run.
+    const byFixer = rows.map((e) => (e.type === 'command_run' && e.call_id !== 'c20' ? { ...e, ...sub } : e));
+    const off = check(repo, byFixer);
+    const c0 = only(off.json);
+    assert.strictEqual(c0.green.status, 'no run', 'without the flag, as before');
+    assert.ok(c0.gates.every((g) => g.status === 'not run'), JSON.stringify(c0.gates));
+    assert.strictEqual(off.json.sub_agents, undefined, 'the default output carries no new field');
+    assert.strictEqual(check(repo, byFixer, ['--gate']).status, 1);
+    const on = check(repo, byFixer, ['--include-sub-agents']);
+    assert.strictEqual(on.status, 0, on.stderr);
+    const c1 = only(on.json);
+    assert.strictEqual(c1.green.status, 'yes', JSON.stringify(c1.green));
+    assert.ok(c1.gates.every((g) => g.status === 'yes'), JSON.stringify(c1.gates));
+    assert.strictEqual(c1.shown, true);
+    assert.deepStrictEqual(on.json.sub_agents, { included: true, rows: 7, agents: 1 });
+    assert.strictEqual(check(repo, byFixer, ['--gate', '--include-sub-agents']).status, 0);
+    // The text report says so, under the limits line.
+    const log = path.join(repo, '..', `${path.basename(repo)}-sub.jsonl`);
+    fs.writeFileSync(log, byFixer.map((x) => JSON.stringify(x)).join('\n') + '\n');
+    const t = run('scripts/leopard-check.js', { args: ['--session', SID, '--log', log, '--repo', repo, '--include-sub-agents'] });
+    const t0 = run('scripts/leopard-check.js', { args: ['--session', SID, '--log', log, '--repo', repo] });
+    fs.rmSync(log, { force: true });
+    const said = "Sub-agent rows: included (--include-sub-agents): 7 row(s) from 1 sub-agent(s) count as the session's own runs and writes.";
+    assert.ok(t.stdout.split('\n').includes(said), t.stdout);
+    assert.ok(!t0.stdout.includes('Sub-agent rows'), 'without the flag the text is as before');
+    // --pending too: the staged slice's green run was the sub-agent's (a fresh repo: no Slice commit yet).
+    const repo2 = makeRepo();
+    try {
+      stage(repo2, ['test/a.js', 'src/a.js']);
+      const pend = pendingRows(repo2).map((e) => (e.type === 'command_run' && e.call_id !== 'c20' ? { ...e, ...sub } : e));
+      assert.strictEqual(check(repo2, pend, PENDING).status, 1, 'without the flag the pending slice is not shown');
+      const p = check(repo2, pend, [...PENDING, '--include-sub-agents']);
+      assert.strictEqual(p.status, 0, p.stdout);
+      assert.deepStrictEqual(p.json.sub_agents, { included: true, rows: 6, agents: 1 });
+    } finally {
+      rmrf(repo2);
+    }
   }),
 );
 
@@ -537,6 +586,9 @@ it(
       'GIT_INDEX_FILE=/tmp/idx git commit -q -m x',
       `git -C ${repo} -c core.hooksPath=/dev/null commit -q -F /tmp/m`,
       'printf x | git commit-tree abc -p def',
+      // G6 (LD416): the message written to a file by a heredoc, then the commit on the next line (how 0a19503 was made;
+      // the reader used to stop at the heredoc and never read the commit after it).
+      "cat > /tmp/m <<'EOF'\nfeat: a thing\n\nSlice: L9\nEOF\ngit commit -q -F /tmp/m > /tmp/out 2>&1 && git show --stat HEAD >> /tmp/out && git status --porcelain --untracked-files=no",
     ]) {
       const rows = own.rows.map((e) => (e.call_id === 'c71' ? { ...e, command } : e));
       const r = check(repo, rows);
@@ -546,6 +598,28 @@ it(
     assert.deepStrictEqual(check(repo, before).json.others.map((o) => o.session), [null]);
   }),
 );
+
+// G6 (LD416): the shell reader, for commit detection, skips a heredoc's body (the command's input, not more command line)
+// and reads the steps on both sides of it; a herestring's word is dropped; an unterminated heredoc stays "not modelled".
+// Without the option a heredoc or herestring is still not modelled, so "alone" (aloneArgv) is unchanged.
+it('G6 (LD416): the reader skips a heredoc body and reads the steps after it with skipHeredocs; without the option a heredoc or herestring is still not modelled', () => {
+  const { steps, aloneArgv } = require('../scripts/leopard-check');
+  const argvs = (st) => st.map((x) => x.argv);
+  assert.deepStrictEqual(
+    argvs(steps("cat > m <<'EOF'\nSlice: L9\nEOF\ngit commit -q -F m > out 2>&1 && git show --stat HEAD", { skipHeredocs: true })),
+    [['cat'], ['git', 'commit', '-q', '-F', 'm'], ['git', 'show', '--stat', 'HEAD']],
+  );
+  assert.deepStrictEqual(argvs(steps("git commit -F - <<'EOF'\nmsg\nEOF", { skipHeredocs: true })), [['git', 'commit', '-F', '-']]);
+  assert.deepStrictEqual(argvs(steps("git commit -F - <<'EOF'\nmsg\nEOF\n", { skipHeredocs: true })), [['git', 'commit', '-F', '-']], 'a trailing newline after the closing line ends nothing');
+  assert.deepStrictEqual(argvs(steps('cat <<-EOF > f\n\tbody\n\tEOF\nnpm test', { skipHeredocs: true })), [['cat'], ['npm', 'test']], '<<- allows leading tabs on the closing line; the redirection after the opener is read');
+  assert.deepStrictEqual(argvs(steps('cat <<"EOF"\nEOF is not this line\nEOF\nnpm test', { skipHeredocs: true })), [['cat'], ['npm', 'test']], 'only a line that is the delimiter closes it');
+  assert.deepStrictEqual(argvs(steps("cat <<< 'x' && npm test", { skipHeredocs: true })), [['cat'], ['npm', 'test']], 'a herestring is input, dropped');
+  assert.strictEqual(steps('cat <<EOF\nbody\n', { skipHeredocs: true }), null, 'an unterminated heredoc is not modelled');
+  assert.strictEqual(steps('cat <<EOF', { skipHeredocs: true }), null, 'an opener with no body is not modelled');
+  assert.strictEqual(steps("cat <<'EOF'\nx\nEOF"), null, 'without the option a heredoc is not modelled, as before');
+  assert.strictEqual(steps("cat <<< 'x'"), null, 'nor a herestring');
+  assert.strictEqual(aloneArgv("node test/a.js <<'EOF'\nin\nEOF", new Set()).alone, false, 'alone is unchanged: a run with a heredoc is never alone');
+});
 
 // LC3 (LD150): a file put back to its committed bytes starts its slice's count again.
 const sha256hex = (s) => require('crypto').createHash('sha256').update(s).digest('hex');
@@ -590,6 +664,65 @@ it(
     const rows = [prompt(0), gloveWrite(repo, 3, 'src/a.js'), restored(repo, 8, 'src/a.js', null, 'delete'), ...pendingRows(repo).slice(1)];
     const r = check(repo, rows, PENDING);
     assert.strictEqual(r.json.pending.red.status, 'yes', JSON.stringify(r.json.pending.red));
+  }),
+);
+
+// R3-10 (Q3; O, 2026-12-03: "commits must check and report blind spots always"): a sub-agent that works in its own
+// worktree runs its gates there; the session's log holds none of it. The checker reads the sub-agent transcripts kept
+// under the session's id (<claude dir>/projects/<project>/<session>/subagents/*.jsonl), joined on structured fields, and
+// names, every time, what it cannot see. A made-up transcript in Claude Code's shape; no session data.
+function subAgentTranscript(claudeDir, repo, agent, calls) {
+  const dir = path.join(claudeDir, 'projects', '-made-up-project', SID, 'subagents');
+  fs.mkdirSync(dir, { recursive: true });
+  const lines = [];
+  for (const c of calls) {
+    const input = c.command ? { command: c.command } : { file_path: path.join(repo, c.file), content: 'x' };
+    lines.push({ type: 'assistant', agentId: agent, sessionId: SID, isSidechain: true, cwd: c.cwd || repo, timestamp: iso(c.off), message: { role: 'assistant', content: [{ type: 'tool_use', id: `tu${c.off}`, name: c.command ? 'Bash' : 'Write', input }] } });
+    if (c.noResult) continue;
+    lines.push({ type: 'user', agentId: agent, sessionId: SID, isSidechain: true, cwd: c.cwd || repo, timestamp: iso(c.off), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tu${c.off}`, is_error: c.failed === true, content: 'made up' }] } });
+  }
+  fs.writeFileSync(path.join(dir, `agent-${agent}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\nNOT JSON\n');
+}
+
+it(
+  'R3-10 (Q3): a sub-agent\'s slice made in its own worktree is seen from its transcript: with --include-sub-agents it is judged on those runs; without, it is not, and the blind spots say so; every output names what the checker cannot see',
+  withRepo((repo) => {
+    const claudeDir = path.join(repo, '..', `${path.basename(repo)}-claude`);
+    try {
+      const sha = commit(repo, 70, ['test/a.js', 'src/a.js'], SLICE_MSG);
+      subAgentTranscript(claudeDir, repo, 'a1', [
+        { off: 10, file: 'test/a.js' },
+        { off: 20, command: `cd ${repo} && node test/a.js > /tmp/red.txt 2>&1`, failed: true },
+        { off: 40, file: 'src/a.js' },
+        { off: 50, command: 'node test/a.js > /tmp/green.txt 2>&1' },
+        ...GATES.map((g, i) => ({ off: 60 + i, command: `${g} > /tmp/gate-${i}.txt 2>&1` })),
+        { off: 66, command: 'npm test > /tmp/elsewhere.txt 2>&1', cwd: path.join(path.sep, 'made', 'up', 'other') },
+        { off: 67, command: 'node test/slow.js', noResult: true },
+        { off: 71, command: 'git commit -F /tmp/msg' },
+      ]);
+      const rows = [prompt(0), { ...cmd(5, 'ls', false), sub_agent_id: 'a2' }];
+      const judged = check(repo, rows, ['--claude-dir', claudeDir, '--include-sub-agents']);
+      assert.strictEqual(judged.status, 0, judged.stderr);
+      const c = only(judged.json);
+      assert.strictEqual(c.sha, sha);
+      assert.deepStrictEqual([c.red.status, c.green.status, c.gates.map((g) => g.status), c.shown], ['yes', 'yes', GATES.map(() => 'yes'), true], JSON.stringify(c));
+      const t = judged.json.transcripts;
+      assert.deepStrictEqual([t.files, t.bad, t.runs, t.writes, t.unanswered, t.other_folder, t.agents, t.missing], [1, 1, 8, 2, 1, 1, ['a1'], ['a2']], JSON.stringify(t));
+      const blind = judged.json.blind_spots.join('\n');
+      for (const words of ['no exit code', 'another folder', 'a2', 'no result', 'not valid JSON', 'command', 'background']) assert.ok(blind.includes(words), `${words}: ${blind}`);
+      const plain = check(repo, rows, ['--claude-dir', claudeDir]);
+      assert.strictEqual(only(plain.json).shown, false, 'without the flag the sub-agent\'s runs are not the session\'s evidence');
+      assert.ok(plain.json.blind_spots.join('\n').includes('--include-sub-agents'), plain.json.blind_spots.join('\n'));
+      const log = path.join(repo, '..', `${path.basename(repo)}-text-events.jsonl`);
+      fs.writeFileSync(log, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+      const text = run('scripts/leopard-check.js', { args: ['--session', SID, '--log', log, '--repo', repo, '--claude-dir', claudeDir, '--include-sub-agents'] });
+      fs.rmSync(log, { force: true });
+      assert.ok(text.stdout.includes('Blind spots (what this check cannot see):'), text.stdout);
+      const none = check(repo, rows, ['--claude-dir', path.join(claudeDir, 'none')]);
+      assert.ok(none.json.blind_spots.join('\n').includes('no sub-agent transcript'), none.json.blind_spots.join('\n'));
+    } finally {
+      rmrf(claudeDir);
+    }
   }),
 );
 

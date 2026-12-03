@@ -38,9 +38,91 @@
       "switched": false,
       "prev_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "published": {
+      "schema_version": 1,
+      "record": "update",
+      "seq": 3,
+      "at": "2026-12-02T09:00:00.000Z",
+      "from": "1.0.1",
+      "to": "1.0.2",
+      "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "self_check": "pass",
+      "switched": true,
+      "publisher": {
+        "repository": "https://github.com/RevSheggs/orunmila",
+        "workflow": "https://github.com/RevSheggs/orunmila/.github/workflows/release.yml@refs/heads/main",
+        "run": null,
+        "issuer": "https://token.actions.githubusercontent.com"
+      },
+      "prev_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     }
   },
   "bad": [
+    {
+      "name": "a publisher that is not an object",
+      "from": "published",
+      "set": { "/publisher": "RevSheggs" },
+      "unset": [],
+      "error": { "path": "/publisher", "keyword": "type" }
+    },
+    {
+      "name": "a publisher with no repository",
+      "from": "published",
+      "set": {},
+      "unset": ["/publisher/repository"],
+      "error": { "path": "/publisher/repository", "keyword": "required" }
+    },
+    {
+      "name": "a publisher with no issuer",
+      "from": "published",
+      "set": {},
+      "unset": ["/publisher/issuer"],
+      "error": { "path": "/publisher/issuer", "keyword": "required" }
+    },
+    {
+      "name": "a publisher repository of the wrong type",
+      "from": "published",
+      "set": { "/publisher/repository": 7 },
+      "unset": [],
+      "error": { "path": "/publisher/repository", "keyword": "type" }
+    },
+    {
+      "name": "an empty publisher repository",
+      "from": "published",
+      "set": { "/publisher/repository": "" },
+      "unset": [],
+      "error": { "path": "/publisher/repository", "keyword": "minLength" }
+    },
+    {
+      "name": "a publisher workflow of the wrong type",
+      "from": "published",
+      "set": { "/publisher/workflow": 7 },
+      "unset": [],
+      "error": { "path": "/publisher/workflow", "keyword": "type" }
+    },
+    {
+      "name": "a publisher run of the wrong type",
+      "from": "published",
+      "set": { "/publisher/run": 7 },
+      "unset": [],
+      "error": { "path": "/publisher/run", "keyword": "type" }
+    },
+    {
+      "name": "a publisher issuer of the wrong type",
+      "from": "published",
+      "set": { "/publisher/issuer": 7 },
+      "unset": [],
+      "error": { "path": "/publisher/issuer", "keyword": "type" }
+    },
+    {
+      "name": "an empty publisher issuer",
+      "from": "published",
+      "set": { "/publisher/issuer": "" },
+      "unset": [],
+      "error": { "path": "/publisher/issuer", "keyword": "minLength" }
+    },
     {
       "name": "a later schema version",
       "from": "switched",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 require('./helpers').buildMachineOnly('mutation-gate', 'scripts/mutation-gate.js, the publish-time mutation gate'); // W3g (LD342)
@@ -13,6 +13,7 @@ require('./helpers').buildMachineOnly('mutation-gate', 'scripts/mutation-gate.js
  * as a silent pass.
  */
 
+const { spawnSync } = require('child_process');
 const { assert, fs, path, ROOT, tmpDir, rmrf, it, runAll } = require('./helpers');
 const GATE = path.join(ROOT, 'scripts', 'mutation-gate.js');
 const { spawnGroupSync } = require(GATE);
@@ -127,6 +128,28 @@ it(
 );
 
 it(
+  "F45: baseline only runs every suite to its end however many fail, gives each failure its stderr's last lines, and runs no mutant",
+  withRepo((root) => {
+    // F46: the runner (test/helpers.js runAll) prints a failure's message on stdout, indented under its FAIL line.
+    const said = "console.log('      AssertionError: what the assertion said');";
+    fs.writeFileSync(path.join(root, 'test', 'red2.js'), `console.error('boom: the reason');\n${line('false', 'red two')}\n${said}\n${line('true', 'green one')}\nprocess.exit(1);\n`);
+    const mutants = [{ ...KILL, id: 'R2', test: 'test/red2.js' }, KILL, { ...KILL, id: 'R', test: 'test/red.js' }];
+    const r = gate(root, mutants, { baselineOnly: true });
+    assert.strictEqual(r.code, 1);
+    assert.deepStrictEqual(r.lines, [
+      'baseline: FAIL (test/red2.js, unmutated: exit 1, 1 passed, 1 failed: red two)',
+      '  what test/red2.js printed under each failure:\nFAIL  red two\n      AssertionError: what the assertion said',
+      '  stderr of test/red2.js, its last lines:\nboom: the reason',
+      'baseline: FAIL (test/red.js, unmutated: exit 1, 0 passed, 1 failed: always red)',
+      '\nbaseline: FAIL (3 suite(s) run)',
+    ]);
+    const green = gate(root, [KILL], { baselineOnly: true });
+    assert.strictEqual(green.code, 0);
+    assert.deepStrictEqual(green.lines, ['baseline: every test passes (1 suite(s))']);
+  }),
+);
+
+it(
   'MG1: a mutant that makes its suite never end is killed by the suite timeout, and the gate goes on (the Phase 3 close-out hung 31 minutes on one)',
   withRepo((root) => {
     const hang = { ...KILL, id: 'H add never returns', to: '(() => { for (;;); })()' };
@@ -195,7 +218,8 @@ function alive(pid) {
   return !zombie(pid);
 }
 /** The pids still alive after up to `ms`. */
-function survivors(pids, ms = 5000) {
+const SURVIVOR_WAIT_MS = 5000;
+function survivors(pids, ms = SURVIVOR_WAIT_MS) {
   const end = Date.now() + ms;
   let left = pids.filter(alive);
   while (left.length && Date.now() < end) {
@@ -203,6 +227,29 @@ function survivors(pids, ms = 5000) {
     left = left.filter(alive);
   }
   return left;
+}
+/** What `ps` says of `pid` now: parent, state (Z: a zombie, dead but still answering kill(pid, 0); R or S: running) and start time. */
+function psState(pid) {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return `state not read on ${process.platform}`;
+  const r = spawnSync('ps', ['-o', 'pid=,ppid=,stat=,lstart=', '-p', String(pid)], { encoding: 'utf8' });
+  const row = (r.stdout || '').trim().replace(/\s+/g, ' ');
+  return row ? `ps: ${row}` : 'gone from ps';
+}
+/**
+ * MG2b (LD410): nothing recorded may live on. A failure names each survivor on the assertion's first line (the runner
+ * prints only a failure's first lines, so run 46306885934, macOS node 18, showed `+ [` and not which pid lived): the run
+ * that started it (`roles` name the pids of one run, in the order the suite records them), what it was, and what `ps`
+ * says of it at that moment, so a zombie the system has not yet collected is told apart from a process still running.
+ */
+function assertNoSurvivors(pids, roles = ['suite', 'child']) {
+  const left = survivors(pids);
+  const runs = pids.length / roles.length;
+  const story = left.map((p) => {
+    const i = pids.indexOf(p);
+    const run = runs === 2 ? `the ${i < roles.length ? 'baseline' : 'mutant'} run's ` : '';
+    return `${p} (${run}${roles[i % roles.length]}; ${psState(p)})`;
+  });
+  assert.strictEqual(left.length, 0, `${left.length} of ${pids.length} still alive ${SURVIVOR_WAIT_MS} ms after the gate ended: ${story.join('; ')}`);
 }
 /** Kill whatever the test recorded and is still alive, so a red run leaks nothing. */
 function reap(pidFile) {
@@ -226,7 +273,7 @@ it(
       assert.strictEqual(r.code, 0, r.lines.join('\n'));
       const pids = pidsIn(pidFile);
       assert.strictEqual(pids.length, 4, `baseline and mutant runs, suite and child each: ${pids.join(' ')}`);
-      assert.deepStrictEqual(survivors(pids), []);
+      assertNoSurvivors(pids);
     } finally {
       reap(pidFile);
       rmrf(pidDir);
@@ -249,13 +296,47 @@ it(
       assert.ok(r.timedOut, `the gate ended by itself: exit ${r.status}`);
       const pids = pidsIn(pidFile);
       assert.strictEqual(pids.length, 4, `baseline and mutant runs, suite and child each: ${pids.join(' ')}`);
-      assert.deepStrictEqual(survivors(pids), []);
+      assertNoSurvivors(pids);
     } finally {
       reap(pidFile);
       rmrf(pidDir);
     }
   }),
 );
+
+/**
+ * MG2b (LD410): the case above races. The outer launcher's SIGTERM reaches the gate and, in the gate's group, the gate's
+ * own launcher for the hung suite; the gate dies at once (it handles no signal), and the outer launcher, seeing its
+ * command gone, SIGKILLed the group that moment, before the inner launcher had acted on its SIGTERM and killed the
+ * suite's group. Held off for 3 ms (a loaded runner), the inner launcher died with its kill undone, and the suite and
+ * its child lived on: run 46306885934 (macOS node 18) showed that much; provoked here with the inner launcher held on
+ * its SIGTERM, both ran the whole wait (ps: Rs and S), neither a zombie. The launcher now keeps the second its timeout
+ * promised between SIGTERM and SIGKILL, even once the command is gone.
+ * This case provokes the race on purpose, so it fails every time without that second: the command handles nothing and
+ * dies at once; a group-mate it started stands in for a launcher inside the group, held 300 ms on its SIGTERM (a
+ * scheduler stall, longer than the outer launcher needs to see the command gone, shorter than the second), then kills
+ * the detached grandchild it started. A SIGKILL sent the moment the command died stops the group-mate first and leaves
+ * the grandchild running.
+ */
+it('MG2b (LD410): after a timeout, the group keeps its second before the SIGKILL even once the command is gone, so a launcher inside it finishes its own kill', () => {
+  const pidDir = tmpDir();
+  const pidFile = path.join(pidDir, 'pids');
+  const mate = `const d = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { stdio: 'ignore', detached: true });
+require('fs').writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + d.pid + '\\n');
+process.on('SIGTERM', () => { const end = Date.now() + 300; while (Date.now() < end); process.kill(d.pid, 'SIGKILL'); process.exit(0); });
+setInterval(() => {}, 1e6);`;
+  const command = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(mate)}], { stdio: 'ignore' }); setInterval(() => {}, 1e6);`;
+  try {
+    const r = runNode(command, 1500);
+    assert.ok(r.timedOut, `the command ended by itself: exit ${r.status}`);
+    const pids = pidsIn(pidFile);
+    assert.strictEqual(pids.length, 2, `the group-mate and its grandchild: ${pids.join(' ')}`);
+    assertNoSurvivors(pids, ['the group-mate standing in for a launcher', 'the detached grandchild only the group-mate kills']);
+  } finally {
+    reap(pidFile);
+    rmrf(pidDir);
+  }
+});
 
 it(
   "MG3 (LD239): a suite's child that leaves the suite's group (detached: a session and group of its own, as setsid makes) is killed too, when the suite ends and when it times out",
@@ -268,7 +349,7 @@ it(
       assert.strictEqual(r.code, 0, r.lines.join('\n'));
       const pids = pidsIn(pidFile);
       assert.strictEqual(pids.length, 4, `baseline and mutant runs, suite and child each: ${pids.join(' ')}`);
-      assert.deepStrictEqual(survivors(pids), []);
+      assertNoSurvivors(pids);
     } finally {
       reap(pidFile);
       rmrf(pidDir);
@@ -308,7 +389,7 @@ function noSurvivors(root, write, layers, expected, suiteTimeoutMs) {
     assert.strictEqual(r.code, 0, r.lines.join('\n'));
     const pids = pidsIn(pidFile);
     assert.strictEqual(pids.length, expected, `pids recorded: ${pids.join(' ')}`);
-    assert.deepStrictEqual(survivors(pids), []);
+    assertNoSurvivors(pids, expected === 6 ? ['suite', 'middle', 'child'] : ['suite', 'child']);
   } finally {
     reap(pidFile);
     rmrf(pidDir);
@@ -367,6 +448,49 @@ it(
     assert.ok(r.lines.includes('ERROR  E: its snippet occurs 0 times in src/add.js, not once'), r.lines.join('\n'));
   }),
 );
+
+// F47 (LD404): a mutant whose code runs on some platforms only (macOS's launchd plist and ps; Linux's /proc) names them,
+// and elsewhere the gate does not run it, says so by id with the reason, and never counts it as killed. The 1.0.0
+// release (run 46249888824, Linux) stopped on four such mutants, each killed on macOS and unkillable on Linux.
+const S = { id: 'S neg is identity', file: 'src/neg.js', test: 'test/add.js', from: '-a', to: 'a', fails: ['add works'] }; // survives when run
+
+it(
+  'F47: a mutant naming the platforms its code runs on is not run elsewhere, named with the reason, never counted as killed, and its suite is not run for it; naming this platform, it runs',
+  withRepo((root) => {
+    // S names a suite that is always red: were it baselined or run, the gate would fail; and S itself survives when run.
+    const r = gate(root, [KILL, { ...S, test: 'test/red.js', fails: ['always red'], platforms: ['elsewhere'] }]);
+    assert.strictEqual(r.code, 0, r.lines.join('\n'));
+    assert.deepStrictEqual(r.lines.slice(0, 4), [
+      'baseline: every test passes (1 suite(s): test/add.js)',
+      'killed  K add subtracts (1 test(s) failed)',
+      `not run  S neg is identity (its code runs only on elsewhere; this is ${process.platform})`,
+      `\nmutation gate: PASS (1 mutants, all killed as predicted; 1 not run on ${process.platform}: S)`,
+    ]);
+    const here = gate(root, [KILL, { ...S, platforms: ['elsewhere', process.platform] }]);
+    assert.strictEqual(here.code, 1);
+    assert.ok(here.lines.includes('SURVIVED  S neg is identity: still passing: add works'), here.lines.join('\n'));
+    assert.strictEqual(here.lines[here.lines.length - 2], '\nmutation gate: FAIL');
+  }),
+);
+
+it(
+  "F47: a platform-bound mutant's snippet is checked on every platform (the file is the same everywhere); a run in which no mutant runs on this platform fails loudly",
+  withRepo((root) => {
+    const moved = gate(root, [KILL, { ...S, id: 'E', from: 'zzz', platforms: ['elsewhere'] }]);
+    assert.strictEqual(moved.code, 1);
+    assert.ok(moved.lines.includes('ERROR  E: its snippet occurs 0 times in src/neg.js, not once'), moved.lines.join('\n'));
+    const none = gate(root, [{ ...KILL, platforms: ['elsewhere'] }, { ...S, platforms: ['elsewhere'] }]);
+    assert.strictEqual(none.code, 1);
+    assert.deepStrictEqual(none.lines.slice(0, 2), [`ERROR  no mutant runs on ${process.platform} (2 named, each for another platform)`, '\nmutation gate: FAIL']);
+  }),
+);
+
+it('F47: every real platform-bound mutant names darwin or linux only (the platforms the gate runs on, W3g), and the zombie check of F46 has one for each', () => {
+  const { bound } = node(`process.stdout.write(JSON.stringify({ bound: require(${JSON.stringify(GATE)}).MUTANTS.filter((m) => m.platforms !== undefined).map((m) => [m.id, m.platforms]) }))`);
+  assert.ok(bound.length >= 5, `${bound.length} platform-bound mutants; the four of run 46249888824 and F46's Linux twin are expected`);
+  for (const [id, p] of bound) assert.ok(Array.isArray(p) && p.length > 0 && p.every((x) => x === 'darwin' || x === 'linux'), `${id}: platforms ${JSON.stringify(p)}`);
+  assert.deepStrictEqual(bound.filter(([id]) => id.startsWith('F46-')).flatMap(([, p]) => p).sort(), ['darwin', 'linux']);
+});
 
 it("every real mutant's snippet occurs exactly once in its file today, so an edit that moves one fails npm test, not only the phase-end gate", () => {
   const { MUTANTS } = node(`process.stdout.write(JSON.stringify({ MUTANTS: require(${JSON.stringify(GATE)}).MUTANTS }))`);

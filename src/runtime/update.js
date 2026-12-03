@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 KALKU DIGITAL SOLUTIONS LIMITED
+// Copyright 2026 Olusegun Oluwatosin Ayoade
 'use strict';
 
 /**
@@ -7,11 +7,16 @@
  * keeps in Orunmila's home (PM2b, src/runtime/install.js) is replaced by a newer one from npm's registry, only while no
  * session is held, so no session's record sees its code change.
  *
- *   updateNow({ home, registry, held, name? }) -> Promise<{ status, words }>
+ *   updateNow({ home, registry, held, name?, publisher? }) -> Promise<{ status, words }>
  *     status: up_to_date | switched | waiting | refused | failed
  *     In order: the version in use, from `runtime/current` (none: refused, install first); the registry's `latest`
- *     (src/runtime/registry.js, the one file that reaches the network); a version not newer is up to date. Else the
- *     package is downloaded, unless one already waits for it (`runtime/pending`), and its bytes are checked against
+ *     (src/runtime/registry.js, the one file that reaches the network); a version not newer is up to date. Else who
+ *     published it (SEC8, LD420; R3-2): the registry's provenance attestation for that version is fetched and checked
+ *     by `publisher` (src/runtime/publisher.js verifyProvenance by default: the attestation's certificate chains to
+ *     Sigstore's roots, names a GitHub Actions run of O's repository, signs the statement, and the statement attests
+ *     the tarball's digest); a version with no attestation, or one not published by that publisher, is refused before
+ *     a byte of it is downloaded, with the words naming the way round (npm itself). Then the package is downloaded,
+ *     unless one already waits for it (`runtime/pending`), and its bytes are checked against
  *     the integrity hash the registry gives (refused when they differ: nothing kept); it is unpacked (untar.js) into
  *     its own folder, named as install names one (`<version>_<fingerprint>`), placed whole; and its self-check runs.
  *     A failed self-check removes the folder and is recorded (self_check fail, switched false). With a session held
@@ -21,6 +26,7 @@
  * The self-check, run on the new copy with a throwaway home: its CLI answers `--version` with the version offered;
  * every script the starter runs is there; and the connector, given an agent it does not know, loads and exits 0 (it
  * writes nothing). A version is newer by its major, minor and patch numbers; a pre-release is older than its release.
+ * The update record of a switch, or of a version waiting, carries `publisher`: the identity the attestation named.
  */
 
 const fs = require('fs');
@@ -31,6 +37,7 @@ const { spawnSync } = require('child_process');
 const { shippedFiles, fingerprintFolder, STARTER_SCRIPTS } = require('./install');
 const { untar } = require('./untar');
 const { recordUpdate } = require('../opon/ledger/updates');
+const { verifyProvenance, TRUSTED } = require('./publisher');
 
 const NAME = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/;
 const SEMVER = /^([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?$/;
@@ -102,7 +109,7 @@ function unpack(runtime, tgz) {
   }
 }
 
-async function updateNow({ home, registry, held, name = 'orunmila' }) {
+async function updateNow({ home, registry, held, name = 'orunmila', publisher = verifyProvenance }) {
   const reg = require('./registry'); // the one file that reaches the network, loaded only here (LD268)
   const runtime = path.join(home, 'runtime');
   const inUse = readText(path.join(runtime, 'current'));
@@ -120,6 +127,21 @@ async function updateNow({ home, registry, held, name = 'orunmila' }) {
   const integrity = meta && meta.dist && meta.dist.integrity;
   if (typeof latest !== 'string' || !SEMVER.test(latest) || typeof integrity !== 'string' || !SRI.test(integrity) || !meta.dist.tarball) return { status: 'refused', words: `the registry ${base} gave no version with an integrity hash for ${name}` };
   if (!SEMVER.test(from) || compareVersions(latest, from) <= 0) return { status: 'up_to_date', words: `up to date: ${from} in use, the registry's latest is ${latest}` };
+
+  // SEC8 (LD420; R3-2): who published it, before a byte of it is downloaded. The way round names npm itself, which
+  // checks provenance on its own (`npm audit signatures`); Orunmila installs no version its trusted publisher did not publish.
+  const byHand = `Update by hand, if you trust the version: npm install -g ${name}@${latest}, then orunmila install`;
+  let attestations;
+  try {
+    attestations = await reg.getJson(`${base}/-/npm/v1/attestations/${encodeURIComponent(name)}@${encodeURIComponent(latest)}`);
+  } catch (e) {
+    return { status: 'refused', words: `${latest} was refused: the registry ${base} gave no provenance attestation for it (${e.message}), and only a version published by Orunmila's trusted publisher (${TRUSTED.repository}) is installed; nothing was downloaded. ${byHand}` };
+  }
+  const who = publisher({ attestations, name, version: latest, integrity });
+  if (!who || who.ok !== true) {
+    return { status: 'refused', words: `${latest} was refused: ${who && who.reason ? who.reason : 'the publisher check gave no answer'}; only a version published by Orunmila's trusted publisher (${TRUSTED.repository}) is installed; nothing was downloaded. ${byHand}` };
+  }
+  const identity = who.identity || null;
 
   let folder = null;
   const pendingFile = path.join(runtime, 'pending');
@@ -157,8 +179,8 @@ async function updateNow({ home, registry, held, name = 'orunmila' }) {
   place(path.join(runtime, 'previous'), inUse + '\n');
   place(path.join(runtime, 'current'), folder + '\n');
   fs.rmSync(pendingFile, { force: true });
-  recordUpdate(home, { from, to: latest, integrity, self_check: 'pass', switched: true });
-  return { status: 'switched', words: `switched from ${from} to ${latest} (${path.join(runtime, folder)}); ${from} is kept as the previous version` };
+  recordUpdate(home, { from, to: latest, integrity, self_check: 'pass', switched: true, publisher: identity });
+  return { status: 'switched', words: `switched from ${from} to ${latest} (${path.join(runtime, folder)}), published by ${identity && identity.repository ? identity.repository : 'the trusted publisher'}${identity && identity.run ? ` (${identity.run})` : ''}; ${from} is kept as the previous version` };
 }
 
 module.exports = { updateNow, compareVersions, selfCheck };

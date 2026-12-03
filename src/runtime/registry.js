@@ -24,8 +24,9 @@ const https = require('https');
 
 const MAX_BYTES = 64 * 1024 * 1024;
 const TIMEOUT_MS = 30000;
-// SEC6 (LD415): the hosts an http (not https) address may name: a local mirror, which never leaves this machine.
-const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
+// SEC6 (LD415): the hosts an http (not https) address may name: a local mirror, which never leaves this machine. R3d-4:
+// one set, shared with `orunmila install --registry` (src/runtime/registry-rule.js).
+const { LOOPBACK } = require('./registry-rule');
 
 function get(url, hops = 0) {
   return new Promise((resolve, reject) => {

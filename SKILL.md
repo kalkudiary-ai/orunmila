@@ -31,8 +31,9 @@ If the user says *"show me what my agent did"*, *"audit"*, *"stain map"*,
 If the user says *"stop it lying"*, *"make it check its own work"*, *"don't let
 it tell me it's done when it isn't"* - they want **the Closeout Gate**, which
 needs the Stain Map underneath it.
-If they want a verdict on a whole session (Clean, Look at this or Violation, each
-finding naming what both witnesses recorded), that is **the Babaláwo**; it reads
+If they want a verdict on a whole session (Clean, Look at this, Violation or
+Incomplete, each finding naming what both witnesses recorded; Unproven when the
+session's log does not show the Sentinel watching), that is **the Babaláwo**; it reads
 the intake's record (`npx orunmila install --intake`, then `orunmila intake start`).
 If unsure, install the first two with `--with-gate` and say what each one does.
 

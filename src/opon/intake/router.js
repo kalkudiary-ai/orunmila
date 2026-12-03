@@ -265,7 +265,7 @@ function createRouter(o) {
   const clock = o.clock;
   const releaseNs = BigInt(o.releaseMs === undefined ? RELEASE_MS : o.releaseMs) * NS_PER_MS;
   const hookSettingsFor = o.hookSettingsFor || defaultHookSettings;
-  // SEC5 (LD415): with `lawsLock` (ORUNMILA_LAWS_LOCK=1, off by default) the user's own law file is named in the header too,
+  // SEC5 (LD415): with `lawsLock` (ORUNMILA_LAWS_LOCK, on unless 0 since R3-3) the user's own law file is named in the header too,
   // and (SEC5c, R3-4) its config.laws_lock is true, so the judge refuses a repo rules file's `R1 off` and `R7 off`.
   const lawPacksFor = o.lawPacksFor || ((root) => ({ canon: path.join(o.codeRoot, 'laws', 'packs', 'canon.json'), project: path.join(root, '.orunmila', 'laws.json'), ...(o.lawsLock === true ? { user: path.join(home, 'laws.json') } : {}) }));
   const diffOf = o.diff || unifiedDiff;

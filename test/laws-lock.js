@@ -111,4 +111,21 @@ it('Q15 (R3-5): the refusal is in the gate\'s check, so it reaches the law-gate 
   }
 });
 
+it('R3d-4 (F6): the install\'s law review says only your own laws file can switch off or downgrade a blocking law; a project file can add laws and promote them', () => {
+  const base = fs.realpathSync(tmpDir()); // a scratch project outside any repository: install writes its .claude settings
+  try {
+    const env = { ...process.env, HOME: base, USERPROFILE: base, ORUNMILA_HOME: path.join(base, 'oh'), ORUNMILA_INTAKE_PORT: '0', ORUNMILA_UPDATES: '0' };
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js'), 'install', '--gate-only'], { cwd: base, env, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const review = r.stdout.slice(r.stdout.indexOf('Make them yours'));
+    // eslint-disable-next-line no-control-regex -- the review dims its lines with ANSI codes
+    const plain = review.replace(/\x1b\[[0-9;]*m/g, '');
+    assert.ok(plain.includes('Switch one off, in your own laws file only:'), plain);
+    assert.ok(plain.includes('only your own file can switch off or downgrade a law that blocks'), plain);
+    assert.ok(plain.includes('this project') && plain.includes('add laws and promote them'), plain);
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('laws-lock');

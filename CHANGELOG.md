@@ -195,6 +195,18 @@ new major version, and named in this file first.
   header read Unproven with no reason. It now reads the session's facts as
   `orunmila trail` does (the witness gap, the judge's line, the Watcher), with
   the same redaction.
+- **`orunmila install --registry` kept an http address on another host (R3d-4).**
+  The update then refused it, and the daily check did so with nothing printed.
+  The install now refuses it at once, by the same rule as the update (https
+  anywhere; http only on 127.0.0.1, ::1 or localhost).
+- **The install's law review said a project's laws file could switch a law off
+  (R3d-4).** With the laws lock on (the default) a project file can add laws and
+  promote them; only your own laws file can switch off or downgrade a law that
+  blocks. The review now says so, and that `ORUNMILA_LAWS_LOCK=0` in your own
+  shell turns the lock off.
+- **The install's offers to watch the agent's memory folder and folders outside
+  the project did not say they need the intake (R3d-4).** They now say each
+  works only for sessions the intake records.
 
 ### Changed
 

@@ -296,4 +296,25 @@ it('PM2c2: intake run says whether the daily check is on, and with it on starts 
   }
 });
 
+it('R3d-4 (#11): install --registry refuses an http address on another host at once, as the update itself would; http on 127.0.0.1, ::1 or localhost, and https anywhere, are kept', () => {
+  const base = tmpDir(); // the cwd too: never install from inside a repository
+  try {
+    const home = path.join(base, 'home');
+    const reg = (url) => run('bin/orunmila.js', { args: ['install', '--registry', url], env: { ORUNMILA_HOME: home, HOME: base, USERPROFILE: base, ORUNMILA_INTAKE_PORT: '0' }, cwd: base });
+    for (const url of ['http://registry.example.com/', 'http://10.0.0.5:4873/', 'http://127.0.0.1.example.com/']) {
+      const r = reg(url);
+      assert.strictEqual(r.status, 1, `${url}: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stderr.includes('only a local mirror on 127.0.0.1, ::1 or localhost may use http'), r.stderr);
+      assert.strictEqual(registryFor({}, home, { auto: true }).from, 'default', `${url} is not kept`);
+    }
+    for (const url of ['http://127.0.0.1:4873/', 'http://[::1]:4873/', 'http://localhost:4873/', 'https://registry.example.com/']) {
+      const r = reg(url);
+      assert.strictEqual(r.status, 0, `${url}: ${r.stdout}${r.stderr}`);
+      assert.deepStrictEqual(registryFor({}, home, { auto: true }), { url, from: 'switch' });
+    }
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('update-auto');

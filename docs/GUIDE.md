@@ -60,7 +60,8 @@ it when you want the agent to fix its own story before it hands work back.
 
 **The Babaláwo** is the judge. At each session's closeout it reads the intake's sealed record and gives every
 event, and the session as a whole, a verdict: **Clean**, **Look at this** or **Violation**, each naming what
-both witnesses recorded. It never refuses anything, and no AI model is involved: its rules are fixed code over
+both witnesses recorded (the session **Incomplete** when evidence was lost, and **Unproven** in the report and on
+the pages when its log does not show the Sentinel watching). It never refuses anything, and no AI model is involved: its rules are fixed code over
 the record. It needs the intake, a preview in this release:
 `orunmila install --intake`, then `orunmila intake start`. `orunmila install --with-judge` turns it on from the
 intake's next start, and with it the record it reads (a baseline at each session's start and the session's odù
@@ -709,7 +710,8 @@ where the intake starts), each closeout of a session the intake records judges
 every event in its record with fixed rules (no model) and writes a third
 hash-chained log, `verdict.jsonl`: each event **Clean**, **Look at this** or
 **Violation**, citing the rule and the marks behind it, and the session as a
-whole, **Incomplete** whenever evidence was lost. The rules live in
+whole, **Incomplete** whenever evidence was lost. The report, the pages and the trailer read a session the
+judge calls Clean as **Unproven** when its log does not show the Sentinel watching (below). The rules live in
 `.orunmila/rules`, copied into the session's header at its start; edit them
 between sessions.
 
@@ -916,6 +918,13 @@ inside the ~150ms debounce window can be missed; it sees *that* bytes changed,
 never who or why, so it cannot distinguish the agent from your editor from a
 build watcher; binary files are logged hash-only. Its ignore list is a
 deliberate, visible blind spot — `orunmila status` prints it.
+
+In a folder the Sentinel follows (a skipped folder the agent wrote in, or one
+outside the project you chose), it cannot see the agent's first write there:
+the watch begins after it. So the first later change inside the pairing window,
+by any program, can be credited as the Sentinel's record of that edit, and the
+joint figure can be slightly high for followed folders (found in fix round 3d,
+F9; to be fixed in the next update).
 
 Claim and subtask extraction is **regex and keyword heuristics, not NLP**. It is
 tuned to catch obvious phantom / dropped / undisclosed patterns, not to parse

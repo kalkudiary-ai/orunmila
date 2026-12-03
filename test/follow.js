@@ -186,4 +186,18 @@ it('W2: followOutsideOn and watchMemoryOn are off unless chosen, by the switch o
   void os;
 });
 
+it("R3d-4 (#17): the install's offers to watch the memory folder and folders outside the project say they work only through the intake's record", () => {
+  const { spawnSync } = require('child_process');
+  const base = fs.realpathSync(tmpDir()); // a scratch project outside any repository: install writes its .claude settings
+  try {
+    const env = { ...process.env, HOME: base, USERPROFILE: base, ORUNMILA_HOME: path.join(base, 'oh'), ORUNMILA_INTAKE_PORT: '0', ORUNMILA_UPDATES: '0' };
+    const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'orunmila.js'), 'install', '--gate-only'], { cwd: base, env, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('orunmila install --with-watch-memory') && r.stdout.includes('orunmila install --with-follow-outside'), 'both offers shown');
+    assert.ok(r.stdout.includes("Each works only for sessions the intake records (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch."), r.stdout);
+  } finally {
+    rmrf(base);
+  }
+});
+
 runAll('follow');

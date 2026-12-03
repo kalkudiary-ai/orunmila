@@ -412,6 +412,14 @@ function installRegistry(url) {
     process.exitCode = 1;
     return;
   }
+  // R3d-4 (#11): an http address on another host is refused here, as the update itself refuses it (registry.js, SEC6);
+  // before, it was kept, and the daily check then failed with nothing printed.
+  const refused = require('../src/runtime/registry-rule').httpRefusal(url);
+  if (refused) {
+    console.error(`Refusing: ${refused}. Usage: orunmila install --registry URL | default`);
+    process.exitCode = 1;
+    return;
+  }
   const file = setRegistry(orunmilaHome(), url);
   console.log(`The daily update check (update --auto) asks ${url} for Orunmila's updates (${file}), and so does orunmila update by hand unless ORUNMILA_REGISTRY is set in your shell.`);
   console.log('The daily check never reads the environment for its registry, so a project settings file cannot point it elsewhere. An http address is accepted only for a mirror on this machine (127.0.0.1, ::1, localhost).');
@@ -502,9 +510,14 @@ function cmdInstall() {
       console.log("Offer (recommended): watch the agent's memory folder too, so a change to what it remembers is seen by both witnesses:");
       console.log('  orunmila install --with-watch-memory      (no, and stop this offer: --without-watch-memory)');
     }
-    if (sw.followOutsideOn({}, orunmilaHome()).from === 'default') {
+    const follow = sw.followOutsideOn({}, orunmilaHome()).from === 'default';
+    if (follow) {
       console.log('Offer: watch each folder outside the project the agent writes in, from its first write there (that folder only):');
-      console.log('  orunmila install --with-follow-outside    (no, and stop this offer: --without-follow-outside)\n');
+      console.log('  orunmila install --with-follow-outside    (no, and stop this offer: --without-follow-outside)');
+    }
+    // R3d-4 (#17): the intake runs the Sentinel these watches belong to; a Stain-Map-only install gets nothing from them.
+    if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {
+      console.log("  Each works only for sessions the intake records (orunmila install --intake, then orunmila intake start); the Stain Map's hooks alone do not run the Sentinel's watch.\n");
     }
   }
   // F28: every hook that names this copy's own files, as an earlier version's install wrote it, is rewritten in place to
@@ -809,9 +822,12 @@ function printLawsForReview({ root }) {
   const p = lawPaths({ root });
   console.log('\nMake them yours:');
   console.log(`  your laws     ${p.user}`);
-  console.log(`  this project  ${p.project}`);
+  console.log(`  this project  ${p.project}  (can add laws and promote them)`);
+  // R3d-4 (F6): the laws lock (on by default, R3-3) refuses a project file's switch-off or downgrade of a blocking law.
+  console.log(dim('  While the laws lock is on (the default), only your own file can switch off or downgrade a law that blocks;'));
+  console.log(dim('  ORUNMILA_LAWS_LOCK=0 in your own shell turns the lock off.'));
   console.log(dim('  Retune any law without restating it:  { "id": "no-grep-as-basis", "severity": "block" }'));
-  console.log(dim('  Switch one off:                       { "id": "no-grep-as-basis", "enabled": false }'));
+  console.log(dim('  Switch one off, in your own laws file only:  { "id": "no-grep-as-basis", "enabled": false }'));
   console.log(dim('  Turn the whole gate off for a session: ORUNMILA_LAWS=off'));
   console.log(dim('  Scaffold your own file:                orunmila laws --init'));
 }
@@ -2525,8 +2541,10 @@ function cmdTrailer() {
 /**
  * `orunmila update` (PM2c1, LD332; LD268): the copy in Orunmila's home brought up to the registry's latest version
  * (src/runtime/update.js), switched to only while no session is held: none held by the running intake, or, with no
- * intake running, none it will resume (its held.json). The registry is ORUNMILA_REGISTRY, else npm's own setting, else
- * npm's public registry; it is sent the package's name and nothing else. Exit 0 up to date, switched or waiting; 1
+ * intake running, none it will resume (its held.json). The registry (SEC7, R3-1; switches.js registryFor): by hand,
+ * ORUNMILA_REGISTRY, else the one `orunmila install --registry` named, else npm's own setting, else npm's public
+ * registry; with --auto, the named one, else npm's public registry, the environment never read. It is sent the
+ * package's name and nothing else. Exit 0 up to date, switched or waiting; 1
  * refused or failed (the update log has each failed self-check).
  */
 async function cmdUpdate() {

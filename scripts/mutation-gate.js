@@ -5031,6 +5031,19 @@ MUTANTS.push(
     from: "watch rows from. ${PROVEN_ROUTE}`", to: "watch rows from.`", fails: ['R3d-3 (F3)'] },
 );
 
+// R3d-4 (#11, F6, #17): the install refuses a remote http registry, says what the laws lock allows, and that the outside
+// folders' watches need the intake.
+MUTANTS.push(
+  { id: 'R3d-4-1 any http host is a local mirror', file: 'src/runtime/registry-rule.js', test: 'test/update-auto.js',
+    from: '  return LOOPBACK.has(host) ? null :', to: '  return true ? null :', fails: ['R3d-4 (#11)'] },
+  { id: 'R3d-4-2 install --registry never asks the rule', file: 'bin/orunmila.js', test: 'test/update-auto.js',
+    from: "  const refused = require('../src/runtime/registry-rule').httpRefusal(url);", to: '  const refused = null;', fails: ['R3d-4 (#11)'] },
+  { id: 'R3d-4-3 the law review offers a switch-off with no word on the lock', file: 'bin/orunmila.js', test: 'test/laws-lock.js',
+    from: "  console.log(dim('  While the laws lock is on (the default), only your own file can switch off or downgrade a law that blocks;'));", to: '', fails: ['R3d-4 (F6)'] },
+  { id: 'R3d-4-4 the outside-folder offers say nothing of the intake', file: 'bin/orunmila.js', test: 'test/follow.js',
+    from: "    if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {", to: '    if (false) {', fails: ['R3d-4 (#17)'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

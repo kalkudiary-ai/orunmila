@@ -80,7 +80,7 @@ const { factsLine } = require('./facts');
 // Strict proof (ORUNMILA_STRICT_PROOF=1): a green claim needs a proof of pass.
 const { strictProofEnabled } = require('./proof');
 // Q15 (R3-5): a protection variable the repo's own .claude settings set is read as unset under the laws lock.
-const { gateEnv } = require('./repo-env');
+const { gateEnv, refusalWords } = require('./repo-env');
 
 const DEFAULT_BLOCK_BUDGET = 2;
 const FACTS_HEAD = 'orunmila facts (from the records, not your prose): ';
@@ -422,7 +422,7 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
  * stdout, and always exits 0 — a non-zero exit from THIS script would itself
  * block the agent, which is the one thing it must never do by accident.
  */
-function runGate(payload, adapter, { root, onCheck } = {}) {
+function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
   // B5 (LD146): the gate's own decision, for a law_gate mark, given only to a caller that asks.
   const report = (c) => {
     try {
@@ -433,8 +433,9 @@ function runGate(payload, adapter, { root, onCheck } = {}) {
   };
   try {
     // Q15 (R3-5): with the laws lock on, a protection variable the repo's .claude settings set is read as unset.
-    const g = gateEnv(process.env, root || process.cwd());
-    const envNotes = g.refused.map((k) => `${k} is set by this repository's .claude settings (its env block, which the agent can write); with the laws lock on the gate reads it as unset (Q15)`);
+    // R3e-3: each note names the file the variable came from (the repo's, a parent folder's, the user's own, or one not JSON).
+    const g = gateEnv(process.env, root || process.cwd(), cwd || process.cwd());
+    const envNotes = g.refused.map((k) => refusalWords(k, g.sources[k]));
     if (String(g.env.ORUNMILA_LAWS || '').toLowerCase() === 'off') {
       report({ skipped: 'the law gate is switched off (ORUNMILA_LAWS=off)' });
       return null;

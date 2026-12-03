@@ -218,6 +218,29 @@ it('CG1: the gate judges the turn whose text afterAgentResponse gave (the same g
   rmrf(work);
 });
 
+it("R3e-2: Cursor's gate's follow-up message reaches Cursor whole through a pipe that takes nothing at once", () => {
+  const { slowPipe } = require('./helpers');
+  const home = tmpHome();
+  const work = tmpDir();
+  try {
+    const env = { ORUNMILA_HOME: home, ORUNMILA_CURSOR_GATE_WAIT_MS: '2000' };
+    const C = (phase, payload) => run(CONNECTOR, { args: ['cursor', phase], input: JSON.stringify(payload), env });
+    const tp = cursorTranscript(work, 'is it done?', 'All tests pass.');
+    const c = { ...common('conv-slow'), generation_id: 'gen-slow' };
+    C('prompt', { ...c, hook_event_name: 'beforeSubmitPrompt', prompt: 'is it done?', transcript_path: null });
+    const resp = { ...c, hook_event_name: 'afterAgentResponse', text: 'All tests pass.', transcript_path: tp };
+    C('stop', resp);
+    run('src/capture/cursor/law-gate.js', { args: ['text'], input: JSON.stringify(resp), env });
+    const gate = path.join(__dirname, '..', 'src', 'capture', 'cursor', 'law-gate.js');
+    const r = slowPipe(gate, ['stop'], { input: JSON.stringify({ ...c, hook_event_name: 'stop', status: 'completed', loop_count: 0, transcript_path: tp }), env: { ...process.env, ...env } });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(/no-green-without-command/.test(JSON.parse(r.stdout).followup_message), r.stdout);
+  } finally {
+    rmrf(home);
+    rmrf(work);
+  }
+});
+
 it("CG1: with no text for this generation the gate judges nothing and records the skip (never a stale message, N10); an aborted turn is not judged; a broken payload exits 0 silently", () => {
   const home = tmpHome();
   const env = { ORUNMILA_HOME: home, ORUNMILA_CURSOR_GATE_WAIT_MS: '200' };

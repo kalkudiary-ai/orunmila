@@ -202,4 +202,36 @@ async function intakeAnswers(home, deadlineMs = 8000) {
   return Boolean(await statusOf(p.sock, 300));
 }
 
-module.exports = { assert, fs, os, path, ROOT, tmpHome, tmpDir, rmrf, run, runUntil, sleep, awaitWatching, it, runAll, slash, WINDOWS, notOnWindows, intakeAnswers, buildMachineOnly };
+/**
+ * R3e-2 (CI on macOS, node 18 and 20, run 47121080354): run a script with stdout a pipe that takes nothing at once. A
+ * preload (`node -r`) holds each write 50 ms before the real stdout gets it, and stdout's writableLength counts what it
+ * holds. On macOS a pipe takes stdout asynchronously (the help, 8.5 KB, was cut on GitHub's runners), and process.exit
+ * drops what the pipe has not taken; this makes that so for every write, on every OS, so a script that exits before its
+ * output is written shows it. Returns spawnSync's result, as text.
+ */
+let slowPipeFile = null;
+function slowPipe(script, args = [], opts = {}) {
+  if (!slowPipeFile) {
+    const dir = freshTmp('orunmila-slow-pipe-');
+    slowPipeFile = path.join(dir, 'slow-pipe.js');
+    fs.writeFileSync(
+      slowPipeFile,
+      [
+        'const real = process.stdout.write.bind(process.stdout);',
+        'let held = 0;',
+        'process.stdout.write = function (chunk, enc, cb) {',
+        "  if (typeof enc === 'function') { cb = enc; enc = undefined; }",
+        '  held += 1;',
+        '  setTimeout(() => real(chunk, enc, (...a) => { held -= 1; if (cb) cb(...a); }), 50);',
+        '  return true;',
+        '};',
+        "Object.defineProperty(process.stdout, 'writableLength', { get: () => held, configurable: true });",
+        '',
+      ].join('\n'),
+    );
+    process.on('exit', () => rmrf(dir));
+  }
+  return spawnSync(process.execPath, ['-r', slowPipeFile, script, ...args], { encoding: 'utf8', ...opts });
+}
+
+module.exports = { assert, fs, os, path, ROOT, tmpHome, tmpDir, rmrf, run, runUntil, sleep, awaitWatching, it, runAll, slash, WINDOWS, notOnWindows, intakeAnswers, buildMachineOnly, slowPipe };

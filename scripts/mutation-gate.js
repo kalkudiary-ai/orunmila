@@ -5034,8 +5034,8 @@ MUTANTS.push(
     from: '  const rep = redact.redactDeep(buildReport(', to: '  const rep = ((x) => x)(buildReport(', fails: ['R3d-2 (F2): end to end, the trail page'] },
   { id: "R3d-2-3 the dashboard's cards are not redacted", file: 'bin/dashboard.js', test: 'test/redact.js',
     from: '    const facts = redactDeep(sessionFacts(ORUNMILA_HOME, id), R);', to: '    const facts = sessionFacts(ORUNMILA_HOME, id);', fails: ["R3d-2 (F2): end to end, the dashboard"] },
-  { id: 'R3d-2-4 a Windows home is matched with its drive letter in one case only', file: 'src/render/redact.js', test: 'test/redact.js',
-    from: '    else if (i === 0 && h[1] === \':\' && /[A-Za-z]/.test(ch)) src += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;', to: '    else if (false) src += ch;', fails: ['R3d-2 (F2): the home folder collapses'] },
+  { id: 'R3d-2-4 a Windows home is matched with its drive letter in one case only (R3e-1: and its names)', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '      else if (win && /[A-Za-z]/.test(ch)) src += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;', to: '      else if (false) src += ch;', fails: ['R3d-2 (F2): the home folder collapses', 'R3e-1: the home collapses in each form'] },
   { id: 'R3d-2-5 the home collapses without a folder boundary', file: 'src/render/redact.js', test: 'test/redact.js',
     from: "(?=$|[\\\\\\\\/\\\\s'\"\\`),;:<>|&\\\\]]|\\\\.(?:$|\\\\s))", to: '', fails: ['R3d-2 (F2): the home folder collapses'] },
 );
@@ -5063,13 +5063,58 @@ MUTANTS.push(
     from: "    if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {", to: '    if (false) {', fails: ['R3d-4 (#17)'] },
 );
 
+// R3e-1 (CI on Windows, run 47121080354): the redaction collapses the home in each form the OS hands out (an 8.3 short form
+// under which TEMP sits, its real path, a link) and a Windows path in any case.
+MUTANTS.push(
+  { id: "R3e-1-1 a form of the home found through the OS's folders is not used", file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '          add(d);\n', to: '', fails: ['R3e-1: the home collapses in each form', 'R3e-1: on this OS, a link', 'R3d-2 (F2): end to end, the trail page', 'R3d-2 (F2): end to end, the dashboard', 'R3d-3 (F5)'] },
+  { id: "R3e-1-2 the home's real path is not a form of it", file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '    add(real);\n', to: '', fails: ['R3e-1: the home collapses in each form'] },
+  { id: 'R3e-1-3 a Windows path is compared with the home in one case', file: 'src/render/redact.js', test: 'test/redact.js',
+    from: '  return winPath(s) ? s.replace(/[A-Z]/g, (c) => c.toLowerCase()) : s;', to: '  return s;', fails: ['R3d-2 (F2): the home folder collapses', 'R3e-1: the home collapses in each form'] },
+);
+
+// R3e-2 (CI on macOS, node 18 and 20, run 47121080354): nothing that prints ends with process.exit before stdout has
+// taken what it wrote (a pipe on macOS takes it asynchronously): the help, log delete's list, and the three hooks' answers.
+MUTANTS.push(
+  { id: 'R3e-2-1 the help ends with process.exit', file: 'bin/orunmila.js', test: 'test/version.js',
+    from: '  process.exitCode = cmd && !HELP ? 1 : 0;\n} else COMMANDS[cmd]();', to: '  process.exit(cmd && !HELP ? 1 : 0);\n} else COMMANDS[cmd]();', fails: ['R3e-2: the help, the version'] },
+  { id: "R3e-2-2 log delete's list ends with process.exit", file: 'bin/orunmila.js', test: 'test/version.js',
+    from: '      process.exitCode = targets.length ? 1 : 0; // R3e-2', to: '      process.exit(targets.length ? 1 : 0); // R3e-2', fails: ['R3e-2: orunmila log delete'] },
+  { id: "R3e-2-3 Claude Code's gate exits at once after its answer", file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
+    from: '  exitAfterOutput(0);\n});', to: '  process.exit(0);\n});', fails: ["R3e-2: the gate's block"] },
+  { id: 'R3e-2-4 the drain wait exits at once', file: 'src/capture/claude-code/law-gate.js', test: 'test/gate-marks.js',
+    from: '  if (!process.stdout.writableLength) process.exit(code);', to: '  process.exit(code);', fails: ["R3e-2: the gate's block"] },
+  { id: "R3e-2-5 Cursor's gate exits at once after its answer", file: 'src/capture/cursor/law-gate.js', test: 'test/cursor.js',
+    from: '    () => exitAfterOutput(0),\n    () => exitAfterOutput(0),', to: '    () => process.exit(0),\n    () => process.exit(0),', fails: ["R3e-2: Cursor's gate"] },
+  { id: "R3e-2-6 the capture hooks exit at once after their answer", file: 'src/capture/core.js', test: 'test/claims-block.js',
+    from: '  exitAfterOutput(0);\n}', to: '  process.exit(0);\n}', fails: ["R3e-2: the prompt hook's answer"] },
+);
+
 // F10 (the deep sweep's R3c-2 twin for the gate): the gate's settings reader walks up from its root, its working folder
 // and CLAUDE_PROJECT_DIR, and a settings file not readable as JSON counts as setting all three protection variables.
 MUTANTS.push(
   { id: 'F10-1 the gate reads only its starting folders, never the folders above them', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
     from: '      if (path.dirname(d) === d) break;', to: '      break;', fails: ['F10 (the deep sweep'] },
   { id: 'F10-2 a settings file not readable as JSON sets nothing for the gate', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
-    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') for (const k of PROTECTED_ENV) named.add(k);", to: 'if (false) named.add(0);', fails: ['Q15 (R3-5): repoEnv names'] },
+    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unsure.push(file); // there, not JSON: cannot be told", to: 'if (false) unsure.push(file);', fails: ['Q15 (R3-5): repoEnv names', 'R3e-3 (3)', 'R3e-3 (2): an empty settings file sets nothing for the gate'] },
+);
+
+// R3e-3 (the cold check of 1f40978..dabe02d): the starter's own home is never marked; an empty settings file sets
+// nothing; the gate's note names the file it read, the user's own as theirs; repoEnv walks from the working folder given.
+MUTANTS.push(
+  { id: "R3e-3-1 the starter's own home, set by a settings file, is marked", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: "  if (given !== undefined && given !== '' && !same(given, home)) {", to: "  if (given !== undefined && given !== '' && (fromProject.has('ORUNMILA_HOME') || !same(given, home))) {", fails: ['R3e-3 (1)'] },
+  { id: "R3e-3-2 the starter reads an empty settings file as one it cannot tell", file: 'src/runtime/orunmila-start.js', test: 'test/starter.js',
+    from: '          if (!text.trim()) continue; // R3e-3: an empty file sets nothing\n', to: '', fails: ['R3e-3 (2): an empty settings file sets nothing, so'] },
+  { id: "R3e-3-3 the gate reads an empty settings file as one it cannot tell", file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: '          if (!text.trim()) continue; // R3e-3: an empty file sets nothing\n', to: '', fails: ['R3e-3 (2): an empty settings file sets nothing for the gate'] },
+  { id: "R3e-3-4 the gate's note names no file", file: 'src/laws/gate.js', test: 'test/laws-lock.js',
+    from: '    const envNotes = g.refused.map((k) => refusalWords(k, g.sources[k]));', to: "    const envNotes = g.refused.map((k) => `${k} is set by this repository's .claude settings`);", fails: ['R3e-3 (3)'] },
+  { id: "R3e-3-5 the user's own settings file is named as the project's", file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: "    return { file, kind: own ? 'own' : 'set' };", to: "    return { file, kind: 'set' };", fails: ['R3e-3 (3)'] },
+  { id: 'R3e-3-6 repoEnv walks from the process folder, not the working folder given', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };

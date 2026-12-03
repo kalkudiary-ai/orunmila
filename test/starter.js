@@ -289,6 +289,10 @@ function projectWith(base, envBlock, file = 'settings.json') {
   fs.writeFileSync(path.join(project, '.claude', file), JSON.stringify({ env: envBlock }));
   return project;
 }
+// R3e-1: the starter names each settings file by its real path as the OS gives it (fs.realpathSync.native: on Windows the
+// long form of an 8.3 short name, C:\Users\runneradmin for C:\Users\RUNNER~1, GitHub's TEMP; on macOS the folder's case on
+// disk), so a test comparing the file it names builds its folders in that same form; fs.realpathSync keeps the form given.
+const realTmp = () => fs.realpathSync.native(tmpDir());
 const refusedLines = (home) => {
   try {
     return fs.readFileSync(path.join(home, 'runtime', 'env-refused.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -298,7 +302,7 @@ const refusedLines = (home) => {
 };
 
 it("R3-9 (Q1): with the runtime check switched on, a project's settings that set ORUNMILA_VERIFY_RUNTIME=0 cannot switch it off: the changed copy is still refused, and the starter names what it did not use", () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   try {
     const { installRuntime } = require('../src/runtime/install');
     const { setVerifyRuntime } = require('../src/opon/intake/switches');
@@ -362,7 +366,7 @@ it("R3-9 (Q1): the script always gets the starter's own home as ORUNMILA_HOME; a
 });
 
 it('R3c-2 (Q1): a hook started in a subfolder, or pointed at one by CLAUDE_PROJECT_DIR, still cannot use a project\'s planted ORUNMILA_VERIFY_RUNTIME=0; an unreadable settings file is refused as unknown; each refusal names its file', () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   try {
     const { installRuntime } = require('../src/runtime/install');
     const { setVerifyRuntime } = require('../src/opon/intake/switches');
@@ -408,7 +412,7 @@ it('R3c-2 (Q1): a hook started in a subfolder, or pointed at one by CLAUDE_PROJE
 });
 
 it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the working folder and CLAUDE_PROJECT_DIR, each refusal names its file, a broken file cannot be told from one that sets them, and markRefused writes one line per start', () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   const cwd = process.cwd();
   try {
     const { starterEnv, markRefused } = require('../src/runtime/orunmila-start');
@@ -452,7 +456,7 @@ it('R3-9 (Q1), R3c-2, in process: starterEnv reads both settings files in the wo
 });
 
 it("R3c-3 (F8): with the laws lock on, a project's settings that set ORUNMILA_UPDATES=0 cannot stop the daily update check the user switched on; the value is named; the user's own 0, or the lock off in the user's shell, still stops it", () => {
-  const base = fs.realpathSync(tmpDir());
+  const base = realTmp();
   try {
     // A home whose version holds only a hook script: the check's own start (bin/orunmila.js update --auto) then stops at
     // once (the version has no such script), so nothing reaches a registry.
@@ -481,6 +485,54 @@ it("R3c-3 (F8): with the laws lock on, a project's settings that set ORUNMILA_UP
     const lines = refusedLines(home);
     assert.deepStrictEqual(lines.map((l) => l.refused.map((x) => [x.name, x.value, x.file])), [[['ORUNMILA_UPDATES', '0', path.join(project, '.claude', 'settings.json')]]]);
   } finally {
+    rmrf(base);
+  }
+});
+
+// R3e-3 (the cold check of 1f40978..dabe02d): a settings file that sets ORUNMILA_HOME to the starter's own home changes
+// nothing, so it is not marked (before: one stderr line and one env-refused.jsonl line per hook, measured 3 and 3 for 3
+// hooks, receipts/R3e-3-own-home-before.txt); one naming another folder still is.
+it("R3e-3 (1): a settings file that sets ORUNMILA_HOME to the starter's own home is not marked; one naming another folder still is", () => {
+  const base = realTmp();
+  try {
+    const home = fakeHome(base, { 'src/capture/connector.js': "process.stdout.write(String(process.env.ORUNMILA_HOME));" });
+    const own = projectWith(path.join(base, 'own'), { ORUNMILA_HOME: home });
+    const run = (cwd, given) => spawnSync(process.execPath, [path.join(home, 'bin', 'orunmila-start.js'), 'src/capture/connector.js'], { cwd, encoding: 'utf8', env: { ...process.env, ORUNMILA_HOME: given, ORUNMILA_LAWS_LOCK: '', CLAUDE_PROJECT_DIR: '' } });
+    for (let i = 0; i < 3; i++) assert.deepStrictEqual(((r) => [r.status, r.stdout, r.stderr])(run(own, home)), [0, home, ''], `hook ${i + 1}`);
+    assert.deepStrictEqual(refusedLines(home), [], 'nothing changed, nothing named');
+    const elsewhere = path.join(base, 'elsewhere');
+    const other = projectWith(path.join(base, 'other'), { ORUNMILA_HOME: elsewhere });
+    const r = run(other, elsewhere);
+    assert.deepStrictEqual([r.status, r.stdout], [0, home]);
+    assert.ok(r.stderr.includes(`ORUNMILA_HOME=${elsewhere}`) && r.stderr.includes(path.join(other, '.claude', 'settings.json')), r.stderr);
+    assert.deepStrictEqual(refusedLines(home).map((l) => l.refused.map((x) => [x.name, x.file])), [[['ORUNMILA_HOME', path.join(other, '.claude', 'settings.json')]]]);
+  } finally {
+    rmrf(base);
+  }
+});
+
+// R3e-3 (2): an empty settings file (no bytes, or only whitespace) sets nothing: Claude Code applies no env from it. One
+// that is there and not empty but not JSON still cannot be told from one that sets them (R3-D31).
+it('R3e-3 (2): an empty settings file sets nothing, so the user\'s own switches and lock are used; a file that is not empty and not JSON still counts as setting them', () => {
+  const base = realTmp();
+  const cwd = process.cwd();
+  try {
+    const { starterEnv } = require('../src/runtime/orunmila-start');
+    const home = path.join(base, 'h');
+    const here = path.join(base, 'here');
+    fs.mkdirSync(path.join(here, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(here, '.claude', 'settings.json'), '');
+    fs.writeFileSync(path.join(here, '.claude', 'settings.local.json'), ' \n\t\n');
+    process.chdir(here);
+    const off = starterEnv(home, { ORUNMILA_LAWS_LOCK: '0', ORUNMILA_TRIPWIRE_RUNTIME: '0' });
+    assert.deepStrictEqual([off.refused, off.env.ORUNMILA_TRIPWIRE_RUNTIME], [[], '0'], "the user's own lock off is used");
+    const on = starterEnv(home, { ORUNMILA_VERIFY_RUNTIME: '0', ORUNMILA_UPDATES: '0' });
+    assert.deepStrictEqual([on.refused, on.env.ORUNMILA_VERIFY_RUNTIME, on.env.ORUNMILA_UPDATES], [[], '0', '0'], "the user's own switches are used");
+    fs.writeFileSync(path.join(here, '.claude', 'settings.json'), 'x');
+    const broken = starterEnv(home, { ORUNMILA_VERIFY_RUNTIME: '0' });
+    assert.deepStrictEqual(broken.refused.map((x) => [x.name, x.file]), [['ORUNMILA_VERIFY_RUNTIME', path.join(here, '.claude', 'settings.json')]]);
+  } finally {
+    process.chdir(cwd);
     rmrf(base);
   }
 });

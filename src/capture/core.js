@@ -447,6 +447,17 @@ const HANDLERS = {
   sessionEnd: handleSessionEnd,
 };
 
+// R3e-2 (CI on macOS, run 47121080354): end only once stdout has taken what was written. On macOS a pipe takes stdout
+// asynchronously, and process.exit drops what it has not taken: a long answer reached its reader cut short (not JSON, so
+// no block, no follow-up, no ask at all). An empty write's callback runs after every write before it; a reader that never
+// reads still ends the hook after 5 s, and one that closed its end at once.
+function exitAfterOutput(code) {
+  if (!process.stdout.writableLength) process.exit(code);
+  setTimeout(() => process.exit(code), 5000).unref();
+  process.stdout.on('error', () => process.exit(code)); // a reader that closed its end: nothing more to wait for
+  process.stdout.write('', () => process.exit(code));
+}
+
 function runHook(phase, adapter) {
   const raw = readStdin();
   let payload;
@@ -483,7 +494,7 @@ function runHook(phase, adapter) {
   } catch {
     /* observe-only: a capture error must never surface to the agent */
   }
-  process.exit(0);
+  exitAfterOutput(0);
 }
 
 module.exports = {

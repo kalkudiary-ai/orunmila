@@ -5063,6 +5063,15 @@ MUTANTS.push(
     from: "    if (follow || sw.watchMemoryOn({}, orunmilaHome()).from === 'default') {", to: '    if (false) {', fails: ['R3d-4 (#17)'] },
 );
 
+// F10 (the deep sweep's R3c-2 twin for the gate): the gate's settings reader walks up from its root, its working folder
+// and CLAUDE_PROJECT_DIR, and a settings file not readable as JSON counts as setting all three protection variables.
+MUTANTS.push(
+  { id: 'F10-1 the gate reads only its starting folders, never the folders above them', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: '      if (path.dirname(d) === d) break;', to: '      break;', fails: ['F10 (the deep sweep'] },
+  { id: 'F10-2 a settings file not readable as JSON sets nothing for the gate', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
+    from: "if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') for (const k of PROTECTED_ENV) named.add(k);", to: 'if (false) named.add(0);', fails: ['Q15 (R3-5): repoEnv names'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

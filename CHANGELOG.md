@@ -52,7 +52,11 @@ new major version, and named in this file first.
   `ORUNMILA_LAWS_LOCK` and `ORUNMILA_LAW_BLOCK_BUDGET` as unset when one of those
   files sets them, still judges the turn, and names each one in its check (and so
   in the session's law-gate record). `ORUNMILA_LAWS=off` in your own shell still
-  turns the gate off for that session.
+  turns the gate off for that session. The gate reads those files in every folder
+  from its project folder, its working folder and `CLAUDE_PROJECT_DIR` up to the
+  file system's root, as the starter does (below), so a hook started in a
+  subfolder is covered too; a settings file there that is not readable as JSON
+  counts as setting all three.
 - **A project's own Claude Code settings can no longer move Orunmila's home, or
   switch off the runtime check, for the hooks, while the laws lock is on (R3-9).**
   Claude Code hands every hook the `env` block of the project's

@@ -73,16 +73,35 @@ it('Q15 (R3-5): the user\'s own ORUNMILA_LAWS=off (not in any repo file) still s
   }
 });
 
-it('Q15 (R3-5): repoEnv names each protection variable a repo settings file sets, reads both files, ignores other variables, and a missing or broken file sets nothing', () => {
+it('Q15 (R3-5): repoEnv names each protection variable a repo settings file sets, reads both files, ignores other variables; a missing file sets nothing and a broken one counts as setting all three', () => {
   const base = tmpDir();
   try {
     assert.deepStrictEqual(PROTECTED_ENV, ['ORUNMILA_LAWS', 'ORUNMILA_LAWS_LOCK', 'ORUNMILA_LAW_BLOCK_BUDGET']);
     const dir = repo(base, { ORUNMILA_LAWS: 'off', OTHER: '1' });
     fs.writeFileSync(path.join(dir, '.claude', 'settings.local.json'), JSON.stringify({ env: { ORUNMILA_LAW_BLOCK_BUDGET: '0' } }));
     assert.deepStrictEqual(repoEnv(dir), ['ORUNMILA_LAWS', 'ORUNMILA_LAW_BLOCK_BUDGET']);
+    // F10 (as R3-D31 for the starter): a file that is there but not JSON may set any of them, so it counts as all three.
     fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), '{ not json');
-    assert.deepStrictEqual(repoEnv(dir), ['ORUNMILA_LAW_BLOCK_BUDGET']);
-    assert.deepStrictEqual(repoEnv(path.join(base, 'none')), []);
+    assert.deepStrictEqual(repoEnv(dir, {}), PROTECTED_ENV);
+    fs.mkdirSync(path.join(base, 'none'));
+    assert.deepStrictEqual(repoEnv(path.join(base, 'none'), {}), []);
+  } finally {
+    rmrf(base);
+  }
+});
+
+it('F10 (the deep sweep; R3c-2 for the gate): a hook whose root or working folder is a subfolder of the repo, or whose CLAUDE_PROJECT_DIR points at one, still reads the repo\'s settings: ORUNMILA_LAWS=off planted there is refused and the claim blocked', () => {
+  const base = tmpDir();
+  try {
+    const dir = repo(base, { ORUNMILA_LAWS: 'off' });
+    const deeper = path.join(dir, 'sub', 'deeper');
+    fs.mkdirSync(deeper, { recursive: true });
+    assert.deepStrictEqual(repoEnv(deeper, {}), ['ORUNMILA_LAWS'], 'from the root, every folder up');
+    const elsewhere = path.join(base, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    assert.deepStrictEqual(repoEnv(elsewhere, { CLAUDE_PROJECT_DIR: path.join(dir, 'sub') }), ['ORUNMILA_LAWS'], 'from CLAUDE_PROJECT_DIR, every folder up');
+    const out = gate(deeper, path.join(base, 'h'), { ORUNMILA_LAWS: 'off', CLAUDE_PROJECT_DIR: deeper });
+    assert.ok(out && out.decision === 'block', JSON.stringify(out));
   } finally {
     rmrf(base);
   }

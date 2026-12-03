@@ -46,7 +46,9 @@ function sessionFacts(home, sessionId) {
   const report = require('../babalawo/report');
   const odus = readVerified(path.join(dir, 'odu.jsonl'));
   const verdicts = readVerified(path.join(dir, 'verdict.jsonl'));
-  return { witnesses: odus ? report.witnessGap(odus) : null, judge: verdicts ? report.verdictLine(verdicts) : null, watch: watchOf(dir) };
+  const watch = watchOf(dir);
+  // R3-6: the joint figure leads, with the watched times the Sentinel's rows give (none read: every inside edit it did not record is unproven).
+  return { witnesses: odus ? report.witnessGap(odus, { watch: watch || { proven: false, why: 'no_rows', unproven_edits: [] } }) : null, judge: verdicts ? report.verdictLine(verdicts) : null, watch };
 }
 
 module.exports = { sessionFacts };

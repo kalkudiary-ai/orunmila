@@ -254,15 +254,19 @@ it('MR3 (LD316): the second line is the witness gap: each change on disk counted
   });
   assert.deepStrictEqual(
     { ...rep.witnesses, sentence: undefined },
-    { changes: 5, both_edit: 1, both_command: 1, both_other: 0, sentinel_only: 1, glove_only_outside: 1, glove_only_inside: 1, neither: 0, sentence: undefined },
+    {
+      changes: 5, both_edit: 1, both_command: 1, both_other: 0, sentinel_only: 1, glove_only_outside: 1, glove_only_inside: 1, neither: 0, sentence: undefined,
+      // R3-6 (LD423): the joint figure; this log has no watch row, so src/c.ts (the Sentinel recorded nothing) is unproven, not a miss
+      joint: { inside: 2, both: 2, percent: 100, missed: [], down: [], unproven: ['src/c.ts'], outside: 1, skipped: 0, other_scope: 0, unexplained: ['src/hand.ts'] },
+    },
     JSON.stringify(rep.witnesses),
   );
   const text = renderText(rep).split('\n');
   assert.strictEqual(
     text[1],
-    'What changed on disk: 5 changes. Both witnesses recorded 2: 1 by an agent edit tool, 1 by a command the agent ran (the Glove recorded the command, the Sentinel the change). The Sentinel alone recorded 1: no tool call or command the agent made explains it. The Glove alone recorded 2: 1 outside the folders the Sentinel watches; 1 inside them, where the Sentinel recorded no change.',
+    "Seen by both witnesses: 2 of 2 agent edits inside the watched folders (100%). Unproven, not counted: 1 agent edit inside the project at a time no watch row shows the Sentinel watching: src/c.ts. By the odù's attribution, of the 2 both recorded: 1 by an agent edit tool, 1 by a command the agent ran (the Glove recorded the command, the Sentinel the change). Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded 1 agent edit. No agent action explains this change: src/hand.ts (the Sentinel alone recorded it; it may have been you, a formatter or another program). In all, 5 file changes on disk.",
   );
-  assert.ok(renderHtml(rep).includes(`<p class="gap">${text[1]}</p>`), 'the HTML carries it under the top line');
+  assert.ok(renderHtml(rep).includes(`<p class="gap">${text[1].replace(/'/g, '&#39;')}</p>`), 'the HTML carries it under the top line, escaped');
   assert.deepStrictEqual(JSON.parse(renderJson(rep)).witnesses, rep.witnesses, 'and the agent gets the same counts');
 });
 

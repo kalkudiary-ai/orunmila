@@ -46,11 +46,11 @@ it('DOC3 (LD340): the dashboard\'s cards and session page give the witness gap, 
     const port = Number(/127\.0\.0\.1:(\d+)/.exec(out)[1]);
     const page = await get(port, '/');
     assert.strictEqual(page.status, 200);
-    assert.ok(page.body.includes('What changed on disk: 2 changes.'), 'the card gives the witness gap');
+    assert.ok(page.body.includes('Seen by both witnesses: 1 of 1 agent edit inside the watched folders (100%).') && page.body.includes('No agent action explains this change: src/hand.ts'), 'the card gives the witness gap, the joint figure first (R3-6)');
     assert.ok(!/fabricated|silently ignored/.test(page.body), 'neutral words');
     const session = await get(port, `/session/${SID}`);
     assert.strictEqual(session.status, 200);
-    assert.ok(session.body.includes('What changed on disk: 2 changes.'), 'the session page gives it too, as orunmila trail does');
+    assert.ok(session.body.includes('Seen by both witnesses: 1 of 1 agent edit inside the watched folders (100%).'), 'the session page gives it too, as orunmila trail does');
   } finally {
     child.kill('SIGKILL');
     rmrf(base);

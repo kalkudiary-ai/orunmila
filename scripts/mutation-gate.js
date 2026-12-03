@@ -4976,6 +4976,12 @@ MUTANTS.push(
     from: "filter((l) => typeof l === 'object' && l.isSidechain !== true)", to: "filter((l) => typeof l === 'object')", fails: ['W5: turnBlocks counts'] },
 );
 
+// R3-6 (LD423): the joint figure leaves out an inside edit at a time no watch row shows the Sentinel watching.
+MUTANTS.push(
+  { id: 'R3-6-1 an edit at an unwatched time counts as a Sentinel miss', file: 'src/babalawo/report/index.js', test: 'test/joint-coverage.js',
+    from: '    } else if (noRows || unprovenAt.has(name)) j.unproven.push(name);', to: '    } else if (false) j.unproven.push(name);', fails: ['R3-6: the witness gap leads', 'R3-6: with no watch row at all'] },
+);
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

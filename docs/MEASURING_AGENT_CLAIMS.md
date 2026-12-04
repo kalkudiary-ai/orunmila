@@ -4,7 +4,7 @@
 produced each one is named next to it, and the commands to reproduce them are at
 the bottom. Updated 2026-11-28: the field figures below say which were retired and
 what replaced them, and the closing paragraph says what the tool is today (Apache
-2.0, one network call). Updated 2026-12-04 for 1.1.0: the suite count, and the update's
+2.0, one network call). Updated 2026-12-04 for 1.1.1: the suite count, and the update's
 provenance check. The three findings are as measured then.*
 
 ---
@@ -189,7 +189,7 @@ git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 
 npm run accuracy          # detection accuracy, glove completeness, phantom precision
-npm test                  # every suite (128 on 2026-12-04, 1.1.0)
+npm test                  # every suite (128 on 2026-12-04, 1.1.1)
 cat bench-results/README.md   # all 29 benchmark runs, with methodology
 
 # re-run a benchmark yourself (a clone only: the runner is not in the npm package,

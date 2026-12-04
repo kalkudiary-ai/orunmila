@@ -219,7 +219,7 @@ Every limit, and the known defects with their status:
 | Release gate | publish refused under 95% detection accuracy | `prepublishOnly` in `package.json` |
 
 **Read that honestly: the labelled set is 17 turns and 38 assertions.** That is small. "100% on our labelled set" is
-the claim; "100% accurate" is not. These figures were last re-run on 1.1.0, on 2026-12-04, on macOS. The measurements
+the claim; "100% accurate" is not. These figures were last re-run on 1.1.1, on 2026-12-04, on macOS. The measurements
 from real sessions, the three false-green defects they found in Orunmila itself, and how each figure was made:
 [How accurate is it?](docs/GUIDE.md#how-accurate-is-it) in the guide, and
 [**I measured how often AI coding agents claim work they didn't do**](docs/MEASURING_AGENT_CLAIMS.md).

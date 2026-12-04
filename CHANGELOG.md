@@ -31,7 +31,7 @@ A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's u
   no longer repeats the demo; the accuracy headline cell names its 17 turns; "What's new" is one bullet per release.
 - **`docs/SCHEMA.md` no longer calls the event log's newer fields unreleased.** They shipped (the `cwd` field and the
   `sentinel_watch` events in 1.1.0).
-- **The measurement write-up (`docs/MEASURING_AGENT_CLAIMS.md`) gives 1.1.0's suite count (128) and says the update
+- **The measurement write-up (`docs/MEASURING_AGENT_CLAIMS.md`) gives the suite count (128, on 1.1.1) and says the update
   checks a newer version's provenance before downloading it.**
 - **The guide's demo list names all eight outcomes the demo shows,** partial and unverifiable included.
 - **`docs/START.md` and the `orunmila` skill say how to turn it off:** `orunmila uninstall` for the hooks, `orunmila

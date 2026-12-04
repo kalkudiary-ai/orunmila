@@ -58,16 +58,16 @@ npx orunmila demo
 ```
 
 This makes a sample report from a scripted session, one of every outcome, on your machine. Or
-[see the live report](https://revsheggs.github.io/orunmila/).
+[see the live report](https://revsheggs.github.io/orunmila/). Below, the demo's page: 2 of 8 claims verified, 2 partial
+or unverifiable, 1 phantom, 2 phantom verifications, 1 silently dropped, 1 undisclosed change, 1 untracked write.
 
-![Orunmila's report: what the agent claimed, against what it actually did](docs/images/stain-map.png)
+![The demo's page: 2 of 8 claims verified, both witnesses' joint figure, and the untracked write ranked first](docs/images/stain-map.png)
 
 ## Start here
 
 | You want to | Go to |
 |---|---|
 | Start from nothing: what it is, ten minutes to a first report, what it stores, what it cannot see | [docs/START.md](docs/START.md) |
-| See a report before installing anything | [the live report](https://revsheggs.github.io/orunmila/), or `npx orunmila demo` |
 | Use it on your own agent | [Quickstart](#quickstart), below |
 | Know what it can and cannot tell you | [What it catches](#what-it-catches) and [What it cannot see](#what-it-cannot-see) |
 | Look up a command, a law, a switch or a number | [The guide](docs/GUIDE.md) |
@@ -114,6 +114,10 @@ Then:
 - Run `orunmila lenses` to see what is installed.
 - Run `orunmila status` to see what is live.
 
+**For scripts.** `orunmila json`, `trail --json` and `report --verdicts --json` print JSON. The reports exit 0
+whatever they find, so read the JSON, not the exit code; `orunmila verify` exits 1 on a broken record and `leak-check`
+on a found value: [exit codes](docs/GUIDE.md#machine-readable-output--feedback-loop).
+
 Claude Code is fully supported. Cursor is supported. Other agents are experimental:
 
 | Agent | Support |
@@ -140,7 +144,9 @@ leaves in `~/.orunmila/`: [Quickstart: every route](docs/GUIDE.md#quickstart-eve
 ## Security
 
 Report a vulnerability privately: [SECURITY.md](SECURITY.md). The only official sources are
-github.com/RevSheggs/orunmila and the `orunmila` npm package. On a version before 0.2.2, upgrade, then run
+github.com/RevSheggs/orunmila and the `orunmila` npm package. Releases from 1.0.0 carry npm provenance, a signed record
+of the commit and workflow run that built them: `npm audit signatures`, run in a project that installs `orunmila`,
+checks it. On a version before 0.2.2, upgrade, then run
 `orunmila log redact`: those versions stored the log readable by other accounts and did not redact secrets
 ([0.2.2 advisory](CHANGELOG.md#022--2026-11-10-security-patch)).
 
@@ -155,26 +161,24 @@ github.com/RevSheggs/orunmila and the `orunmila` npm package. On a version befor
 | install | `orunmila install` | `orunmila install --with-gate` | `orunmila install --intake`, then `orunmila install --with-judge` |
 | read it | `orunmila trail` | `orunmila laws` | `orunmila report --verdicts` |
 
-The Closeout Gate judges what the Stain Map records, so it needs the Stain Map
-underneath it. `orunmila lenses` shows which you have.
-[The three lenses](docs/GUIDE.md#the-three-lenses) in the guide has the rest.
+The Closeout Gate judges what the Stain Map records, so it needs the Stain Map underneath it. `orunmila lenses` shows
+which you have. [The three lenses](docs/GUIDE.md#the-three-lenses) in the guide has the rest.
 
 ## What it catches
 
-| Outcome | Meaning |
-|---|---|
-| `verified` | claimed, and the diff/command backs it up |
-| `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) |
-| `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** |
-| `phantom_verification` | claimed "tested/works/verified" with no passing command behind it |
-| `unverifiable` | too hedged to check at all ("added some basic validation") |
-| `undisclosed` | a file changed that no claim and no part of the original ask covers |
-| `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look |
-| `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported |
+| Outcome | Meaning | In the demo (`npx orunmila demo`) |
+|---|---|---|
+| `verified` | claimed, and the diff/command backs it up | "I added the `add` function to src/math.js": the hooks recorded the edit, and the Sentinel saw it land |
+| `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
+| `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
+| `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
+| `unverifiable` | too hedged to check at all ("added some basic validation") | "I fixed it.": it names nothing either witness could have recorded |
+| `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
+| `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
+| `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
 
-Every finding is evidence, never a verdict on intent: a red stain means the
-receipt is missing, not that the agent lied. The Report tab of `orunmila trail`
-turns the findings into a message you paste back to the agent, asking for the
+Every finding is evidence, never a verdict on intent: a red stain means the receipt is missing, not that the agent
+lied. The Report tab of `orunmila trail` turns the findings into a message you paste back to the agent, asking for the
 evidence or a fix on each.
 
 ## What it cannot see
@@ -207,7 +211,7 @@ Every limit, and the known defects with their status:
 
 | Measure | Result | Source |
 |---|---|---|
-| Detection accuracy, sentinel ON | **100%** (38/38 assertions) | `npm run accuracy` |
+| Detection accuracy, sentinel ON | **100%** (38 of 38 assertions over 17 turns) | `npm run accuracy` |
 | Detection accuracy, hooks only | 94.7% (36/38) | `npm run accuracy` |
 | **What the sentinel is worth** | **+5.3 percentage points** | the delta between those two |
 | Trail completeness (the glove) | 100% (21/21 events in the trail) | `npm run accuracy` |
@@ -222,33 +226,27 @@ from real sessions, the three false-green defects they found in Orunmila itself,
 
 ## What's new
 
-**1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock
-is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
-
-**1.0.1 (2026-11-30):** Orunmila's home moved to [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila),
-and a crash when intakes start at once on Windows is fixed. [Changelog](CHANGELOG.md#101--2026-11-30).
-
-**1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification
-([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
-
-**0.2.2 (2026-11-10):** a security patch (see [Security](#security)), and the first release under Apache 2.0.
+- **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock
+  is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
+- **1.0.1 (2026-11-30):** Orunmila's home moved to [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila),
+  and a crash when intakes start at once on Windows is fixed. [Changelog](CHANGELOG.md#101--2026-11-30).
+- **1.0.0 (2026-11-29):** each session recorded in a log anyone can check, against an open v1 specification
+  ([`spec/`](spec/README.md)), with `orunmila verify`. [Changelog](CHANGELOG.md#100--2026-11-29).
+- **0.2.2 (2026-11-10):** a security patch (see [Security](#security)), and the first release under Apache 2.0.
 
 What is coming in the next release: the [changelog's Unreleased section](CHANGELOG.md#unreleased).
 
 ## The guide
 
-Everything else is in [docs/GUIDE.md](docs/GUIDE.md), one section per subject:
-every install route; the trail page and its tabs; the Closeout Gate's six laws,
-its block budget, the facts line, the claims block and what counts as proof;
-session verdicts and the intake's switches; the supported agents; every limit
-and known defect; JSON output and the feedback loop; cross-agent comparison;
-the architecture; sharing a report safely; and prior art.
+Everything else is in [docs/GUIDE.md](docs/GUIDE.md), one section per subject: every install route; the trail page
+and its tabs; the Closeout Gate's six laws, its block budget, the facts line, the claims block and what counts as
+proof; session verdicts and the intake's switches; the supported agents; every limit and known defect; JSON output,
+exit codes and the feedback loop; cross-agent comparison; the architecture; sharing a report safely; and prior art.
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has a map of the system, how to run it from
-a clone, and the gates a change must pass. The most valuable contributions are
-sharper claim reading without paid API calls, a new agent's adapter, and
+[CONTRIBUTING.md](CONTRIBUTING.md) has a map of the system, how to run it from a clone, and the gates a change must
+pass. The most valuable contributions are sharper claim reading without paid API calls, a new agent's adapter, and
 `orunmila feedback` cases from your own sessions.
 
 ## License

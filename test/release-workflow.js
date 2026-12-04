@@ -109,4 +109,18 @@ it('R2: the publish job runs the gates first, and package.json asks npm for prov
   assert.deepStrictEqual(pkg.publishConfig, { provenance: true, access: 'public' });
 });
 
+// RS (O, 2026-12-04: "make these fixes required for every version update"): scripts/release-surface-check.js, run after
+// every release, compares what the public meets with the release. Its network parts are run by hand; the parts that
+// decide PASS or FAIL are held here.
+it('RS: the release surface check reads a page as its visible text, finds the first difference, and matches the description', () => {
+  const { visibleText, firstDifference, descriptionMatches } = require('../scripts/release-surface-check');
+  assert.deepStrictEqual(visibleText('<p>a  b</p><script>var x = "<b>no</b>";</script><style>p{}</style>\n<b> c </b>'), ['a b', 'c']);
+  assert.strictEqual(firstDifference(['a', 'b'], ['a', 'b']), null);
+  assert.deepStrictEqual(firstDifference(['a', 'b'], ['a', 'c']), { at: 1, live: 'b', release: 'c' });
+  assert.deepStrictEqual(firstDifference(['a'], ['a', 'extra']), { at: 1, live: undefined, release: 'extra' });
+  assert.ok(descriptionMatches('Checks what  your agent did. Claude Code supported.', 'checks what your agent did.'));
+  assert.ok(!descriptionMatches('Checks what your agent did.', 'Dye-stains an agent session.'), 'the old pitch against the new one');
+  assert.ok(!descriptionMatches('anything', ''), 'an empty package description never matches');
+});
+
 runAll('release-workflow');

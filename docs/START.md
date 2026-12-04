@@ -193,6 +193,11 @@ Everything stays on your machine, readable only by your account.
 | Each session's record (with the intake) | `~/.orunmila/sessions/<id>/`: the raw log, the odù and verdict logs, files kept beside them | you run `orunmila retention --keep-days N --yes`, which removes whole sessions and records each removal |
 | The copy of Orunmila the hooks run | `~/.orunmila/runtime/` | replaced by the next `orunmila install` or update, which keeps the one before as `runtime/previous` |
 
+**To stop recording,** `orunmila uninstall` takes Orunmila's own hooks out of the
+project's agent settings and names each one it removed, from the agent's next
+session; your other hooks and settings stay. The recorded data stays too, until `orunmila log delete` (it lists
+what it would delete, then deletes with `--yes`).
+
 **Secrets.** Known secret formats (API keys, tokens, private keys, passwords in
 URLs) are replaced with `[REDACTED:<kind>]` before anything is written. A `.env`
 file is fingerprinted with a key only your install holds and never diffed, so its

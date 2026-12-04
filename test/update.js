@@ -414,7 +414,9 @@ it('R1: the version is on the 1.x line, and the README leads its What\'s new wit
   assert.ok(/^1\.\d+\.\d+$/.test(VERSION), `package.json says ${VERSION}, not a 1.x release`);
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const news = readme.slice(readme.indexOf("## What's new"));
-  assert.ok(news.split('\n').find((l) => l.startsWith('**')).startsWith(`**${VERSION} `), "the first What's new entry");
+  // An entry is a bold paragraph or, since the README study's one-line-per-release lesson, a bulleted one.
+  const first = news.split('\n').map((l) => l.replace(/^- /, '')).find((l) => l.startsWith('**'));
+  assert.ok(first && first.startsWith(`**${VERSION} `), `the first What's new entry: ${first}`);
 });
 
 // SEC6 (LD415; the red team's A14): an update comes over https. http is allowed only to a local mirror on loopback

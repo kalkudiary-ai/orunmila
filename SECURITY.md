@@ -201,7 +201,7 @@ What it does not cover:
 
 Please **do not** open a public issue for a security vulnerability.
 
-Report it privately to the maintainer, **KJ**, at **olusegun@kalku.ai**, or
+Report it privately to the maintainer, **Olusegun Ayoade**, at **olusegun@kalku.ai**, or
 via GitHub's [private vulnerability reporting](https://github.com/RevSheggs/orunmila/security/advisories/new)
 on the repository. Include:
 

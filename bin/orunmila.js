@@ -828,7 +828,7 @@ function printLawsForReview({ root }) {
   console.log(dim('  ORUNMILA_LAWS_LOCK=0 in your own shell turns the lock off.'));
   console.log(dim('  Retune any law without restating it:  { "id": "no-grep-as-basis", "severity": "block" }'));
   console.log(dim('  Switch one off, in your own laws file only:  { "id": "no-grep-as-basis", "enabled": false }'));
-  console.log(dim('  Turn the whole gate off for a session: ORUNMILA_LAWS=off'));
+  console.log(dim('  Turn the whole gate off for a session: ORUNMILA_LAWS=off, in your own shell'));
   console.log(dim('  Scaffold your own file:                orunmila laws --init'));
 }
 
@@ -885,7 +885,7 @@ function cmdLenses() {
     ['agents', 'all supported agents', 'claude-code and cursor', 'claude-code (through the intake)'],
     ['install', 'orunmila install', 'orunmila install --with-gate', 'orunmila install --with-judge'],
     ['add to an existing install', '—', 'orunmila install --gate-only', 'orunmila install --with-judge'],
-    ['turn off', '—', 'ORUNMILA_LAWS=off (one session)', 'orunmila install --without-judge'],
+    ['turn off', '—', 'ORUNMILA_LAWS=off (your shell)', 'orunmila install --without-judge'],
     ['read it', 'orunmila trail', 'orunmila laws', 'orunmila report --verdicts --session ID'],
   ];
   const w0 = Math.max(...rows.map((r) => vis(r[0])));
@@ -896,6 +896,9 @@ function cmdLenses() {
   console.log(dim('\n  The gate judges the events the Stain Map records, so the gate needs the Stain'));
   console.log(dim('  Map underneath it. The Stain Map is useful entirely on its own. The Babaláwo'));
   console.log(dim("  judges the intake's record (install --intake), and is off until you turn it on."));
+  // F6 (the 1.1.0 surface check): the laws lock is on by default, so the gate's off switch works from the user's shell.
+  console.log(dim('  ORUNMILA_LAWS=off turns the gate off for one session, from your own shell; with'));
+  console.log(dim("  the laws lock on (the default), a project's .claude settings cannot set it."));
 
   for (const st of states) {
     const who = st.adapter.id === 'claude-code' ? '' : ` for ${st.adapter.label}`;
@@ -2731,7 +2734,7 @@ The Closeout Gate — read and tune what it enforces
   orunmila laws [--root dir]                      the laws in force + which layer each came from (4 = canon, 5 = yours)
   orunmila laws --check [--session ID] [--json]   replay those laws over a captured session, read-only
   orunmila laws --init                            scaffold your own laws file so you can retune or add to them
-                                                  ORUNMILA_LAWS=off disables the gate for one session
+                                                  ORUNMILA_LAWS=off, in your own shell, disables the gate for one session
 
 Both lenses
   orunmila status [--agent ID]                    which lenses are live, event log location, size, counts, and each

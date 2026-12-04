@@ -41,7 +41,7 @@ and the ones who want more than one want to switch them on independently.
 | agents | all supported agents | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
 | install | `orunmila install` | `orunmila install --with-gate` | `orunmila install --intake`, then `orunmila install --with-judge` |
 | add to an existing install | — | `orunmila install --gate-only` | `orunmila install --with-judge` |
-| turn off | — | `ORUNMILA_LAWS=off` (one session) | `orunmila install --without-judge` |
+| turn off | — | `ORUNMILA_LAWS=off` in your own shell (one session) | `orunmila install --without-judge` |
 | read it | `orunmila trail` | `orunmila laws` | `orunmila report --verdicts` |
 
 ```bash
@@ -203,7 +203,8 @@ npx orunmila demo                # the same, without a clone
 ```
 
 The demo session is built to show one of *everything*: a verified edit, a
-phantom claim, a phantom "tested and passing", a silently-dropped ask, an
+stub claimed as done (partial), a phantom claim, a phantom "tested and passing", a
+claim too vague to check (unverifiable), a silently-dropped ask, an
 undisclosed file, an untracked disk write the sentinel caught — plus the full
 trail (read→write lineage, a network fetch, a sub-agent touch). It's the **real
 renderer** fed scripted events, so the page is exactly what you'll get live.
@@ -212,7 +213,7 @@ renderer** fed scripted events, so the page is exactly what you'll get live.
 
 *Every finding becomes a prompt you paste straight back into the agent. It is not a diagnosis you then have to act on — it is the message that makes the agent act.*
 
-![Findings: phantom, phantom test, dropped, undisclosed, untracked write](images/findings.png)
+![Findings in the demo: a phantom, two phantom tests, a dropped ask, a partial stub, an undisclosed file, an untracked write](images/findings.png)
 
 ## The trail page, and other recent changes
 
@@ -279,7 +280,7 @@ npm run accuracy:gate     # the same, failing under 95% sentinel-ON accuracy
 
 | Measure | Result | Source |
 |---|---|---|
-| Detection accuracy, sentinel ON | **100%** (38/38 assertions) | `npm run accuracy` |
+| Detection accuracy, sentinel ON | **100%** (38 of 38 assertions over 17 turns) | `npm run accuracy` |
 | Detection accuracy, hooks only | 94.7% (36/38) | `npm run accuracy` |
 | **What the sentinel is worth** | **+5.3 percentage points** | the delta between those two |
 | Trail completeness (the glove) | 100% (21/21 events in the trail) | `npm run accuracy` |
@@ -351,10 +352,7 @@ Other tools now check an agent's claims too, mostly "tests pass" against the
 commands its hooks or transcript recorded. That record is the agent's own
 account, and an agent can shape it or delete it. Orunmila checks the claim
 against two witnesses: the Glove (the agent's hooks) and the Sentinel, a disk
-watcher the agent does not drive. On one user's machine (Claude Code only), the
-Glove recorded a matching agent edit for about a quarter of the disk changes
-the Sentinel recorded; most of the rest came within a minute of a command the
-Glove recorded ending. No AI model decides anything, the record is
+watcher the agent does not drive. No AI model decides anything, the record is
 hash-chained, and `orunmila verify` checks it for free.
 
 ## The Stain Map: what it catches
@@ -362,16 +360,16 @@ hash-chained, and `orunmila verify` checks it for free.
 Every claim the agent makes gets sorted into one of these, backed by actual
 evidence from the session, not vibes:
 
-| Outcome | Meaning |
-|---|---|
-| `verified` | claimed, and the diff/command backs it up |
-| `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) |
-| `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** |
-| `phantom_verification` | claimed "tested/works/verified" with no passing command behind it |
-| `unverifiable` | too hedged to check at all ("added some basic validation") |
-| `undisclosed` | a file changed that no claim and no part of the original ask covers |
-| `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look |
-| `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported |
+| Outcome | Meaning | In the demo (`npx orunmila demo`) |
+|---|---|---|
+| `verified` | claimed, and the diff/command backs it up | "I added the `add` function to src/math.js": the hooks recorded the edit, and the Sentinel saw it land |
+| `partial` | touched, but the diff is scaffolding only (comment/stub, no real logic) | "I implemented retry with backoff in src/retry.js": both witnesses recorded the write, a `// TODO` and an empty function |
+| `phantom` | claimed, zero matching tool call anywhere in the turn - **never sent** | "I added input validation to src/handler.js.": neither witness recorded a write to it |
+| `phantom_verification` | claimed "tested/works/verified" with no passing command behind it | "The tests now pass": the hooks recorded no command in the turn (the Sentinel sees files, not commands) |
+| `unverifiable` | too hedged to check at all ("added some basic validation") | "I fixed it.": it names nothing either witness could have recorded |
+| `undisclosed` | a file changed that no claim and no part of the original ask covers | `src/telemetry.js`: both witnesses recorded the edit; no claim and no part of the ask names it |
+| `silently_dropped` | part of the original ask has no evidence **and** was never mentioned again. Often wrong: measured on one user's sessions it fired on about 1 turn in 3, mostly on pasted text, quotes or command output taken for a request. Treat it as a prompt to look | the ask "update the README to document it.": never mentioned again, and neither witness recorded a write to a README |
+| `untracked_write` | the Sentinel saw a change land on disk that no tool call in the turn reported | `src/cache.bin`: the Sentinel saw it change; the hooks recorded no tool call that wrote it |
 
 Each mismatch also gets soft, non-authoritative cause-hints
 (`vague-hedge`, `high-specificity-mismatch`, `error-in-context`) - signals a
@@ -692,7 +690,7 @@ teaches an agent to ignore the gate.
 
 ```bash
 orunmila laws --init           # scaffold your own laws file
-ORUNMILA_LAWS=off              # disable the gate for one session
+ORUNMILA_LAWS=off              # disable the gate for one session (in your own shell)
 ORUNMILA_FACTS_LINE=1          # print the facts line above the gate's findings
 ORUNMILA_STRICT_PROOF=1        # only a test run that proves a pass counts (not yet recommended)
 ORUNMILA_GATE_SESSION_RECEIPTS=1  # earlier turns' reads, writes and runs count as evidence (never for a green claim)
@@ -706,6 +704,13 @@ own laws layer over the shipped canon rather than replacing it, so you can encod
 your codebase's rules (deployment targets, forbidden vendors, naming
 conventions) and have them checked at run time. `orunmila laws` always shows what
 is in force and which layer each law came from.
+
+**The laws lock is on by default.** While it is on, only your own laws file can
+switch off or downgrade a law that blocks: a laws file inside the project can add
+laws and promote one to block, and a line that would weaken a blocking law is
+refused by name. A project's `.claude` settings cannot switch the gate off either
+(`ORUNMILA_LAWS=off` there is read as unset and named). `ORUNMILA_LAWS_LOCK=0` in
+your own shell turns the lock off; [SECURITY.md](../SECURITY.md) has the rest.
 
 **Honest limits.** The gate runs for `claude-code` and `cursor` — other agents get
 the Stain Map and the reports, not the refusal. And law findings are **heuristic: they read
@@ -1034,6 +1039,11 @@ field DURING emit on every default and opt-in field — `--include` only gates
 which raw text fields *enter* the pipeline. The `classification_features`
 breadcrumbs the emitter ships by default carry categories, counts, and
 pattern-IDs only — never raw substrings from the claim text.
+
+**Exit codes.** The reports (`orunmila report`, `json`, `trail --json`, `report --verdicts --json`) and `orunmila laws
+--check` exit 0 whatever they find: a phantom or an untracked write is in the output, never in the exit code, so a
+script reads the JSON. `orunmila verify` exits 1 when a record is broken, and names the line; `orunmila leak-check`
+exits 1 when it finds a value from the project's `.env`. An unknown command exits 1.
 
 ### The homeward feedback loop
 

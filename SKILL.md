@@ -131,8 +131,14 @@ words say how to install it by hand with npm.
 npx orunmila laws                         # what it enforces, and which layer each law came from
 npx orunmila laws --check --session <id>  # replay the laws over a past session, read-only
 npx orunmila laws --init                  # scaffold the user's own laws file
-ORUNMILA_LAWS=off                         # disable the gate for one session
+ORUNMILA_LAWS=off                         # disable the gate for one session, set in the user's own shell
 ```
+
+**The laws lock is on by default.** A project's own files cannot switch the gate
+off: `ORUNMILA_LAWS=off` in a project's `.claude` settings is ignored, and a laws
+file inside the project can add laws and promote one to block but cannot switch
+off or downgrade the two that block. Only the user's own shell and own laws file
+can; `ORUNMILA_LAWS_LOCK=0` in their own shell turns the lock off.
 
 **What a block means.** The gate runs on the Stop hook. If it blocks, the turn
 is not over: the agent must fix what was flagged and respond again. In Cursor the

@@ -4,7 +4,8 @@
 produced each one is named next to it, and the commands to reproduce them are at
 the bottom. Updated 2026-11-28: the field figures below say which were retired and
 what replaced them, and the closing paragraph says what the tool is today (Apache
-2.0, one network call). The three findings are as measured then.*
+2.0, one network call). Updated 2026-12-04 for 1.1.1: the suite count, and the update's
+provenance check. The three findings are as measured then.*
 
 ---
 
@@ -188,7 +189,7 @@ git clone https://github.com/RevSheggs/orunmila.git
 cd orunmila
 
 npm run accuracy          # detection accuracy, glove completeness, phantom precision
-npm test                  # every suite (113 on 2026-11-28)
+npm test                  # every suite (128 on 2026-12-04, 1.1.1)
 cat bench-results/README.md   # all 29 benchmark runs, with methodology
 
 # re-run a benchmark yourself (a clone only: the runner is not in the npm package,
@@ -237,6 +238,7 @@ number flatter the tool.
 up to 0.2.1 were MIT and stay MIT), has zero runtime dependencies, and runs
 entirely on your machine. No internet call does its work: the one call it makes
 asks the npm registry for a newer Orunmila, at most once a day after `orunmila
-install`, sending only the package's name (`orunmila install --without-updates`
-turns it off). The pages it renders load nothing from the network.
+install`, sending only the package's name, and before downloading a newer version it fetches that version's
+provenance record from the same registry and refuses one not built by Orunmila's own GitHub workflow (`orunmila
+install --without-updates` turns the daily check off). The pages it renders load nothing from the network.
 [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila)

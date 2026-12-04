@@ -9,6 +9,46 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-04
+
+A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.
+
+### Added
+
+- **The free white paper, `docs/WHITEPAPER.md`, and the scripts behind its measurements, `scripts/measure/`** (in the
+  repository, not in the npm package).
+- **`scripts/release-surface-check.js`** (not in the package) checks after each release that npm's latest, the
+  package's files, its provenance, GitHub's Latest release, the repository description and the live demo page are
+  the release. `npm test` now also holds five of the documents' fixes below (`test/docs-surfaces.js` RS1-RS5), so a
+  release cannot ship with them lagging.
+
+### Changed
+
+- **The README and the guide carry six more of the README study's lessons.** Each "What it catches" row gives the
+  demo's instance and what each witness recorded; a line for scripts names the JSON outputs and the exit codes (the
+  guide's new "Exit codes" paragraph has each); the screenshot is today's demo page, with a caption naming its counts;
+  the Security section says how to check the package's npm provenance (`npm audit signatures`); the Start-here table
+  no longer repeats the demo; the accuracy headline cell names its 17 turns; "What's new" is one bullet per release.
+- **`docs/SCHEMA.md` no longer calls the event log's newer fields unreleased.** They shipped (the `cwd` field and the
+  `sentinel_watch` events in 1.1.0).
+- **The measurement write-up (`docs/MEASURING_AGENT_CLAIMS.md`) gives the suite count (128, on 1.1.1) and says the update
+  checks a newer version's provenance before downloading it.**
+- **The guide's demo list names all eight outcomes the demo shows,** partial and unverifiable included.
+- **`docs/START.md` and the `orunmila` skill say how to turn it off:** `orunmila uninstall` for the hooks, `orunmila
+  log delete` for the data.
+- **`SKILL.md` says the laws lock is on:** `ORUNMILA_LAWS=off` works from the user's own shell, not a project's
+  `.claude` settings, and a project's laws file cannot switch off or downgrade the two laws that block.
+- **The guide's Closeout Gate section says the same,** and its lens table's "turn off" row says "in your own shell".
+- **`orunmila --help`, `orunmila lenses` and install's law review say `ORUNMILA_LAWS=off` works from your own
+  shell;** `lenses` adds that a project's `.claude` settings cannot set it while the laws lock is on.
+- **The guide's two screenshots are today's demo page:** the Report tab with its prompt, and the Findings list
+  (partial included).
+- **The package's one-line description (npm's search listing) says what the README's first sentence says:** it
+  checks what the agent said it did against what happened on your machine, by its hooks and a disk watcher.
+- **The guide's "Why this exists" no longer gives a share of disk changes with no count, not led by the joint
+  figure** (LD423). The joint figure, with its counts, is what each report and page leads with.
+- **`SECURITY.md` and `CODE_OF_CONDUCT.md` name the maintainer as Olusegun Ayoade.**
+
 ## [1.1.0] — 2026-12-04
 
 ### Upgrading from 1.0.x

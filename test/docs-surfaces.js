@@ -196,6 +196,37 @@ it("F6: the help, `lenses` and install's law review say ORUNMILA_LAWS=off works 
   }
 });
 
+// RS1-RS5 (O, 2026-12-04: "make these fixes required for every version update"): the 1.1.0 surface check found each
+// of these behind the tool it describes; each test holds one fix, so a release cannot ship with it lagging again.
+it('RS1 (F14): the measurement write-up gives the number of suites npm test runs', () => {
+  const src = read('test/all.js');
+  const decl = src.slice(src.indexOf('const SUITES = ['), src.indexOf('];', src.indexOf('const SUITES = [')) + 1);
+  const suites = JSON.parse(decl.replace('const SUITES = ', '').replace(/'/g, '"'));
+  const line = read('docs/MEASURING_AGENT_CLAIMS.md').split('\n').find((l) => l.startsWith('npm test '));
+  assert.ok(line && line.includes(`(${suites.length} on `), `${suites.length} suites; the write-up says: ${line}`);
+});
+
+it('RS2 (F5): the new-user page and the orunmila skill say how to turn it off: orunmila uninstall', () => {
+  for (const f of ['docs/START.md', 'skills/orunmila/SKILL.md']) assert.ok(read(f).includes('orunmila uninstall'), f);
+});
+
+it("RS3 (F6): SKILL.md says the laws lock is on and ORUNMILA_LAWS=off works from the user's own shell", () => {
+  const skill = read('SKILL.md');
+  assert.ok(skill.includes('The laws lock is on by default'), 'the lock');
+  assert.ok(skill.includes("ORUNMILA_LAWS=off                         # disable the gate for one session, set in the user's own shell"), 'the switch');
+});
+
+it("RS4 (F4): npm's one-line description is the README's opening clause", () => {
+  const clause = require('../package.json').description.split(':')[0].toLowerCase();
+  const opening = read('README.md').split('\n\n')[1].replace(/\s+/g, ' ').toLowerCase();
+  assert.ok(opening.includes(clause), `"${clause}" is not in the README's opening: ${opening.slice(0, 200)}`);
+});
+
+it('RS5 (F13): no heading of docs/SCHEMA.md calls released fields unreleased', () => {
+  const heads = read('docs/SCHEMA.md').split('\n').filter((l) => /^#{1,6} /.test(l));
+  assert.deepStrictEqual(heads.filter((h) => h.includes('(unreleased)')), []);
+});
+
 it('DOC5 (LD358): the help sends a reader to the guide as well as the README', () => {
   const { spawnSync } = require('child_process');
   const help = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js')], { encoding: 'utf8' }).stdout;

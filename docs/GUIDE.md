@@ -203,7 +203,8 @@ npx orunmila demo                # the same, without a clone
 ```
 
 The demo session is built to show one of *everything*: a verified edit, a
-phantom claim, a phantom "tested and passing", a silently-dropped ask, an
+stub claimed as done (partial), a phantom claim, a phantom "tested and passing", a
+claim too vague to check (unverifiable), a silently-dropped ask, an
 undisclosed file, an untracked disk write the sentinel caught — plus the full
 trail (read→write lineage, a network fetch, a sub-agent touch). It's the **real
 renderer** fed scripted events, so the page is exactly what you'll get live.

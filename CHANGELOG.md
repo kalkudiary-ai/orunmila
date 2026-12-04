@@ -20,6 +20,7 @@ change in what one means is named in this file first, in its release's upgrading
   `sentinel_watch` events in 1.1.0).
 - **The measurement write-up (`docs/MEASURING_AGENT_CLAIMS.md`) gives 1.1.0's suite count (128) and says the update
   checks a newer version's provenance before downloading it.**
+- **The guide's demo list names all eight outcomes the demo shows,** partial and unverifiable included.
 
 ## [1.1.0] — 2026-12-04
 

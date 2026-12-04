@@ -173,6 +173,29 @@ it("SW1 (Phase 7's sweep): the help sends a new user to docs/START.md, and says 
   assert.ok(help.includes('report --verdicts --html replaces it; removed no sooner than 2.0.0'), help);
 });
 
+// F6 (the 1.1.0 surface check, 2026-12-04): with the laws lock on by default since 1.1.0, ORUNMILA_LAWS=off works from
+// the user's own shell, not from a project's .claude settings. The help, `orunmila lenses` and install's law review
+// said only "for one session", so a user could set it in the project and find it ignored.
+it("F6: the help, `lenses` and install's law review say ORUNMILA_LAWS=off works from your own shell", () => {
+  const { spawnSync } = require('child_process');
+  const os = require('os');
+  const cli = path.join(ROOT, 'bin', 'orunmila.js');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'orunmila-f6-'));
+  const proj = path.join(home, 'proj');
+  fs.mkdirSync(proj);
+  const env = { ...process.env, HOME: home, USERPROFILE: home, ORUNMILA_HOME: path.join(home, '.orunmila'), ORUNMILA_UPDATES: '0' };
+  const out = (a) => spawnSync(process.execPath, [cli, ...a], { encoding: 'utf8', cwd: proj, env, input: '' }).stdout;
+  try {
+    assert.ok(out(['help']).includes('ORUNMILA_LAWS=off, in your own shell, disables the gate for one session'), 'the help');
+    const lenses = out(['lenses']);
+    assert.ok(lenses.includes('ORUNMILA_LAWS=off (your shell)'), 'the lens table');
+    assert.ok(lenses.includes("the laws lock on (the default), a project's .claude settings cannot set it"), 'the note under it');
+    assert.ok(out(['install', '--with-gate']).includes('Turn the whole gate off for a session: ORUNMILA_LAWS=off, in your own shell'), "install's law review");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 it('DOC5 (LD358): the help sends a reader to the guide as well as the README', () => {
   const { spawnSync } = require('child_process');
   const help = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'orunmila.js')], { encoding: 'utf8' }).stdout;

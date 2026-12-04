@@ -12,5 +12,5 @@ outside the project. It loads nothing from the network.
 
 Not shown: the judge's session verdicts, which need the intake's record.
 
-Made with `npx orunmila@1.1.0 demo`: the release on npm, built from `main` at 4ce215e.
+Made with `npx orunmila@1.1.1 demo`: the release on npm, built from `main` at d602bdc (the same bytes 1.1.0 renders).
 Regenerate it with `npx orunmila demo`. Source: https://github.com/RevSheggs/orunmila

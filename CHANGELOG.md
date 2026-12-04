@@ -21,6 +21,8 @@ change in what one means is named in this file first, in its release's upgrading
 - **The measurement write-up (`docs/MEASURING_AGENT_CLAIMS.md`) gives 1.1.0's suite count (128) and says the update
   checks a newer version's provenance before downloading it.**
 - **The guide's demo list names all eight outcomes the demo shows,** partial and unverifiable included.
+- **`docs/START.md` and the `orunmila` skill say how to turn it off:** `orunmila uninstall` for the hooks, `orunmila
+  log delete` for the data.
 
 ## [1.1.0] — 2026-12-04
 

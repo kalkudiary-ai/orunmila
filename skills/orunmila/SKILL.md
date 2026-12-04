@@ -90,6 +90,9 @@ nothing touched in their real log.
   in the project folder while the agent works. Those rows sit in the event log,
   which keeps no chain; for a chained record: `npx orunmila install --intake`,
   then `npx orunmila intake start`.
+- **Turning it off:** `npx orunmila uninstall` takes out only Orunmila's own hooks
+  and names each one it removed, from the agent's next session. The recorded data stays until
+  `npx orunmila log delete`, which lists it first and deletes with `--yes`.
 - If they want the agent **stopped** rather than reported on, that is the second
   lens — the Closeout Gate. See the `closeout-gate-setup` skill, or
   `npx orunmila install --with-gate`.

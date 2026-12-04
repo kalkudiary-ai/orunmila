@@ -34,6 +34,7 @@ change in what one means is named in this file first, in its release's upgrading
   checks what the agent said it did against what happened on your machine, by its hooks and a disk watcher.
 - **The guide's "Why this exists" no longer gives a share of disk changes with no count, not led by the joint
   figure** (LD423). The joint figure, with its counts, is what each report and page leads with.
+- **`SECURITY.md` and `CODE_OF_CONDUCT.md` name the maintainer as Olusegun Ayoade.**
 
 ## [1.1.0] — 2026-12-04
 

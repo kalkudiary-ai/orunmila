@@ -352,10 +352,7 @@ Other tools now check an agent's claims too, mostly "tests pass" against the
 commands its hooks or transcript recorded. That record is the agent's own
 account, and an agent can shape it or delete it. Orunmila checks the claim
 against two witnesses: the Glove (the agent's hooks) and the Sentinel, a disk
-watcher the agent does not drive. On one user's machine (Claude Code only), the
-Glove recorded a matching agent edit for about a quarter of the disk changes
-the Sentinel recorded; most of the rest came within a minute of a command the
-Glove recorded ending. No AI model decides anything, the record is
+watcher the agent does not drive. No AI model decides anything, the record is
 hash-chained, and `orunmila verify` checks it for free.
 
 ## The Stain Map: what it catches

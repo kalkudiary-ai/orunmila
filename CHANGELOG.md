@@ -18,6 +18,8 @@ change in what one means is named in this file first, in its release's upgrading
   no longer repeats the demo; the accuracy headline cell names its 17 turns; "What's new" is one bullet per release.
 - **`docs/SCHEMA.md` no longer calls the event log's newer fields unreleased.** They shipped (the `cwd` field and the
   `sentinel_watch` events in 1.1.0).
+- **The measurement write-up (`docs/MEASURING_AGENT_CLAIMS.md`) gives 1.1.0's suite count (128) and says the update
+  checks a newer version's provenance before downloading it.**
 
 ## [1.1.0] — 2026-12-04
 

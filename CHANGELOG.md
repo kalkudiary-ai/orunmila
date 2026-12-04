@@ -9,6 +9,14 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Changed
+
+- **The README and the guide carry six more of the README study's lessons.** Each "What it catches" row gives the
+  demo's instance and what each witness recorded; a line for scripts names the JSON outputs and the exit codes (the
+  guide's new "Exit codes" paragraph has each); the screenshot is today's demo page, with a caption naming its counts;
+  the Security section says how to check the package's npm provenance (`npm audit signatures`); the Start-here table
+  no longer repeats the demo; the accuracy headline cell names its 17 turns; "What's new" is one bullet per release.
+
 ## [1.1.0] — 2026-12-04
 
 ### Upgrading from 1.0.x

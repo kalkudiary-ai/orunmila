@@ -41,7 +41,7 @@ and the ones who want more than one want to switch them on independently.
 | agents | all supported agents | `claude-code` and `cursor` | `claude-code`, through the intake (a preview) |
 | install | `orunmila install` | `orunmila install --with-gate` | `orunmila install --intake`, then `orunmila install --with-judge` |
 | add to an existing install | — | `orunmila install --gate-only` | `orunmila install --with-judge` |
-| turn off | — | `ORUNMILA_LAWS=off` (one session) | `orunmila install --without-judge` |
+| turn off | — | `ORUNMILA_LAWS=off` in your own shell (one session) | `orunmila install --without-judge` |
 | read it | `orunmila trail` | `orunmila laws` | `orunmila report --verdicts` |
 
 ```bash
@@ -693,7 +693,7 @@ teaches an agent to ignore the gate.
 
 ```bash
 orunmila laws --init           # scaffold your own laws file
-ORUNMILA_LAWS=off              # disable the gate for one session
+ORUNMILA_LAWS=off              # disable the gate for one session (in your own shell)
 ORUNMILA_FACTS_LINE=1          # print the facts line above the gate's findings
 ORUNMILA_STRICT_PROOF=1        # only a test run that proves a pass counts (not yet recommended)
 ORUNMILA_GATE_SESSION_RECEIPTS=1  # earlier turns' reads, writes and runs count as evidence (never for a green claim)
@@ -707,6 +707,13 @@ own laws layer over the shipped canon rather than replacing it, so you can encod
 your codebase's rules (deployment targets, forbidden vendors, naming
 conventions) and have them checked at run time. `orunmila laws` always shows what
 is in force and which layer each law came from.
+
+**The laws lock is on by default.** While it is on, only your own laws file can
+switch off or downgrade a law that blocks: a laws file inside the project can add
+laws and promote one to block, and a line that would weaken a blocking law is
+refused by name. A project's `.claude` settings cannot switch the gate off either
+(`ORUNMILA_LAWS=off` there is read as unset and named). `ORUNMILA_LAWS_LOCK=0` in
+your own shell turns the lock off; [SECURITY.md](../SECURITY.md) has the rest.
 
 **Honest limits.** The gate runs for `claude-code` and `cursor` — other agents get
 the Stain Map and the reports, not the refusal. And law findings are **heuristic: they read

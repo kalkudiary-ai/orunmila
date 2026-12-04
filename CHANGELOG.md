@@ -25,6 +25,7 @@ change in what one means is named in this file first, in its release's upgrading
   log delete` for the data.
 - **`SKILL.md` says the laws lock is on:** `ORUNMILA_LAWS=off` works from the user's own shell, not a project's
   `.claude` settings, and a project's laws file cannot switch off or downgrade the two laws that block.
+- **The guide's Closeout Gate section says the same,** and its lens table's "turn off" row says "in your own shell".
 
 ## [1.1.0] — 2026-12-04
 

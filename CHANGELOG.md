@@ -23,6 +23,8 @@ change in what one means is named in this file first, in its release's upgrading
 - **The guide's demo list names all eight outcomes the demo shows,** partial and unverifiable included.
 - **`docs/START.md` and the `orunmila` skill say how to turn it off:** `orunmila uninstall` for the hooks, `orunmila
   log delete` for the data.
+- **`SKILL.md` says the laws lock is on:** `ORUNMILA_LAWS=off` works from the user's own shell, not a project's
+  `.claude` settings, and a project's laws file cannot switch off or downgrade the two laws that block.
 
 ## [1.1.0] — 2026-12-04
 

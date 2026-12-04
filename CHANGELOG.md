@@ -30,6 +30,8 @@ change in what one means is named in this file first, in its release's upgrading
   shell;** `lenses` adds that a project's `.claude` settings cannot set it while the laws lock is on.
 - **The guide's two screenshots are today's demo page:** the Report tab with its prompt, and the Findings list
   (partial included).
+- **The package's one-line description (npm's search listing) says what the README's first sentence says:** it
+  checks what the agent said it did against what happened on your machine, by its hooks and a disk watcher.
 
 ## [1.1.0] — 2026-12-04
 

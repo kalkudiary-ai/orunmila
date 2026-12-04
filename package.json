@@ -1,7 +1,7 @@
 {
   "name": "orunmila",
   "version": "1.1.0",
-  "description": "Dye-stains an AI coding agent's session: verifies what it claimed against what it actually did, and shows you the result as a colored map of the codebase.",
+  "description": "Checks what your AI coding agent said it did against what actually happened on your machine: its own hooks and a disk watcher, side by side, by fixed rules, no AI model.",
   "license": "Apache-2.0",
   "author": "Olusegun Oluwatosin Ayoade <olusegun@kalku.ai>",
   "homepage": "https://github.com/RevSheggs/orunmila#readme",

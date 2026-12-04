@@ -78,7 +78,8 @@
         <span><i class="dot" style="background:#e6c35c"></i>partial / unverifiable 2</span>
         <span><i class="dot" style="background:#f47c7c"></i>phantom 1 &middot; dropped 1 &middot; phantom-verify 2</span>
       </div>
-  
+  <p class="gap">Seen by both witnesses: 4 of 4 agent edits inside the watched folders (100%). By the odù&#39;s attribution, of the 4 both recorded: 4 by an agent edit tool. Outside the folders the Sentinel watches (they are the folders you chose), the Glove alone recorded 1 agent edit. In folders the Sentinel skips by design, the Glove alone recorded 1 agent edit. No agent action explains this change: src/cache.bin (the Sentinel alone recorded it; it may have been you, a formatter or another program). In all, 7 file changes on disk.</p>
+  <p class="gap">Watcher: proven on: its rows show the Sentinel watching the project folder whenever the agent edited a file in it (1 heartbeat).</p><p class="gap">Skipped by design (the Sentinel does not look inside these folders; it counts the changes there): node_modules/ 1 change. The agent edited 1 file in them, which the Glove recorded: node_modules/left-pad/index.js.</p><p class="gap">Outside the project the agent wrote in 1 folder: /home/you/notes (not watched). A folder outside the project is watched only if you choose: orunmila install --with-follow-outside (and --with-watch-memory for the agent&#39;s memory folder).</p>
   
 
   <h4>Files worth a look (ranked by severity)</h4>
@@ -2589,7 +2590,13 @@ var orunmilaGraph3D = function main(env) {
       ['The Sentinel', 'Orunmila\u2019s own watcher of the disk, which sees a file change whoever made it, inside the folders it watches.'],
       ['Both witnesses', 'A change both the Glove and the Sentinel recorded. One witness alone is still a fact; the page says which one, and why the other has nothing.'],
       ['odù', 'One thing that happened, put together from every mark of it (an edit, a command, a change on disk), as the session log keeps it.'],
-      ['The Babaláwo', 'Orunmila\u2019s judge. At a session\u2019s closeout it reads the whole sealed record with fixed rules (no model) and gives each odù, and the session, one verdict: <b>Clean</b> (nothing to look at), <b>Look at this</b> (worth a look, not wrong by itself), or <b>Violation</b> (the record breaks a rule). <b>Incomplete</b> means part of the record is missing. Its findings: orunmila report --verdicts --session ID.'],
+      ['The Babaláwo', 'Orunmila\u2019s judge. At a session\u2019s closeout it reads the whole sealed record with fixed rules (no model) and gives each odù, and the session, one verdict: <b>Clean</b> (nothing to look at), <b>Look at this</b> (worth a look, not wrong by itself), or <b>Violation</b> (the record breaks a rule). <b>Incomplete</b> means part of the record is missing. <b>Unproven</b> takes the place of Clean when the record does not show the Sentinel watching. Its findings: orunmila report --verdicts --session ID.'],
+      // SW (fix round 3, cold check C5b): the words the round's surfaces now print, defined here too.
+      ['Seen by both witnesses', 'The coverage headline: of the agent\u2019s edits inside the folders the Sentinel watched, while it watched them, how many both the Glove and the Sentinel recorded. The edits outside the watched folders come after it, as context only: how many there are depends on which folders you chose to watch.'],
+      ['Unproven', 'The record does not show the Sentinel watching the project folder each time the agent edited a file there, so the session is never called Clean. An edit made at a time no watch is shown is listed as unproven, not counted as a miss.'],
+      ['Watcher rows', 'The Sentinel\u2019s own rows in the session log: one when it starts watching a folder, a heartbeat each minute, one when it stops. They are what proves it was on.'],
+      ['Skipped by design', 'A folder the Sentinel does not look inside (.git, node_modules, build output, a folder you excluded). It still counts the changes at that folder\u2019s top, says where .git\u2019s HEAD moved and which branches changed, and names the agent\u2019s own edits there.'],
+      ['Followed', 'A folder the Sentinel started watching because the agent wrote in it: inside the project, a folder skipped by design, always, its own files from the agent\u2019s write on; outside the project, only if you chose it (orunmila install --with-watch-memory, --with-follow-outside).'],
     ];
     html += '<h4 style="color:#e7edf3;font-size:1rem;margin:28px 0 6px;">Words on this page</h4>';
     for (var w = 0; w < words.length; w++) {

@@ -220,7 +220,7 @@ The event log has no `schema_version` and is not yet fully specified here.
   `legacy_unredacted` is true when 0.2.2 first found a log written by an earlier
   version, and stays true until `orunmila log redact` or `orunmila log delete --yes`.
 
-## Event log: fields added since 0.2.2 (unreleased)
+## Event log: fields added since 0.2.2
 
 - **`claim_unconfirmed`** (optional, on a Claude Code `turn_claim`): `true` when
   the Stop payload carried no string value in any of `last_assistant_message`,

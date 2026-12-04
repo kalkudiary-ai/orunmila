@@ -16,6 +16,8 @@ change in what one means is named in this file first, in its release's upgrading
   guide's new "Exit codes" paragraph has each); the screenshot is today's demo page, with a caption naming its counts;
   the Security section says how to check the package's npm provenance (`npm audit signatures`); the Start-here table
   no longer repeats the demo; the accuracy headline cell names its 17 turns; "What's new" is one bullet per release.
+- **`docs/SCHEMA.md` no longer calls the event log's newer fields unreleased.** They shipped (the `cwd` field and the
+  `sentinel_watch` events in 1.1.0).
 
 ## [1.1.0] — 2026-12-04
 

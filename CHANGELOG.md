@@ -9,6 +9,19 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-04
+
+A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.
+
+### Added
+
+- **The free white paper, `docs/WHITEPAPER.md`, and the scripts behind its measurements, `scripts/measure/`** (in the
+  repository, not in the npm package).
+- **`scripts/release-surface-check.js`** (not in the package) checks after each release that npm's latest, the
+  package's files, its provenance, GitHub's Latest release, the repository description and the live demo page are
+  the release. `npm test` now also holds five of the documents' fixes below (`test/docs-surfaces.js` RS1-RS5), so a
+  release cannot ship with them lagging.
+
 ### Changed
 
 - **The README and the guide carry six more of the README study's lessons.** Each "What it catches" row gives the

@@ -226,6 +226,8 @@ from real sessions, the three false-green defects they found in Orunmila itself,
 
 ## What's new
 
+- **1.1.1 (2026-12-04):** the docs and the CLI catch up with 1.1.0 (the laws lock, `orunmila uninstall`, the demo's
+  eight outcomes), and the maintainer is named. [Changelog](CHANGELOG.md#111--2026-12-04).
 - **1.1.0 (2026-12-04):** a session reads Clean only when the record proves the Sentinel was watching, the laws lock
   is on by default, and `orunmila uninstall` is new. [Upgrading from 1.0.x](CHANGELOG.md#upgrading-from-10x).
 - **1.0.1 (2026-11-30):** Orunmila's home moved to [github.com/RevSheggs/orunmila](https://github.com/RevSheggs/orunmila),

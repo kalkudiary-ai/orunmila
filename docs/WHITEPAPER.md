@@ -2,7 +2,7 @@
 
 **Orunmila 1.1.0, the free tool: what it checks, what it measured, what it cannot yet see, and what comes next**
 
-Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · Draft 1 · 4 December 2026 · software under the Apache License 2.0
+Olusegun Oluwatosin Ayoade (GitHub: RevSheggs) · First edition · 4 December 2026 · software under the Apache License 2.0
 
 > **Status of this paper.** It describes Orunmila **1.1.0**, released on 4 December 2026 (tag v1.1.0, on `main` at
 > github.com/RevSheggs/orunmila, commit `4ce215e`) and on npm. Each number

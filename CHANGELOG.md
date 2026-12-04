@@ -28,6 +28,8 @@ change in what one means is named in this file first, in its release's upgrading
 - **The guide's Closeout Gate section says the same,** and its lens table's "turn off" row says "in your own shell".
 - **`orunmila --help`, `orunmila lenses` and install's law review say `ORUNMILA_LAWS=off` works from your own
   shell;** `lenses` adds that a project's `.claude` settings cannot set it while the laws lock is on.
+- **The guide's two screenshots are today's demo page:** the Report tab with its prompt, and the Findings list
+  (partial included).
 
 ## [1.1.0] — 2026-12-04
 

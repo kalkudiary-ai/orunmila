@@ -1682,7 +1682,7 @@ it('proof: a failed run with no later proving run is not proof, and the result n
   const r = proofOfPass([ran('npm test', 1), ran('npm test | tail -5'), ran('ls'), ran('npm test && echo done')]);
   assert.deepStrictEqual(r.runs.map((x) => x.verdict), ['failed', 'piped', 'proof']);
   assert.strictEqual(r.by, 'npm test && echo done');
-  assert.deepStrictEqual(proofOfPass([null, 'junk', { type: 'command_run' }]), { proven: false, by: null, runs: [] });
+  assert.deepStrictEqual(proofOfPass([null, 'junk', { type: 'command_run' }]), { proven: false, by: null, event: null, runs: [], stale: null });
 });
 
 // --- strict proof wired into the gate (plan slice 4.2), switch off by default
@@ -1753,6 +1753,67 @@ it('strict proof, Stain Map: a run that proves nothing is not a receipt, and say
   assert.strictEqual(verdictOf([ran('npm test')], { strictProof: true }), 'verified receipt_matches');
   assert.strictEqual(verdictOf([ran('npm test', 1)], { strictProof: true }), 'phantom_verification disregarded_failure error-in-context');
   assert.strictEqual(verdictOf([ran('ls')], { strictProof: true }), 'phantom_verification not_sent no-verification-attempted');
+});
+
+it('strict proof freshness: the labelled edit leaves an earlier pass on record but stale for closeout', () => {
+  const { claim, events, expect } = require('./cases/laws/strict-proof-freshness.json');
+  const [pass, write] = events;
+  const proof = proofOfPass(events);
+  assert.strictEqual(proof.proven, false);
+  assert.deepStrictEqual(proof.runs.map((r) => r.verdict), ['proof'], 'the earlier run still passed');
+  const finding = evaluateTurn({ claimText: claim, turnEvents: events, laws: GREEN_LAW(), strictProof: true }).findings[0];
+  assert.strictEqual(finding.severity, expect.strict_gate);
+  assert.deepStrictEqual(finding.evidence.stale_test_pass, { command: pass.command, path: write.path });
+
+  const report = (turnEvents, strictProof) => reconcileTurn({ promptText: 'Fix the formatter.', claimText: claim, turnEvents, strictProof }).claims[0];
+  assert.strictEqual(report(events, false).outcome, expect.default_report);
+  const stale = report(events, true);
+  assert.strictEqual(stale.outcome, expect.strict_report);
+  assert.deepStrictEqual(stale.causeHints, ['stale-test-pass']);
+  assert.deepStrictEqual(stale.evidence, [pass, write]);
+
+  const rerun = { ...pass, call_id: 'rerun' };
+  const current = report([...events, rerun], true);
+  assert.strictEqual(current.outcome, 'verified');
+  assert.deepStrictEqual(current.evidence, [rerun], 'only the exact new pass supports the claim');
+});
+
+it('strict proof freshness: the live gate gives the reason and the CLI replays it', () => {
+  const h = hookSequence('strict-stale');
+  h.env.ORUNMILA_STRICT_PROOF = '1';
+  try {
+    h.prompt('Fix the formatter.');
+    h.send('post-tool-use.js', { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { stdout: '1 passed' } });
+    const target = path.join(h.root, 'format.js');
+    h.send('pre-tool-use.js', { tool_name: 'Edit', tool_input: { file_path: target } });
+    fs.writeFileSync(target, 'module.exports = String;\n');
+    h.send('post-tool-use.js', { tool_name: 'Edit', tool_input: { file_path: target }, tool_response: { filePath: target } });
+    const claim = 'Tests pass.';
+    const live = h.send('law-gate.js', { claim });
+    const output = JSON.parse(live.stdout);
+    assert.strictEqual(output.decision, 'block');
+    assert.ok(output.reason.includes(`npm test passed before the write to ${target}; rerun the tests`));
+    h.send('stop.js', { claim });
+    const replay = run('bin/orunmila.js', { args: ['laws', '--check', '--session', 'strict-stale', '--json'], env: h.env, cwd: h.root });
+    const [finding] = JSON.parse(replay.stdout).turns.flatMap((t) => t.findings).filter((f) => f.law_id === 'no-green-without-command');
+    assert.deepStrictEqual(finding.evidence.stale_test_pass, { command: 'npm test', path: target });
+    const report = JSON.parse(fs.readFileSync(path.join(h.home, 'reports', 'strict-stale', 't1.json'), 'utf8'));
+    assert.strictEqual(report.claims[0].outcome, 'unverifiable');
+  } finally {
+    h.done();
+  }
+});
+
+it('strict proof freshness: writes before the run, reads, and failed edits leave the current pass in force', () => {
+  const pass = ran('npm test');
+  const write = { type: 'file_write', source: 'hook', path: 'README.md' };
+  assert.strictEqual(proves(write, pass), true);
+  assert.strictEqual(proves(pass, { ...write, type: 'file_read' }), true);
+  assert.strictEqual(proves(pass, { ...write, failed: true }), true);
+  assert.strictEqual(proves(pass, { ...write, source: 'fs-sentinel' }), true, 'time-window correlation alone cannot attribute a write to the run');
+  assert.strictEqual(proves(pass, write), false, 'a filename is not a dependency manifest');
+  assert.strictEqual(proves(pass, write, ran('npm test', 1)), false);
+  assert.strictEqual(verdictOf([pass, write, ran('npm test', 1)], { strictProof: true }), 'phantom_verification disregarded_failure error-in-context');
 });
 
 it('strict proof, Stain Map: reconcileTurn reads the switch when the caller does not pass it', () => {

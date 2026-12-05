@@ -9,6 +9,12 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Fixed
+
+- With strict proof enabled, a passing test run remains in the record, but a
+  later hook-recorded write in the same turn makes it stale for closeout.
+  The gate names the write and the Stain Map shows both pieces of evidence.
+
 ## [1.1.1] — 2026-12-04
 
 A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.

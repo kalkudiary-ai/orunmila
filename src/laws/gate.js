@@ -326,6 +326,10 @@ function renderFindings(findings, { blocking }) {
     if (ev.test_runs && ev.test_runs.length) {
       lines.push(`  test runs that prove no pass: ${ev.test_runs.slice(0, 3).join(' | ')}`);
     }
+    if (ev.stale_test_pass) {
+      const { command, path } = ev.stale_test_pass;
+      lines.push(`  earlier pass is stale: ${command} passed before the write to ${path}; rerun the tests on the current state.`);
+    }
     if (f.remedy) lines.push(`  → ${f.remedy}`);
   }
   if (blocking) {
@@ -342,7 +346,7 @@ function renderFindings(findings, { blocking }) {
  * null when there is nothing to say — the overwhelmingly common case, and the
  * one that must cost nothing.
  */
-function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [] }) {
+function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, turnEvents, proofEvents, sentinelWrites = [], root, onCheck = () => {}, receipts = null, open = 0, priorEvents = null, lock, budget: budgetGiven, envNotes = [] }) {
   // With the switch on, the facts line comes first, ahead of any finding, and
   // stands alone on a turn with none. Everything after it is unchanged, and a
   // fault in the facts line drops the line, never a finding.
@@ -369,7 +373,7 @@ function decideForTurn({ sessionId, turnId, promptId, claimText, promptText, tur
   // G1 (LD416): priorEvents, the session's earlier turns, only with ORUNMILA_GATE_SESSION_RECEIPTS=1 (runGate reads them).
   // GATE3b (LD416): the content reader, only with ORUNMILA_GATE_READ_CONTENT=1.
   // G3, G4 (LD416): admissions, only with ORUNMILA_GATE_ADMISSIONS=1.
-  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
+  const res = evaluateTurn({ claimText, promptText, turnEvents, laws: active, strictProof: strictProofEnabled(), proofEvents, receipts, claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1', priorEvents, contentReader: readContentEnabled() ? contentReader() : null, admissions: admissionsEnabled() });
   if (!res.findings.length) {
     onCheck({ findings: [], lawErrors });
     return factsOnly;
@@ -474,6 +478,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
     const promptEvent = turnEvents.find((e) => e.type === 'user_prompt');
     let promptText = promptEvent ? String(promptEvent.text || '') : '';
     let receipts = null;
+    let proofEvents;
     let open = 0; // T66: the turn's tool calls with no outcome in the intake's log yet
     // B9 (LD148), off by default: the turn's receipts and prompts from the
     // intake's marks (open questions 2 and 3); no log for the session, or no
@@ -491,6 +496,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
         turnEvents = t.marks
           .filter((m) => m.source === 'hook' && m.says === 'exited' && m.target && m.target.kind === 'command')
           .map((m) => ({ type: 'command_run', command: String(m.target.text || ''), exit_code: Number.isInteger(m.detail && m.detail.exit_code) ? m.detail.exit_code : null, failed: (m.detail || {}).exit_status === 'fail', stdout_excerpt: String((m.detail || {}).output_excerpt || '') }));
+        if (strictProofEnabled()) proofEvents = require('../opon/gate/receipts').proofEventsFromMarks(t.marks);
       }
     }
 
@@ -501,6 +507,7 @@ function runGate(payload, adapter, { root, onCheck, cwd } = {}) {
       claimText: String(claimText),
       promptText,
       turnEvents,
+      proofEvents,
       sentinelWrites: factsLineEnabled() ? sentinelWritesSince(turnEvents) : [],
       root: root || process.cwd(),
       onCheck: report,

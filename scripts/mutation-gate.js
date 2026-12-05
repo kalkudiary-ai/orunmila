@@ -76,6 +76,9 @@ const PEM_RE = "new RegExp(String.raw`${PEM_HEADER}(?:${NOT_BEGIN}*?${PEM_FOOTER
 const KEEP = '(prefix, value) => BARE_NUMBER.test(value) && COUNT_WORD.test(prefix),';
 
 const MUTANTS = [
+  { id: 'strict proof freshness: later writes have no effect', file: 'src/laws/proof.js', test: 'test/laws.js',
+    from: "    if (e.type === 'file_write' && pass && e.path && e.failed !== true) {",
+    to: '    if (false) {', fails: ['strict proof freshness: the labelled edit', 'strict proof freshness: writes before the run'] },
   { id: 'M1 cache folder mode (core.js ensureCacheSlot)', file: 'src/capture/core.js',
     from: `${MK}\n  return path.join(dir, encodeURIComponent(filePath) + '.before');`,
     to: `${MK_OPEN}\n  return path.join(dir, encodeURIComponent(filePath) + '.before');`, fails: [T.folders] },

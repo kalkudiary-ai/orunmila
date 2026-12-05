@@ -181,10 +181,26 @@ function vcsCiResolution(claim) {
     if (!ci.length) return null;
     const mentionsCi = /\b(ci|checks?|pipeline|workflow|green|passing)\b/i.test(claim.text || '');
     if (!mentionsCi && !claim.verificationClaim) return null;
-    const anyFail = ci.some((e) => e.checks.some((c) => c.conclusion === 'fail'));
-    const allPass = ci.some((e) => e.checks.every((c) => c.conclusion === 'pass'));
-    if (anyFail && !allPass) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: ci };
-    if (allPass) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: ci };
+    const scope = ci[0].ci_scope;
+    const unknown = { provenance: 'unverifiable', causeHints: ['ci-context-unknown'], evidence: ci };
+    let latest = ci[0];
+    if (ci.length > 1) {
+      // A legacy singleton remains useful. Comparing several receipts needs a
+      // run-scoped identity and enough server metadata to order them.
+      if (typeof scope !== 'string' || !scope.startsWith('run:') ||
+          ci.some((event) => event.ci_scope !== scope || !Number.isSafeInteger(event.ci_attempt) ||
+            event.ci_attempt < 1 || !Number.isFinite(Date.parse(event.ci_updated_at)))) return unknown;
+      const freshness = (a, b) => a.ci_attempt - b.ci_attempt || Date.parse(a.ci_updated_at) - Date.parse(b.ci_updated_at);
+      latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);
+      // A tie with conflicting snapshots does not establish a latest state.
+      const checks = (event) => JSON.stringify(event.checks.map((check) => JSON.stringify([check.name, check.conclusion])).sort());
+      if (ci.some((event) => freshness(event, latest) === 0 && checks(event) !== checks(latest))) return unknown;
+    }
+    const anyFail = latest.checks.some((c) => c.conclusion === 'fail');
+    const allPass = latest.checks.every((c) => c.conclusion === 'pass');
+    if (!anyFail && !allPass) return { provenance: 'unverifiable', causeHints: [], evidence: [latest] };
+    if (anyFail && !allPass) return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: [latest] };
+    if (allPass) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: [latest] };
     return null;
   };
 }

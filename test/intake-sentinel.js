@@ -318,4 +318,62 @@ it('R3c-1: health(root) says how many folders the watch holds, how many paths wa
   }
 });
 
+
+it('RN-F01: a replaced watched directory captures later edits with both Sentinel entry points', async () => {
+  const { startSentinel } = require('../src/capture/fs-sentinel');
+  const { createSentinels } = require('../src/opon/intake/sentinel');
+  const { readAll } = require('../src/store/eventlog');
+  for (const mode of ['standalone', 'intake']) {
+    const base = tmpDir();
+    const previous = process.env.ORUNMILA_HOME;
+    process.env.ORUNMILA_HOME = path.join(base, 'home');
+    const root = path.join(base, 'project');
+    const dir = path.join(root, 'src');
+    const file = path.join(dir, 'value.txt');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, 'original\n');
+    const marks = [];
+    const s = mode === 'standalone' ? startSentinel({ root, log: () => {} }) : createSentinels({
+      clock: () => ({ wall: new Date().toISOString(), mono: String(process.hrtime.bigint()) }),
+      key: Buffer.alloc(32, 1), diffOf: require('../src/reconcile/difftool').unifiedDiff, emit: (_root, mark) => marks.push(mark),
+    });
+    if (mode === 'intake') s.watch(root, 1024 * 1024);
+    const rel = 'src/value.txt';
+    const observations = () => mode === 'standalone'
+      ? readAll().filter((e) => e.type === 'file_write' && slash(e.rel_path) === rel)
+        .map((e) => ({ kind: e.change_kind, hash: e.hash_after }))
+      : marks.filter((m) => m.source === 'sentinel' && m.target?.path === rel)
+        .map((m) => ({ kind: m.says === 'deleted' ? 'delete' : 'write', hash: m.detail.fingerprint?.slice(7) }));
+    async function observed(after, predicate, stage) {
+      for (let i = 0; i < 160; i++) {
+        const index = observations().findIndex((row, index) => index > after && predicate(row));
+        if (index >= 0) return index;
+        await sleep(25);
+      }
+      assert.fail(`${mode}: expected ${stage} for ${rel}`);
+    }
+    const writes = (bytes) => {
+      const expected = require('crypto').createHash('sha256').update(bytes).digest('hex');
+      return (row) => row.hash === expected;
+    };
+    try {
+      fs.writeFileSync(file, 'normal edit\n');
+      const initial = await observed(-1, writes('normal edit\n'), 'initial edit');
+      fs.rmSync(dir, { recursive: true });
+      const removed = await observed(initial, (row) => row.kind === 'delete', 'deletion');
+      fs.mkdirSync(dir);
+      fs.writeFileSync(file, 'recreated\n');
+      const recreated = await observed(removed, writes('recreated\n'), 'recreated content');
+      fs.writeFileSync(file, 'later edit\n');
+      await observed(recreated, writes('later edit\n'), 'edit after reattachment');
+    } finally {
+      s.stop();
+      if (previous === undefined) delete process.env.ORUNMILA_HOME;
+      else process.env.ORUNMILA_HOME = previous;
+      rmrf(base);
+    }
+  }
+});
+
+
 runAll('intake-sentinel');

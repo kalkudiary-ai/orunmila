@@ -1157,4 +1157,65 @@ it('html: undisclosed and untracked entries colour their own cells in the file g
   assert.ok(html.includes('on-disk.js'), 'untracked file appears in the grid');
 });
 
+
+it('RN-F09: append after a torn tail preserves every new event and the original bytes', () => {
+  const home = tmpHome();
+  try {
+    eventlog.append({ type: 'user_prompt', session_id: 'old' });
+    const file = eventlog.logPath();
+    fs.appendFileSync(file, '{"cut":"unfinished');
+    const before = fs.readFileSync(file);
+    eventlog.append({ type: 'user_prompt', session_id: 'new', text: 'first new prompt' });
+    eventlog.append({ type: 'turn_claim', session_id: 'new', text: 'later claim' });
+    assert.ok(fs.readFileSync(file).subarray(0, before.length).equals(before), 'never rewrite the old fragment');
+    assert.deepStrictEqual(eventlog.readSession('new').map(e => e.type), ['user_prompt', 'turn_claim']);
+  } finally { rmrf(home); }
+});
+
+
+it('RN-F09: concurrent processes keep every new event after a torn UTF-8 tail', async () => {
+  const { fork } = require('child_process');
+  const home = tmpHome();
+  const writer = path.join(home, 'append.js');
+  const children = [];
+  try {
+    const file = eventlog.logPath();
+    const prefix = Buffer.concat([Buffer.from('{"cut":"'), Buffer.from([0xe2, 0x82])]);
+    fs.writeFileSync(file, prefix);
+    fs.writeFileSync(writer, `
+      const store = require(process.argv[2]);
+      process.once('message', () => {
+        for (let i = 0; i < 120; i++) store.append({ type: 'turn_claim', session_id: process.argv[3], ordinal: i });
+        process.disconnect();
+      });
+      process.send('ready');
+    `);
+    const status = [];
+    const ready = [];
+    for (let i = 0; i < 6; i++) {
+      const child = fork(writer, [require.resolve('../src/store/eventlog'), 'writer-' + i]);
+      children.push(child);
+      ready.push(new Promise((resolve, reject) => {
+        child.once('message', resolve);
+        child.once('error', reject);
+        child.once('exit', () => reject(new Error('writer exited before ready')));
+      }));
+      status.push(new Promise((resolve) => child.once('exit', resolve)));
+    }
+    const start = () => children.forEach((child) => child.send('append'));
+    await Promise.all(ready);
+    start();
+    assert.deepStrictEqual(await Promise.all(status), [0, 0, 0, 0, 0, 0]);
+    const records = eventlog.readAll();
+    assert.strictEqual(records.length, 720);
+    for (let i = 0; i < 6; i++) {
+      assert.deepStrictEqual(records.filter((event) => event.session_id === 'writer-' + i).map((event) => event.ordinal),
+        Array.from({ length: 120 }, (_, ordinal) => ordinal));
+    }
+    assert.ok(fs.readFileSync(file).subarray(0, prefix.length).equals(prefix));
+  } finally {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    rmrf(home);
+  }
+});
 runAll('unit');

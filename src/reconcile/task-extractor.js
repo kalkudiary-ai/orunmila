@@ -135,7 +135,7 @@ function basename(p) {
 }
 
 function pushUnique(arr, target) {
-  if (!arr.some((t) => t.kind === target.kind && t.value === target.value)) arr.push(target);
+  if (!arr.some((t) => t.kind === target.kind && (target.kind === 'path' ? t.raw === target.raw : t.value === target.value))) arr.push(target);
 }
 
 /**

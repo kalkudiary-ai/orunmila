@@ -98,11 +98,36 @@ function parsePr(command, output) {
 
 // --- gh pr checks / gh run -> CI_STATE --------------------------------------
 
+function workflowSnapshot(row) {
+  if (!row || typeof row !== 'object') return null;
+  let url;
+  try { url = new URL(row.url); } catch { return null; }
+  const run = /^\/([^/]+\/[^/]+)\/actions\/runs\/([1-9]\d*)\/?$/.exec(url.pathname);
+  if (url.protocol !== 'https:' || url.username || url.password || !run || !/^[0-9a-f]{40}$/i.test(row.headSha) ||
+      !Number.isSafeInteger(row.workflowDatabaseId) || row.workflowDatabaseId < 1) return null;
+  return {
+    type: TYPES.CI_STATE,
+    ref: row.headSha.toLowerCase(),
+    ci_scope: 'run:' + JSON.stringify([url.host, run[1].toLowerCase(), run[2], row.headSha.toLowerCase(),
+      row.workflowDatabaseId, row.event || null, row.headBranch || null]),
+    ci_attempt: Number.isSafeInteger(row.attempt) && row.attempt > 0 ? row.attempt : null,
+    ci_updated_at: typeof row.updatedAt === 'string' && Number.isFinite(Date.parse(row.updatedAt)) ? row.updatedAt : null,
+    checks: [{ name: row.name || row.workflowName || String(row.workflowDatabaseId),
+      conclusion: normConclusion(row.conclusion || (row.status === 'completed' ? null : row.status)) }],
+  };
+}
+
 function parseChecks(command, output) {
   const json = tryJson(output);
   if (Array.isArray(json)) {
+    // A one-row workflow query is an observation of one workflow on one head.
+    // A run list with several rows has no single head/workflow identity.
+    if (/\bgh\s+run\s+list\b/.test(command) && json.length === 1) {
+      const snapshot = workflowSnapshot(json[0]);
+      if (snapshot) return [snapshot];
+    }
     const checks = json
-      .map((c) => c && { name: c.name || c.workflowName || null, conclusion: normConclusion(c.state || c.conclusion || c.bucket) })
+      .map((c) => c && { name: c.name || c.workflowName || null, conclusion: normConclusion(c.conclusion || c.bucket || c.state) })
       .filter((c) => c && c.name);
     if (checks.length) return [{ type: TYPES.CI_STATE, ref: null, checks }];
   }

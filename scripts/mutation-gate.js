@@ -5148,6 +5148,29 @@ MUTANTS.push(
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F06 regression restored",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "latest = ci.reduce((a, b) => freshness(a, b) < 0 ? b : a);",
+  "to": "latest = ci[ci.length - 1];",
+  "fails": [
+    "RN-F06:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F06 recency ignores workflow identity",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "event.ci_scope !== scope || !Number.isSafeInteger(event.ci_attempt)",
+  "to": "!Number.isSafeInteger(event.ci_attempt)",
+  "fails": [
+    "RN-F06: only proven workflow snapshots supersede earlier states"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

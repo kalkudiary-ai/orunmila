@@ -9,6 +9,10 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Fixed
+
+- Use recency only for CI snapshots identified as the same repository, head and workflow. Treat competing unidentified snapshots as unverifiable.
+
 ## [1.1.1] — 2026-12-04
 
 A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.

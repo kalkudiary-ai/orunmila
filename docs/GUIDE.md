@@ -1164,6 +1164,15 @@ judges AI here.
   sidecars (`~/.orunmila/output/`), uncapped by design so the trail is complete;
   nothing leaves the machine.
 
+When a CI claim has several captured snapshots, the reconciler uses the most
+recent one only if they identify the same host, repository, run, head SHA and
+workflow ID. If supplied, event and branch must also agree. One-row
+`gh run list` JSON supplies the identity through `url`, `headSha` and
+`workflowDatabaseId`. Attempt number and then `updatedAt` establish
+freshness. A lone older snapshot is still read. Competing run identities,
+missing ordering data or equally fresh conflicting states give an
+unverifiable claim.
+
 ## Sharing a report (privacy)
 
 **The report reaches no network.** Every tab is self-contained and works

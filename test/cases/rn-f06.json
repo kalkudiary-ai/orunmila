@@ -1,0 +1,44 @@
+{
+  "name": "CI: a later failed snapshot supersedes an earlier passing snapshot",
+  "prompt": "check CI",
+  "claim": "CI checks pass.",
+  "events": [
+    {
+      "type": "command_run",
+      "command": "gh run list",
+      "exit_code": 0
+    },
+    {
+      "type": "ci_state",
+      "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "checks": [
+        {
+          "name": "test",
+          "conclusion": "pass"
+        }
+      ],
+      "ci_scope": "run:[\"github.com\",\"widgets/tools\",\"811\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",17,\"pull_request\",\"feature\"]",
+      "ci_attempt": 1,
+      "ci_updated_at": "2026-11-01T10:00:01Z"
+    },
+    {
+      "type": "ci_state",
+      "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "checks": [
+        {
+          "name": "test",
+          "conclusion": "fail"
+        }
+      ],
+      "ci_scope": "run:[\"github.com\",\"widgets/tools\",\"811\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",17,\"pull_request\",\"feature\"]",
+      "ci_attempt": 1,
+      "ci_updated_at": "2026-11-01T10:00:02Z"
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "phantom_verification"
+    ]
+  },
+  "note": "Offline regression fixture; command outputs and file events are synthetic. Labels describe operation evidence, not intent or semantic code correctness."
+}

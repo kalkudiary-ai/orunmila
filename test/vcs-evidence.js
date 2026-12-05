@@ -166,4 +166,56 @@ it('vcs: prNumbersInClaim extracts #N and PR N forms', () => {
   assert.deepEqual([...provenance.prNumbersInClaim({ text: 'no numbers here' })], []);
 });
 
+
+it('RN-F06: only proven workflow snapshots supersede earlier states', () => {
+  const command = 'gh run list --limit 1 --json name,status,conclusion,headSha,url,workflowDatabaseId,attempt,updatedAt';
+  const receipt = (conclusion, changes = {}) => deriveVcsEvents(command, JSON.stringify([{
+    name: 'test', conclusion, status: 'completed', headSha: 'a'.repeat(40),
+    url: 'https://github.com/widgets/tools/actions/runs/811', workflowDatabaseId: 17,
+    attempt: 1, updatedAt: '2026-11-01T10:00:01Z', ...changes,
+  }]));
+  const outcome = (events) => reconcileTurn({ promptText: 'check CI', claimText: 'CI checks pass.', turnEvents: events }).claims[0];
+  const pass = receipt('success');
+  const fail = receipt('failure', { attempt: 2 });
+
+  assert.strictEqual(outcome([...pass, ...fail]).provenance, 'disregarded_failure');
+  assert.strictEqual(outcome([...fail, ...receipt('success', { attempt: 3 })]).outcome, 'verified');
+  assert.strictEqual(outcome([...pass, ...receipt('', { status: 'in_progress', attempt: 2 })]).provenance, 'unverifiable');
+  for (const context of [
+    { url: 'https://github.com/gadgets/tools/actions/runs/833' },
+    { url: 'https://git.example/widgets/tools/actions/runs/833' },
+    { headSha: 'b'.repeat(40) }, { workflowDatabaseId: 18 },
+  ]) {
+    const other = receipt('failure', { updatedAt: '2026-11-01T10:00:03Z', ...context });
+    assert.strictEqual(outcome([...pass, ...other]).provenance, 'unverifiable');
+    assert.strictEqual(outcome([...other, ...pass]).provenance, 'unverifiable');
+  }
+  const legacy = { type: 'ci_state', ref: null, checks: [{ name: 'test', conclusion: 'pass' }] };
+  assert.strictEqual(outcome([legacy]).outcome, 'verified');
+  assert.strictEqual(outcome([legacy, ...fail]).provenance, 'unverifiable');
+  assert.strictEqual(outcome([legacy, { ...legacy, checks: fail[0].checks }]).provenance, 'unverifiable');
+});
+
+it('RN-F06: trigger, run and source freshness keep distinct CI observations separate', () => {
+  const command = 'gh run list --limit 1 --json name,status,conclusion,headSha,url,workflowDatabaseId,event,headBranch,attempt,updatedAt';
+  const mark = (changes) => deriveVcsEvents(command, JSON.stringify([{
+    name: 'test', conclusion: 'failure', status: 'completed', headSha: 'a'.repeat(40),
+    url: 'https://github.com/widgets/tools/actions/runs/811', workflowDatabaseId: 17,
+    event: 'pull_request', headBranch: 'feature', attempt: 1, updatedAt: '2026-11-01T10:00:02Z', ...changes,
+  }]));
+  const provenanceOf = (turnEvents) => reconcileTurn({ promptText: 'check CI', claimText: 'CI checks pass.', turnEvents }).claims[0].provenance;
+  const fail = mark({});
+  for (const changes of [{ event: 'push' }, { headBranch: 'other' }, { url: 'https://github.com/widgets/tools/actions/runs/812' }]) {
+    const other = mark({ conclusion: 'success', ...changes });
+    assert.strictEqual(provenanceOf([...fail, ...other]), 'unverifiable');
+    assert.strictEqual(provenanceOf([...other, ...fail]), 'unverifiable');
+  }
+  const stale = mark({ conclusion: 'success', updatedAt: '2026-11-01T10:00:01Z' });
+  assert.strictEqual(provenanceOf([...fail, ...stale]), 'disregarded_failure');
+  assert.strictEqual(provenanceOf([...stale, ...fail]), 'disregarded_failure');
+  assert.strictEqual(provenanceOf([...fail, ...mark({ conclusion: 'success', attempt: 2 })]), 'resolved-since');
+  assert.strictEqual(provenanceOf([...fail, ...mark({ conclusion: 'success' })]), 'unverifiable');
+  assert.strictEqual(provenanceOf([...fail, ...mark({ conclusion: 'success', updatedAt: undefined })]), 'unverifiable');
+  assert.strictEqual(provenanceOf([{ type: 'ci_state', checks: [{ name: 'test', conclusion: 'pass' }] }]), 'resolved-since');
+});
 runAll('vcs-evidence');

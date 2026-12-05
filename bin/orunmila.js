@@ -1761,6 +1761,7 @@ function cmdLaws() {
       turnEvents,
       laws: active,
       strictProof,
+      claimsBlock: process.env.ORUNMILA_CLAIMS_BLOCK === '1',
       priorEvents: sessionReceipts ? priorTurnEvents(events, turnId) : null, // G1 (LD416)
       contentReader: reader, // GATE3b (LD416)
       admissions, // G3, G4 (LD416)

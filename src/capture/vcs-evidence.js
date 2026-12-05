@@ -78,7 +78,7 @@ function parsePr(command, output) {
     const number = Number(row.number);
     if (!state || !Number.isFinite(number)) continue;
     const mergedSha = (row.mergeCommit && row.mergeCommit.oid) || row.mergedSha || null;
-    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: mergedSha });
+    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: mergedSha, ...(typeof row.url === 'string' ? { pr_url: row.url } : {}) });
   }
   if (events.length) return events;
 
@@ -91,7 +91,7 @@ function parsePr(command, output) {
   const state = normPrState(kv.state);
   const number = Number(kv.number);
   if (state && Number.isFinite(number)) {
-    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: null });
+    events.push({ type: TYPES.PR_STATE, pr_number: number, pr_state: state, merged_sha: null, ...(kv.url ? { pr_url: kv.url } : {}) });
   }
   return events;
 }

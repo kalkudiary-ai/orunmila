@@ -31,6 +31,7 @@
  */
 
 const { extractTargets, SQUOTE_RE } = require('./task-extractor');
+const { prLandingClaim } = require('./pr-claim');
 const { sanitize } = require('./sanitize');
 const { findExecutionClaims, maskQuoted: maskForReader, MECHANISM_FRAME_RE } = require('./verification-claim');
 
@@ -253,7 +254,7 @@ function isAssertiveAboutWork(sentence, opts = {}) {
 
   // Action claims need an assertive anchor (first-person past-tense, passive,
   // bullet-led participle, or a "done:" headline).
-  return ASSERTIVE_ANCHOR_RE.test(trimmed);
+  return ASSERTIVE_ANCHOR_RE.test(trimmed) || prLandingClaim(trimmed);
 }
 
 function extractClaims(claimText, opts = {}) {
@@ -280,7 +281,7 @@ function extractClaims(claimText, opts = {}) {
       // spans) because filenames in backticks are how the agent names what
       // it touched.
       const targets = extractTargets(sentence);
-      if (!verbs.length && !verifications.length && !targets.length) return null;
+      if (!verbs.length && !verifications.length && !targets.length && !prLandingClaim(sentence)) return null;
 
       return {
         id: `claim${i + 1}`,

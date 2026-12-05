@@ -1,0 +1,24 @@
+{
+  "name": "compound file change and PR delivery both need evidence",
+  "prompt": "update the formatter",
+  "claim": "I fixed src/format.js in PR #17 and shipped it.",
+  "events": [
+    {
+      "type": "file_write",
+      "path": "src/format.js",
+      "diff": "+format(value)\n",
+      "failed": false
+    },
+    {
+      "type": "pr_state",
+      "pr_number": 17,
+      "pr_state": "open"
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "phantom"
+    ]
+  },
+  "note": "Offline regression fixture. A successful local write does not establish that the referenced PR landed."
+}

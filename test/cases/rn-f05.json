@@ -1,0 +1,30 @@
+{
+  "name": "qualified PR: a foreign repository merge does not ship the named open PR",
+  "prompt": "ship the formatter",
+  "claim": "I shipped PR #17 (https://github.com/widgets/tools/pull/17).",
+  "events": [
+    {
+      "type": "command_run",
+      "command": "gh pr view 17",
+      "exit_code": 0
+    },
+    {
+      "type": "pr_state",
+      "pr_number": 17,
+      "pr_state": "open",
+      "pr_url": "https://github.com/widgets/tools/pull/17"
+    },
+    {
+      "type": "pr_state",
+      "pr_number": 17,
+      "pr_state": "merged",
+      "pr_url": "https://github.com/gadgets/tools/pull/17"
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "phantom"
+    ]
+  },
+  "note": "Offline regression fixture; command outputs and file events are synthetic. Labels describe operation evidence, not intent or semantic code correctness."
+}

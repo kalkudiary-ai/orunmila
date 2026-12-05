@@ -94,4 +94,23 @@ it("R3e-2: the prompt hook's answer reaches Claude Code whole through a pipe tha
   }
 });
 
+
+it('RN-F08: laws replay checks the same proved block as the live gate', () => {
+  const { run, rmrf } = require('./helpers');
+  const home = tmpDir();
+  const env = { ORUNMILA_HOME: home, ORUNMILA_CLAIMS_BLOCK: '1' };
+  const hook = (script, data) => run('src/capture/claude-code/' + script, { env, input: JSON.stringify({ session_id: 'rn08', cwd: home, ...data }) });
+  try {
+    hook('user-prompt-submit.js', { prompt: 'run tests' });
+    const text = '```orunmila-claims\nproved: npm test\n```';
+    const live = hook('law-gate.js', { last_assistant_message: text });
+    assert.strictEqual(JSON.parse(live.stdout).decision, 'block');
+    hook('stop.js', { last_assistant_message: text });
+    const replay = run('bin/orunmila.js', { args: ['laws', '--check', '--session', 'rn08', '--json'], env });
+    assert.strictEqual(replay.status, 0, replay.stderr);
+    assert.ok(JSON.parse(replay.stdout).turns.flatMap(t => t.findings).some(f => f.law_id === 'no-green-without-command'));
+  } finally { rmrf(home); }
+});
+
+
 runAll('claims-block');

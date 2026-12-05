@@ -1,0 +1,18 @@
+{
+  "name": "a qualified path with missing root has a possible write receipt",
+  "prompt": "format the value",
+  "claim": "I updated src/format.js.",
+  "events": [
+    {
+      "type": "file_write",
+      "path": "/project/src/format.js",
+      "diff": "+return value.trim();\n",
+      "failed": false
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "unverifiable"
+    ]
+  }
+}

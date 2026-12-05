@@ -1,0 +1,25 @@
+{
+  "name": "update: a read of the named file and a related edit elsewhere are insufficient",
+  "prompt": "update the formatter",
+  "claim": "I updated trimWhitespace in src/format.js.",
+  "events": [
+    {
+      "type": "file_read",
+      "path": "/p/src/format.js",
+      "cwd": "/p",
+      "failed": false
+    },
+    {
+      "type": "file_write",
+      "path": "/p/src/other.js",
+      "cwd": "/p",
+      "diff": "+function trimWhitespace(value) {\n+  const text = String(value);\n+  return text.trim();\n+}\n",
+      "failed": false
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "unverifiable"
+    ]
+  }
+}

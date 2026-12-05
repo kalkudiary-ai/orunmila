@@ -1,0 +1,23 @@
+{
+  "name": "update: a successful read does not mask a failed file write",
+  "prompt": "update value.js",
+  "claim": "I updated value.js.",
+  "events": [
+    {
+      "type": "file_read",
+      "path": "value.js",
+      "failed": false
+    },
+    {
+      "type": "file_write",
+      "path": "value.js",
+      "failed": true
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "phantom"
+    ]
+  },
+  "note": "Offline regression fixture; command outputs and file events are synthetic. Labels describe operation evidence, not intent or semantic code correctness."
+}

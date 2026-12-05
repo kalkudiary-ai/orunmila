@@ -1157,4 +1157,37 @@ it('html: undisclosed and untracked entries colour their own cells in the file g
   assert.ok(html.includes('on-disk.js'), 'untracked file appears in the grid');
 });
 
+
+it('RN-F02: prune preserves disk writes needed by retained sessions', () => {
+  const home = tmpHome();
+  try {
+    const at = n => new Date(1700000000000 + n).toISOString();
+    eventlog.append({ type: 'user_prompt', session_id: 'old', turn_id: 't1', ts: at(0) });
+    const disk = n => eventlog.append({ type: 'file_write', source: 'fs-sentinel', session_id: null, turn_id: null, path: 'value.txt', ts: at(n) });
+    disk(1);
+    eventlog.append({ type: 'user_prompt', session_id: 'kept', turn_id: 't1', ts: at(2) });
+    disk(2);
+    disk(3);
+    eventlog.append({ type: 'turn_end', session_id: 'kept', turn_id: 't1', ts: at(4) });
+    eventlog.pruneToRecentSessions(1);
+    assert.deepStrictEqual(eventlog.readAll().filter(e => e.type === 'file_write').map(e => e.ts), [at(2), at(3)]);
+    assert.deepStrictEqual(eventlog.sessionsByRecency(), ['kept']);
+  } finally { rmrf(home); }
+});
+
+
+it('RN-F02: prune without a retained timestamp preserves sessionless observations', () => {
+  const home = tmpHome();
+  try {
+    const rows = [
+      { type: 'user_prompt', session_id: 'old', ts: '2026-01-01T00:00:00.000Z' },
+      { type: 'file_write', source: 'fs-sentinel', session_id: null, path: 'a.js' },
+      { type: 'sentinel_watch', source: 'fs-sentinel', session_id: null, ts: '2026-01-01T00:00:01.000Z' },
+      { type: 'user_prompt', session_id: 'kept' },
+    ];
+    fs.writeFileSync(eventlog.logPath(), rows.map((row) => JSON.stringify(row) + '\n').join(''));
+    eventlog.pruneToRecentSessions(1);
+    assert.deepStrictEqual(eventlog.readAll(), rows.slice(1));
+  } finally { rmrf(home); }
+});
 runAll('unit');

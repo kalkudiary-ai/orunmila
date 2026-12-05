@@ -1160,7 +1160,14 @@ judges AI here.
   800-turn / 1.5 MB session renders in tens of milliseconds. The log never
   rotates automatically — that would silently discard your trail — but `orunmila
   status` shows its size and `orunmila prune [--keep N]` caps it to the N
-  most-recent whole sessions on demand. Full command output is kept in local
+  most-recent whole sessions on demand. Standalone Sentinel observations do not
+  carry a session ID. Prune keeps disk writes and watch rows at or after the
+  earliest timestamp in the retained sessions, plus each folder's last watch
+  row before that time. The lower bound is inclusive and there is no upper
+  bound. A later write stays available to any applicable time window, without
+  being assigned to a retained session by prune. Undated Sentinel rows stay,
+  and if the kept sessions have no timestamp all Sentinel rows stay. Full
+  command output is kept in local
   sidecars (`~/.orunmila/output/`), uncapped by design so the trail is complete;
   nothing leaves the machine.
 

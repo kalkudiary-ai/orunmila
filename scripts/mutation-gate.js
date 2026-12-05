@@ -3023,7 +3023,7 @@ const MUTANTS = [
     from: "    beat = setInterval(() => row('tick'), rows.beatMs);", to: '    beat = setInterval(() => {}, rows.beatMs);',
     fails: ['W-D1/W-D2: startSentinel with rows'] },
   { id: 'WS-6 prune drops the watch rows of the kept sessions', file: 'src/store/eventlog.js', test: 'test/watch-standalone.js',
-    from: 'kept.has(e.session_id) || (e.type === TYPES.SENTINEL_WATCH && from !== null && (e.ts >= from || openers.has(e)))', to: 'kept.has(e.session_id)',
+    from: '(e.type === TYPES.SENTINEL_WATCH && (from === null || !e.ts || e.ts >= from || openers.has(e)))', to: 'false',
     fails: ['W-D9: prune keeps the watch rows'] },
   { id: 'WS-7 a failed write decides the proof', file: 'src/opon/watch/from-events.js', test: 'test/watch-standalone.js',
     from: "e.source === 'hook' && !e.failed && typeof e.path", to: "e.source === 'hook' && typeof e.path",
@@ -3032,7 +3032,7 @@ const MUTANTS = [
     from: '  if (watchRoute && project) {', to: '  if (false && project) {',
     fails: ['W-D11: on the watch route a command the agent ran'] },
   { id: 'WS-10 prune drops the row that opens the kept window', file: 'src/store/eventlog.js', test: 'test/watch-standalone.js',
-    from: '(e.ts >= from || openers.has(e))', to: '(e.ts >= from)',
+    from: 'e.ts >= from || openers.has(e)', to: 'e.ts >= from',
     fails: ['W-D9 (corrected): after a prune the kept session stays proven', 'W-D9: prune keeps the watch rows'] },
   { id: 'WS-8 orunmila watch-fs writes no rows', file: 'bin/orunmila.js', test: 'test/watch-standalone.js',
     from: '  const sentinel = startSentinel({ root, verbose: true, rows: choice.rows });', to: '  const sentinel = startSentinel({ root, verbose: true, rows: null });',
@@ -5147,6 +5147,18 @@ MUTANTS.push(
   { id: 'R3e-3-6 repoEnv walks from the process folder, not the working folder given', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
+
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F02 regression restored",
+  "file": "src/store/eventlog.js",
+  "test": "test/unit.js",
+  "from": " || keptDisk(e)",
+  "to": "",
+  "fails": [
+    "RN-F02:"
+  ]
+});
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 

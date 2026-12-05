@@ -339,7 +339,7 @@ it('W-D9: prune keeps the watch rows from the earliest kept event on, so a kept 
     const res = eventlog.pruneToRecentSessions(1);
     assert.deepStrictEqual(res.removedSessions, ['old']);
     const left = eventlog.readAll();
-    assert.deepStrictEqual(left.map((x) => [x.type, x.says || x.session_id, x.ts]), [['sentinel_watch', 'tick', ts(60)], ['user_prompt', 'new', ts(100)], ['sentinel_watch', 'tick', ts(120)]], 'rows before the kept window go, but the last one before it (it opens the watch covering the window), and the one in it stay');
+    assert.deepStrictEqual(left.map((x) => [x.type, x.says || x.session_id, x.ts]), [['sentinel_watch', 'tick', ts(60)], ['user_prompt', 'new', ts(100)], ['sentinel_watch', 'tick', ts(120)], ['file_write', null, ts(121)]], 'the watch opener and later watch row stay; a later disk write is retained without assigning it to the session');
   } finally {
     if (prev === undefined) delete process.env.ORUNMILA_HOME;
     else process.env.ORUNMILA_HOME = prev;

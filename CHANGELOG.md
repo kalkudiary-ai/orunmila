@@ -9,6 +9,10 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Fixed
+
+- Evaluate each historical claim using only events preceding it, even when several claims share a legacy turn.
+
 ## [1.1.1] — 2026-12-04
 
 A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.

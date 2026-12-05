@@ -265,11 +265,17 @@ const UNEXPLAINED = { attribution: 'unexplained', cause: null };
  * path and the root, as intake records every path, so C:/proj/src/a.ts (the claim reader keeps the drive) is under a root
  * recorded as C:\proj.
  */
+function lexicalClaimPath(value) {
+  const forward = String(value).replace(/\\/g, '/');
+  return /^[a-z]:\//i.test(forward) || /^\/\/[^/]/.test(forward)
+    ? path.win32.normalize(forward).replace(/\\/g, '/')
+    : path.posix.normalize(forward);
+}
+
 function claimPath(w, root, ci) {
-  const fwd = (s) => String(s).replace(/\\/g, '/');
-  let p = fwd(w).replace(/^\.\//, '');
+  let p = lexicalClaimPath(w);
   if (root) {
-    const r = fwd(root).replace(/(.)\/+$/, '$1'); // C:\ is C:; a lone / stays /
+    const r = lexicalClaimPath(root).replace(/(.)\/+$/, '$1'); // C:\ is C:; a lone / stays /
     if (ci === true ? p.toLowerCase().startsWith(r.toLowerCase() + '/') : p.startsWith(r + '/')) p = p.slice(r.length + 1);
   }
   if (ci === true && !p.startsWith('/') && !/^[A-Za-z]:\//.test(p)) p = p.toLowerCase(); // a path still absolute is outside: as written
@@ -492,7 +498,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
   /** C3d1, Q25, W3b: a path as the agent wrote it, made comparable with targets (claimPath, above). */
   const asWritten = (w) => claimPath(w, root, ci);
   /** C3d1: target path `t` is the path written as `p`, or ends with `/` and it (a bare name matches every file of that name). */
-  const named = (t, p) => typeof t === 'string' && (t === p || t.endsWith('/' + p));
+  const named = (t, p) => {
+    if (typeof t !== 'string') return false;
+    const target = asWritten(t);
+    return target === p || target.endsWith('/' + p);
+  };
 
   /** C3d2 (LD194): when turn `t` was over, or null while it runs. */
   const overAt = (t) => (turnOver.has(t) ? turnOver.get(t) : sessionOver);
@@ -553,7 +563,11 @@ function createOpon({ sessionId, config, baseline = null, byproducts = null, roo
             out.push(claimRecord(g, at, c, runs.flatMap((r) => r.rows), confidence, (cg) => [conflictOf(cg, 'phantom_claim', cg.sources, { claim: 'command', phrases: [...c.commands], hedged: c.hedged, why, runs: cited })]));
           }
         }
+        const checkedPaths = new Set();
         for (const w of c.files) {
+          const key = asWritten(w);
+          if (checkedPaths.has(key)) continue;
+          checkedPaths.add(key);
           const f = fileVerdict(at.turn, w);
           if (!f) continue;
           const targets = [...new Set(f.cited.map((ch) => ch.path))].sort();

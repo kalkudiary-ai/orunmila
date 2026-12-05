@@ -88,4 +88,13 @@ it('C2 guarantee 10\'s rule in capture: a claim whose text could not be confirme
   assert.deepStrictEqual(claimsOf(M.prompted(0)), []);
 });
 
+
+it('RN-F04: distinct qualified file targets survive matching basenames', () => {
+  const claim = { says: 'claimed', detail: { text: 'I updated frontend/format.js and backend/format.js.' } };
+  assert.deepStrictEqual(claimsOf(claim).flatMap(c => c.files), ['frontend/format.js', 'backend/format.js']);
+  claim.detail.text = 'I updated frontend/format.js and frontend/format.js.';
+  assert.deepStrictEqual(claimsOf(claim).flatMap(c => c.files), ['frontend/format.js']);
+});
+
+
 runAll('claims');

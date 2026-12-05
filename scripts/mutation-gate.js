@@ -1909,7 +1909,7 @@ const MUTANTS = [
     from: "if ([...unsealed.values()].some((u) => u.key.startsWith('file:') &&", to: "if (false && [...unsealed.values()].some((u) => u.key.startsWith('file:') &&",
     fails: ['C3d1: a change this session'] },
   { id: 'C3d1-3 a bare name matches no path', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: "(t === p || t.endsWith('/' + p))", to: '(t === p)',
+    from: "target === p || target.endsWith('/' + p)", to: 'target === p',
     fails: ['C3d1: a change this session'] },
   { id: 'C3d1-4 an absolute path under the root is not made relative', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
     from: "if (ci === true ? p.toLowerCase().startsWith(r.toLowerCase() + '/') : p.startsWith(r + '/')) p = p.slice(r.length + 1);", to: '', // W3b: claimPath
@@ -2462,7 +2462,7 @@ const MUTANTS = [
     fails: ['Q25 (LD233)'] },
   // W3b, W3e (LD342): Windows paths in claims, the lost session's root, the Windows peer lookups.
   { id: 'W3b-1 a claim path written with \\ is not read as /', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
-    from: "const fwd = (s) => String(s).replace(/\\\\/g, '/');", to: 'const fwd = (s) => String(s);',
+    from: "const forward = String(value).replace(/\\\\/g, '/');", to: 'const forward = String(value);',
     fails: ['W3b: a claim path'] },
   { id: 'W3b-2 a path still absolute is lower-cased on a folding root', file: 'src/opon/settle/engine.js', test: 'test/conflicts.js',
     from: " && !/^[A-Za-z]:\\//.test(p)) p = p.toLowerCase();", to: ') p = p.toLowerCase();',
@@ -5147,6 +5147,40 @@ MUTANTS.push(
   { id: 'R3e-3-6 repoEnv walks from the process folder, not the working folder given', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
+
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F04 regression restored",
+  "file": "src/reconcile/task-extractor.js",
+  "test": "test/claims.js",
+  "from": "(target.kind === 'path' ? t.raw === target.raw : t.value === target.value)",
+  "to": "t.value === target.value",
+  "fails": [
+    "RN-F04:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 same path reported twice",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/conflicts.js",
+  "from": "if (checkedPaths.has(key)) continue;",
+  "to": "void key;",
+  "fails": [
+    "RN-F04: replay reports each distinct named file once"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F04 dot segments are compared literally",
+  "file": "src/opon/settle/engine.js",
+  "test": "test/conflicts.js",
+  "from": "let p = lexicalClaimPath(w);",
+  "to": "let p = String(w).replace(/\\\\/g, '/').replace(/^\\.\\//, '');",
+  "fails": [
+    "RN-F04: replay normalizes path segments"
+  ]
+});
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 

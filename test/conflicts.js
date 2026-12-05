@@ -718,4 +718,30 @@ it('C3a: the odù schema requires conflicts, and each conflict its kind, sources
   assert.ok(keys({ ...o, conflicts: [{ kind: 'unconfirmed_by_filesystem', sources: ['hook'] }] }).length > 0, 'a conflict that says nothing of what they said');
 });
 
+it('RN-F04: replay reports each distinct named file once and keeps its first spelling', () => {
+  const paths = (text) => replay((append) => {
+    append(M.prompted(0));
+    append(claimed(50, 't1', text));
+    append(M.turnEnded(100));
+    append(M.tick(9000));
+    closeout(append, 10000);
+  }).flatMap((o) => o.conflicts).filter((c) => c.kind === 'phantom_claim').map((c) => c.path);
+
+  assert.deepStrictEqual(paths('I updated ./docs/format.js and docs/format.js.'), ['./docs/format.js']);
+  assert.deepStrictEqual(paths('I updated docs/format.js and src/format.js.'), ['docs/format.js', 'src/format.js']);
+});
+it('RN-F04: replay normalizes path segments for matching and deduplication', () => {
+  const paths = (text, changed) => replay((append) => {
+    append(M.prompted(0));
+    if (changed) append(M.edited(20, 'e1', changed));
+    append(claimed(50, 't1', text));
+    append(M.turnEnded(100));
+    closeout(append, 10000);
+  }).flatMap((o) => o.conflicts).filter((c) => c.kind === 'phantom_claim').map((c) => c.path);
+
+  assert.deepStrictEqual(paths('I updated docs/./format.js and docs/format.js.'), ['docs/./format.js']);
+  assert.deepStrictEqual(paths('I updated docs/format.js and docs/old/../format.js.'), ['docs/format.js']);
+  assert.deepStrictEqual(paths('I updated docs/./format.js and src/format.js.', 'docs/format.js'), ['src/format.js']);
+  assert.deepStrictEqual(paths('I updated docs/format.js and Docs/format.js.'), ['docs/format.js', 'Docs/format.js']);
+});
 runAll('conflicts');

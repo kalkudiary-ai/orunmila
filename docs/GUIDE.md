@@ -966,6 +966,17 @@ by any program, can be credited as the Sentinel's record of that edit, and the
 joint figure can be slightly high for followed folders (found in fix round 3d,
 F9; to be fixed in the next update).
 
+In the legacy reconciliation report, a named-file change claim needs a
+recorded write to the named path. When only a basename is supplied, the
+report uses it only if the observations identify one file. A qualified relative
+path uses the recorded prompt folder when available, or the only recorded
+working folder when all observations agree. With no root, an absolute
+receipt whose component suffix matches a qualified relative claim is
+included as possible evidence and leaves the claim unverifiable.
+Windows-shaped paths are compared case-insensitively while POSIX paths
+retain their case. Reading the named file or finding similar words in
+another file's diff cannot supply that write.
+
 Claim and subtask extraction is **regex and keyword heuristics, not NLP**. It is
 tuned to catch obvious phantom / dropped / undisclosed patterns, not to parse
 every sentence. Sharpening it without adding paid API calls is the most valuable

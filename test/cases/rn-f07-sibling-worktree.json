@@ -1,0 +1,30 @@
+{
+  "name": "update: a qualified relative path stays in the recorded prompt folder",
+  "prompt": "update the formatter",
+  "claim": "I updated trimWhitespace in src/format.js.",
+  "events": [
+    {
+      "type": "user_prompt",
+      "cwd": "/p",
+      "text": "update the formatter"
+    },
+    {
+      "type": "file_read",
+      "path": "/p/src/format.js",
+      "cwd": "/p",
+      "failed": false
+    },
+    {
+      "type": "file_write",
+      "path": "/q/src/format.js",
+      "cwd": "/q",
+      "diff": "+function trimWhitespace(value) {\n+  const text = String(value);\n+  return text.trim();\n+}\n",
+      "failed": false
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "unverifiable"
+    ]
+  }
+}

@@ -1157,4 +1157,68 @@ it('html: undisclosed and untracked entries colour their own cells in the file g
   assert.ok(html.includes('on-disk.js'), 'untracked file appears in the grid');
 });
 
+
+it('RN-F07: an updated-file claim needs a successful change, not a successful read', () => {
+  const { classify } = require('../src/reconcile/provenance');
+  const claim = { text: 'I updated value.js.', verbs: ['updated'], targets: [{ kind: 'path', value: 'value.js', raw: 'value.js' }] };
+  const read = { type: 'file_read', path: 'value.js', failed: false };
+  const failed = { type: 'file_write', path: 'value.js', failed: true };
+  assert.strictEqual(classify(claim, [read, failed]).provenance, 'disregarded_failure');
+  assert.strictEqual(classify(claim, [read]).provenance, 'unverifiable', 'a read is observed, but it does not establish a write');
+  assert.strictEqual(classify(claim, [read, failed, { ...failed, failed: false }]).provenance, 'receipt_matches');
+  assert.strictEqual(classify({ ...claim, text: 'I read value.js.', verbs: [] }, [read, failed]).provenance, 'receipt_matches');
+});
+
+
+it('RN-F07: a weak diff in another file never confirms a named change', () => {
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const read = { type: 'file_read', path: '/p/src/format.js', cwd: '/p', failed: false };
+  const write = { type: 'file_write', path: '/p/src/other.js', cwd: '/p', diff: '+function trimWhitespace(value) {\n+  const text = String(value);\n+  return text.trim();\n+}\n', failed: false };
+  const result = (turnEvents) => reconcileTurn({ promptText: 'update the formatter',
+    claimText: 'I updated trimWhitespace in src/format.js.', turnEvents }).claims[0];
+  assert.strictEqual(result([read, write]).outcome, 'unverifiable');
+  assert.strictEqual(result([read, { ...write, path: '/p/lib/format.js' }]).outcome, 'unverifiable');
+  assert.strictEqual(result([read, { ...write, path: read.path }]).outcome, 'verified');
+  const prompt = { type: 'user_prompt', cwd: '/p', text: 'update the formatter' };
+  const siblingWrite = { ...write, path: '/q/src/format.js', cwd: '/q' };
+  assert.strictEqual(result([prompt, read, siblingWrite]).outcome, 'unverifiable');
+  assert.strictEqual(result([prompt, read, { ...write, path: 'src/format.js' }]).outcome, 'verified');
+});
+it('RN-F07: an Edit receipt without cwd remains visible when the qualified path is unresolved', () => {
+  const { run } = require('./helpers');
+  const { reconcileTurn } = require('../src/reconcile/matcher');
+  const home = tmpHome();
+  const root = tmpDir();
+  const env = { ORUNMILA_HOME: home };
+  try {
+    const file = path.join(root, 'src', 'format.js');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'function format(value) {\n  return value;\n}\n');
+    const edit = { session_id: 'rn07', tool_name: 'Edit', tool_use_id: 'edit-1', tool_input: { file_path: file } };
+    const hook = (name, data) => {
+      const result = run('src/capture/claude-code/' + name + '.js', { env, input: JSON.stringify(data) });
+      assert.strictEqual(result.status, 0, result.stderr);
+    };
+    hook('pre-tool-use', { ...edit, hook_event_name: 'PreToolUse' });
+    fs.writeFileSync(file, 'function format(value) {\n  const text = String(value);\n  return text.trim();\n}\n');
+    hook('post-tool-use', { ...edit, hook_event_name: 'PostToolUse', tool_response: { filePath: file } });
+    const write = eventlog.readAll().find((event) => event.type === 'file_write');
+    assert.ok(write && path.isAbsolute(write.path) && !write.cwd && write.failed !== true);
+    assert.ok(write.diff.includes('return text.trim()'));
+    const grade = (turnEvents, claimText = 'I updated src/format.js.') =>
+      reconcileTurn({ promptText: 'update the formatter', claimText, turnEvents }).claims[0];
+    const uncertain = grade([write]);
+    assert.strictEqual(uncertain.outcome, 'unverifiable');
+    assert.deepStrictEqual(uncertain.evidence, [write]);
+    const prompt = { type: 'user_prompt', cwd: root };
+    assert.strictEqual(grade([prompt, write]).outcome, 'verified');
+    const sibling = { ...write, path: path.join(root + '-sibling', 'src', 'format.js') };
+    assert.strictEqual(grade([prompt, sibling]).provenance, 'not_sent');
+    const winPrompt = { type: 'user_prompt', cwd: 'C:\\Work' };
+    const winWrite = { ...write, path: 'c:/work/SRC/Format.js' };
+    assert.strictEqual(grade([winPrompt, winWrite], 'I updated src\\format.js.').outcome, 'verified');
+    assert.strictEqual(grade([winPrompt, winWrite], 'I updated C:\\WORK\\src\\format.js.').outcome, 'verified');
+    assert.strictEqual(grade([{ type: 'user_prompt', cwd: '/Work' }, { ...write, path: '/Work/src/Format.js' }]).provenance, 'not_sent');
+  } finally { rmrf(root); rmrf(home); }
+});
 runAll('unit');

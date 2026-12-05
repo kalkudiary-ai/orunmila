@@ -2468,7 +2468,7 @@ const MUTANTS = [
     from: " && !/^[A-Za-z]:\\//.test(p)) p = p.toLowerCase();", to: ') p = p.toLowerCase();',
     fails: ['W3b: a claim path'] },
   { id: 'W3b-3 the claim reader drops a drive letter', file: 'src/reconcile/task-extractor.js', test: 'test/conflicts.js',
-    from: '(?:\\b[A-Za-z]:(?=\\/))?', to: '',
+    from: '(?:\\b[A-Za-z]:(?=[\\\\/]))?', to: '',
     fails: ['W3b: a claim path'] },
   { id: "W3b-4 a root of / does not hold a Windows folder", file: 'src/opon/intake/overlap.js', test: 'test/overlap.js',
     from: " || parent === '' || ", to: ' || ',
@@ -5147,6 +5147,29 @@ MUTANTS.push(
   { id: 'R3e-3-6 repoEnv walks from the process folder, not the working folder given', file: 'src/laws/repo-env.js', test: 'test/laws-lock.js',
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
+
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F07 regression restored",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/unit.js",
+  "from": "const writes = observed.filter((event) => event.type === 'file_write');",
+  "to": "const writes = observed;",
+  "fails": [
+    "RN-F07:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F07 discard plausible receipts when cwd is absent",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/unit.js",
+  "from": "if (!root && qualifiedPath(target)) {",
+  "to": "if (false) {",
+  "fails": [
+    "RN-F07: an Edit receipt without cwd"
+  ]
+});
 
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 

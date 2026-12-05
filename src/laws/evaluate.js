@@ -432,6 +432,10 @@ const RULES = {
         failed_commands: receipts.failedCommands.map((c) => `exit ${c.exit_code}: ${c.command}`),
         exit_code_laundered_by_pipe: receipts.unreliableCommands.map((c) => c.command),
         test_runs: ctx.proof.runs.filter((r) => r.verdict !== 'proof').map((r) => `${r.verdict}: ${r.command}`),
+        ...(ctx.proof.stale && { stale_test_pass: {
+          command: ctx.proof.stale.run.command,
+          path: ctx.proof.stale.write.path,
+        } }),
       };
     }
     if (receipts.passingCommands.length) return null;
@@ -506,6 +510,8 @@ function withPriorReceipts(receipts, priorEvents) {
  * @param {object[]} input.laws        the resolved, active law set
  * @param {boolean}  input.strictProof only a proof of pass (proof.js) licenses
  *                                     a green claim; the caller reads the switch
+ * @param {object[]} input.proofEvents ordered command exits and writes when
+ *                                     strict proof reads the intake's marks
  * @param {object[]} input.priorEvents the session's events from earlier turns
  *                                     (G1, LD416); their reads, writes and
  *                                     command output join this turn's receipts
@@ -517,12 +523,12 @@ function withPriorReceipts(receipts, priorEvents) {
  *                                     law alone (G3, G4, LD416)
  * @returns {{ findings: object[], blocking: object[], assertions: object[] }}
  */
-function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null, admissions = false } = {}) {
+function evaluateTurn({ claimText = '', promptText = '', turnEvents = [], laws = [], strictProof = false, proofEvents = turnEvents, receipts: given = null, claimsBlock = false, priorEvents = null, contentReader = null, admissions = false } = {}) {
   let receipts = given || buildReceipts(turnEvents); // from marks with ORUNMILA_GATE_FROM_MARKS=1 (B9)
   if (priorEvents && priorEvents.length) receipts = withPriorReceipts(receipts, priorEvents); // G1 (LD416)
   if (typeof contentReader === 'function') receipts = Object.assign({}, receipts, { contentReader }); // GATE3b (LD416)
   const assertions = extractAssertions(claimText, { admissions }); // G3, G4 (LD416): marked only with the switch
-  const proof = strictProof ? proofOfPass(turnEvents) : null;
+  const proof = strictProof ? proofOfPass(proofEvents) : null;
   const findings = [];
 
   for (const law of laws) {

@@ -249,4 +249,48 @@ it('test 66: the gate runs while capture is still writing the turn (a test run s
   }
 });
 
+it('strict proof freshness via intake marks: the gate names the write and accepts a subsequent passing run', () => {
+  const home = fs.realpathSync(tmpDir());
+  const root = fs.realpathSync(tmpDir());
+  const env = {
+    ORUNMILA_HOME: home,
+    ORUNMILA_GATE_FROM_MARKS: '1',
+    ORUNMILA_STRICT_PROOF: '1',
+    ORUNMILA_LAWS: undefined,
+  };
+  const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  const setEnv = (values) => {
+    for (const [k, v] of Object.entries(values)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  try {
+    setEnv(env);
+    const { runGate } = require('../src/laws/gate');
+    const { getAdapter } = require('../src/capture/agents');
+    const claim = 'All tests pass.';
+    for (const rerun of [false, true]) {
+      const sessionId = `fresh-${rerun}`;
+      const router = createRouter({ home, clock: () => ({ mono: nowMono(), wall: new Date().toISOString() }), checkSender: () => true, codeRoot: path.join(__dirname, '..', 'src'), orunmilaVersion: 't', installKey: crypto.randomBytes(32), hookSettingsFor: () => [] });
+      const send = (payload) => router.payload({ session_id: sessionId, cwd: root, ...payload }, { channel: 'command' });
+      const pass = (id) => send({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_use_id: id, tool_response: { stdout: '1 passed', stderr: '' } });
+      send({ hook_event_name: 'UserPromptSubmit', prompt: 'Check the formatter.' });
+      pass('before');
+      send({ hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(root, 'format.js'), old_string: 'old', new_string: 'new' }, tool_use_id: 'edit', tool_response: { filePath: path.join(root, 'format.js') } });
+      if (rerun) pass('after');
+      router.stop('test complete');
+      let check;
+      runGate({ session_id: sessionId, hook_event_name: 'Stop', last_assistant_message: claim }, getAdapter('claude-code'), { root, onCheck: (record) => { check = record; } });
+      const green = check.findings.filter((f) => f.law_id === 'no-green-without-command');
+      if (rerun) assert.deepStrictEqual(green, []);
+      else assert.deepStrictEqual(green.map((f) => f.evidence.stale_test_pass), [{ command: 'npm test', path: 'format.js' }]);
+    }
+  } finally {
+    setEnv(saved);
+    rmrf(home);
+    rmrf(root);
+  }
+});
+
 runAll('gate-from-marks');

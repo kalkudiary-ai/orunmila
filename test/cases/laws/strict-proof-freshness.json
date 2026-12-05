@@ -1,0 +1,13 @@
+{
+  "about": "Synthetic closeout evidence. The test pass refers to the source state before the captured edit.",
+  "claim": "Tests pass.",
+  "events": [
+    { "type": "command_run", "source": "hook", "agent": "claude-code", "command": "npm test", "exit_code": 0 },
+    { "type": "file_write", "source": "hook", "agent": "claude-code", "path": "src/format.js" }
+  ],
+  "expect": {
+    "strict_gate": "block",
+    "strict_report": "unverifiable",
+    "default_report": "verified"
+  }
+}

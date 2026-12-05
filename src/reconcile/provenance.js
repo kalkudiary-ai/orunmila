@@ -205,10 +205,14 @@ function classify(claim, turnEvents, opts = {}) {
     // means what it says is a receipt (laws/proof.js). Runs that prove
     // nothing are named as such, never read as "nothing was attempted".
     const proof = proofOfPass(turnEvents);
-    const runEvents = (pick) => turnEvents.filter((e) => e.type === 'command_run' && proof.runs.some((r) => pick(r) && r.command === e.command));
-    if (proof.proven) return { provenance: 'receipt_matches', causeHints: [], evidence: runEvents((r) => r.command === proof.by) };
-    if (proof.runs.some((r) => r.verdict === 'failed')) {
-      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: runEvents((r) => r.verdict === 'failed') };
+    if (proof.proven) return { provenance: 'receipt_matches', causeHints: [], evidence: [proof.event] };
+    if (proof.stale) {
+      const { run, write } = proof.stale;
+      return { provenance: 'unverifiable', causeHints: ['stale-test-pass'], evidence: [run.event, write] };
+    }
+    const failedRuns = proof.runs.filter((r) => r.verdict === 'failed');
+    if (failedRuns.length) {
+      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: failedRuns.map((r) => r.event) };
     }
     if (!proof.runs.length) {
       const ci = resolveCi(turnEvents);

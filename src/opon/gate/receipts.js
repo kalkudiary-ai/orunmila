@@ -116,4 +116,20 @@ function buildReceiptsFromMarks(marks) {
   return { full, weak, passingCommands, failedCommands, unreliableCommands, pathGrade };
 }
 
-module.exports = { receiptsOf, receiptFor, buildReceiptsFromMarks };
+/** Keep the order of the intake's observed command exits and writes. */
+function proofEventsFromMarks(marks) {
+  const events = [];
+  for (const { source, says, target, detail = {} } of marks) {
+    if (source !== 'hook' || !target) continue;
+    if (says === 'exited' && target.kind === 'command') {
+      const { exit_code, exit_status } = detail;
+      const code = Number.isInteger(exit_code) ? exit_code : exit_status === 'pass' ? 0 : null;
+      events.push({ type: 'command_run', command: String(target.text || ''), exit_code: code, failed: exit_status === 'fail' });
+    } else if (target.kind === 'file' && WRITES.includes(says) && detail.exit_status === 'pass') {
+      events.push({ type: 'file_write', path: target.path });
+    }
+  }
+  return events;
+}
+
+module.exports = { receiptsOf, receiptFor, buildReceiptsFromMarks, proofEventsFromMarks };

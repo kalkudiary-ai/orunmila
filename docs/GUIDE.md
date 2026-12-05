@@ -636,7 +636,14 @@ state):
   (`; echo $?` and `|| true` do; `&&` does not), and no `||` directly before it;
 - not piped, unless `set -o pipefail` is an earlier step on the same line (the
   word in a comment or a `PIPESTATUS` echo does not count);
-- with no failed test run after it in the turn.
+- with no failed test run or successful hook-recorded write after it in the
+  turn.
+
+If a write follows a pass, the run remains in the record and strict closeout
+asks for a fresh run. The Stain Map labels the current claim unverifiable and
+shows the earlier run and write. This is a conservative freshness check. The
+runner's inputs are unknown, so even a README edit can make a pass stale.
+Sentinel writes correlated by time are not used to age the pass.
 
 A finding then lists the runs that proved nothing. On the recorded sessions of
 the one machine it was measured on (one user's work), the switch took the

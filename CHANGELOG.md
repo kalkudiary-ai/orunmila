@@ -9,6 +9,12 @@ change in what one means is named in this file first, in its release's upgrading
 
 ## [Unreleased]
 
+### Fixed
+
+- A compound file-change and PR-delivery claim requires evidence for both
+  parts. An OPEN or CLOSED PR contradicts delivery even after a local edit.
+- Match qualified pull-request claims to the captured host and repository, while retaining number-only legacy receipts for bare claims.
+
 ## [1.1.1] — 2026-12-04
 
 A patch of 1.1.0: no command, flag or output field changes meaning, so 1.1.0's upgrading notes stand.

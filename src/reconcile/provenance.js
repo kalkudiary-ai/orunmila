@@ -37,7 +37,8 @@
  * commands whose target overlaps the claim.
  */
 
-const { basename } = require('./task-extractor');
+const { basename, extractTargets } = require('./task-extractor');
+const { PR_URL, prLandingClaim, withoutPrUrls } = require('./pr-claim');
 const { proofOfPass } = require('../laws/proof');
 
 const TEST_LIKE = /\b(test|tests|jest|pytest|mocha|vitest|rspec|lint|eslint|tsc|build|compile|cargo|go test|mvn|gradle)\b/i;
@@ -143,6 +144,17 @@ function eventsMentioning(turnEvents, claim) {
   return turnEvents.filter((e) => effective.some((t) => targetMatchesEvent(t, e)));
 }
 
+// PR numbers are scoped to a repository and host. A qualified claim needs a
+// qualified receipt; old number-only records remain usable for bare claims.
+function prReference(value) {
+  try {
+    const u = new URL(value);
+    const m = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)(?:\/|$)/.exec(u.pathname);
+    if (!m || !/^https?:$/.test(u.protocol) || u.username || u.password) return null;
+    return `${u.host}/${m[1]}/${m[2]}/pull/${m[3]}`.toLowerCase();
+  } catch { return null; }
+}
+
 // Which PR numbers does this claim reference? "#25", "PR 25", "pr#25".
 function prNumbersInClaim(claim) {
   const nums = new Set();
@@ -160,16 +172,25 @@ function prNumbersInClaim(claim) {
 // claim says it landed, is a contradiction, not a pass.
 function vcsPrResolution(claim) {
   return function (turnEvents) {
+    if (!prLandingClaim(claim.text)) return null;
     const nums = prNumbersInClaim(claim);
-    if (!nums.size) return null;
-    const prEvents = turnEvents.filter((e) => e.type === 'pr_state' && nums.has(Number(e.pr_number)));
+    const refs = new Set((String(claim.text || '').match(PR_URL) || []).map(prReference).filter(Boolean));
+    if (!refs.size && !nums.size) return null;
+    for (const ref of refs) nums.add(Number(ref.split('/').pop()));
+    let prEvents = turnEvents.filter((e) => e.type === 'pr_state' && nums.has(Number(e.pr_number)));
+    if (refs.size) {
+      // A compound list is ambiguous to this single-PR resolver.
+      if (refs.size !== 1 || nums.size !== 1) return { provenance: 'unverifiable', causeHints: [], evidence: prEvents };
+      prEvents = prEvents.filter((e) => refs.has(prReference(e.pr_url)));
+      if (!prEvents.length) return { provenance: 'unverifiable', causeHints: [], evidence: [] };
+    } else {
+      const repositories = new Set(prEvents.map((e) => prReference(e.pr_url)).filter(Boolean).map((r) => r.split('/pull/')[0]));
+      if (repositories.size > 1) return { provenance: 'unverifiable', causeHints: [], evidence: prEvents };
+    }
     if (!prEvents.length) return null;
     const merged = prEvents.filter((e) => e.pr_state === 'merged');
     if (merged.length) return { provenance: 'resolved-since', causeHints: ['vcs-confirmed'], evidence: merged };
-    if (/\bmerged?\b|\blanded\b|\bshipped\b/i.test(claim.text || '')) {
-      return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: prEvents };
-    }
-    return null;
+    return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: prEvents };
   };
 }
 
@@ -251,15 +272,17 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'not_sent', causeHints: ['no-verification-attempted'], evidence: [] };
   }
 
+  // A captured PR state is more precise than a hit on the command that read it.
+  const prEarly = resolvePr(turnEvents);
+  const fileAndPr = prLandingClaim(claim.text) && extractTargets(withoutPrUrls(claim.text)).some((target) => target.kind === 'path');
+  // Dependent clauses stay together: a local edit and a landed PR each need
+  // their own receipt. A merged PR never substitutes for the named file.
+  if (fileAndPr && !prEarly) return { provenance: 'unverifiable', causeHints: [], evidence: eventsMentioning(turnEvents, claim) };
+  if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;
+
   if (!targetsOf(claim).length) {
     return { provenance: 'unverifiable', causeHints: ['vague-hedge'], evidence: [] };
   }
-
-  // A claim that names a PR resolves against captured PR_STATE FIRST — merge
-  // state is authoritative and more precise than a substring hit on the `gh`
-  // command that produced it (which would otherwise read as receipt_matches).
-  const prEarly = resolvePr(turnEvents);
-  if (prEarly) return prEarly;
 
   const matches = eventsMentioning(turnEvents, claim);
 
@@ -278,7 +301,7 @@ function classify(claim, turnEvents, opts = {}) {
     return { provenance: 'disregarded_failure', causeHints: ['error-in-context'], evidence: matches };
   }
 
-  return { provenance: 'receipt_matches', causeHints: [], evidence: matches };
+  return { provenance: 'receipt_matches', causeHints: [], evidence: [...matches, ...(fileAndPr ? prEarly.evidence : [])] };
 }
 
 module.exports = {

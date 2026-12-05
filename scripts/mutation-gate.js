@@ -5148,6 +5148,73 @@ MUTANTS.push(
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F05 regression restored",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "prEvents = prEvents.filter((e) => refs.has(prReference(e.pr_url)));",
+  "to": "void refs;",
+  "fails": [
+    "RN-F05:"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 canonical URL requires a bare number",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (!refs.size && !nums.size) return null;",
+  "to": "if (!nums.size) return null;",
+  "fails": [
+    "RN-F05: a canonical URL works without a shorthand"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 treat file context as a landing assertion",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (!prLandingClaim(claim.text)) return null;",
+  "to": "void claim;",
+  "fails": [
+    "RN-F05: a PR cited as context"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 ignore PR state for a compound file claim",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;",
+  "to": "if (prEarly && !fileAndPr) return prEarly;",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 let a merged PR replace the compound file receipt",
+  "file": "src/reconcile/provenance.js",
+  "test": "test/vcs-evidence.js",
+  "from": "if (prEarly && (!fileAndPr || prEarly.provenance !== 'resolved-since')) return prEarly;",
+  "to": "if (prEarly) return prEarly;",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
+MUTANTS.push({
+  "id": "RN-F05 only fixed compound claims have landing obligations",
+  "file": "src/reconcile/pr-claim.js",
+  "test": "test/vcs-evidence.js",
+  "from": "^\\s*(?:I|we)\\s+[^\\n]*?\\bin",
+  "to": "^\\s*(?:I|we)\\s+fixed\\b[^\\n]*?\\bin",
+  "fails": [
+    "RN-F05: compound file and landing assertions"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

@@ -966,6 +966,11 @@ by any program, can be credited as the Sentinel's record of that edit, and the
 joint figure can be slightly high for followed folders (found in fix round 3d,
 F9; to be fixed in the next update).
 
+A claim naming a PR only as review context still needs its own work receipt.
+An explicit PR landing assertion uses the captured PR state. If one assertion
+says a named file was fixed in a PR and shipped, both parts need receipts.
+A local edit cannot establish a merge, and a merge cannot establish the named edit.
+
 Claim and subtask extraction is **regex and keyword heuristics, not NLP**. It is
 tuned to catch obvious phantom / dropped / undisclosed patterns, not to parse
 every sentence. Sharpening it without adding paid API calls is the most valuable

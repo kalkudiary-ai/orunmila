@@ -1,0 +1,24 @@
+{
+  "name": "a merged PR is context for a separate file change",
+  "prompt": "ship the formatter",
+  "claim": "I fixed value.js after reviewing https://github.com/widgets/tools/pull/17.",
+  "events": [
+    {
+      "type": "command_run",
+      "command": "gh pr view 17",
+      "exit_code": 0
+    },
+    {
+      "type": "pr_state",
+      "pr_number": 17,
+      "pr_state": "merged",
+      "pr_url": "https://github.com/widgets/tools/pull/17"
+    }
+  ],
+  "expect": {
+    "claim_outcomes": [
+      "phantom"
+    ]
+  },
+  "note": "Offline regression fixture; command outputs and file events are synthetic. Labels describe operation evidence, not intent or semantic code correctness."
+}

@@ -111,7 +111,17 @@ function logPath() {
 /** Append one event. Fire-and-forget cheap — this must never slow the agent down. */
 function append(event) {
   const record = redactEvent(Object.assign({ ts: new Date().toISOString() }, event));
-  fs.appendFileSync(logPath(), JSON.stringify(record) + '\n', { mode: FILE_MODE });
+  const fd = fs.openSync(logPath(), 'a+', FILE_MODE);
+  try {
+    const size = fs.fstatSync(fd).size;
+    const tail = Buffer.alloc(1);
+    if (size) fs.readSync(fd, tail, 0, 1, size - 1);
+    // Preserve a crash's fragment, but put the next whole record on its own
+    // line. The separator and new record are appended together; concurrent
+    // recoveries can add a harmless empty line, never rewrite another writer.
+    const separator = size && tail[0] !== 0x0a ? '\n' : '';
+    fs.appendFileSync(fd, separator + JSON.stringify(record) + '\n');
+  } finally { fs.closeSync(fd); }
   return record;
 }
 

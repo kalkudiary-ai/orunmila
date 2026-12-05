@@ -5148,6 +5148,18 @@ MUTANTS.push(
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F10 regression restored",
+  "file": "bin/orunmila.js",
+  "test": "test/turn-boundaries.js",
+  "from": "turnEvents: turnEvents.slice(0, turnEvents.indexOf(claim)),",
+  "to": "turnEvents,",
+  "fails": [
+    "RN-F10:"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {

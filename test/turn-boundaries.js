@@ -151,5 +151,24 @@ it('ORUNMILA_TURN_BOUNDARIES=legacy restores the old collapsing behaviour', () =
   rmrf(home);
 });
 
+
+it('RN-F10: replay never uses a command after the claim even in a legacy turn', () => {
+  const home = tmpHome();
+  const env = { ORUNMILA_HOME: home, ORUNMILA_TURN_BOUNDARIES: 'legacy', ORUNMILA_STRICT_PROOF: '1' };
+  const invoke = (file, data) => run(HOOK(file), { env, input: JSON.stringify({ session_id: 'rn10', cwd: home, ...data }) });
+  try {
+    invoke('user-prompt-submit.js', { prompt: 'check tests' });
+    invoke('stop.js', { last_assistant_message: 'Tests pass.' });
+    invoke('post-tool-use.js', { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { stdout: '1 passed', exit_code: 0 } });
+    invoke('stop.js', { last_assistant_message: 'Tests now pass.' });
+    const replay = run('bin/orunmila.js', { args: ['laws', '--check', '--session', 'rn10', '--json'], env });
+    assert.strictEqual(replay.status, 0, replay.stderr);
+    const rows = JSON.parse(replay.stdout).turns;
+    assert.strictEqual(rows.length, 1, 'only the first claim is unsupported at its own position');
+    assert.ok(rows[0].findings.some(f => f.law_id === 'no-green-without-command'));
+  } finally { rmrf(home); }
+});
+
+
 if (require.main === module) runAll();
 module.exports = { runAll };

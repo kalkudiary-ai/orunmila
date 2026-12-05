@@ -42,16 +42,11 @@ const DISK = new Set(['created', 'modified', 'deleted', 'renamed']);
 const CHANGE_KIND = { created: 'create', modified: 'modify', deleted: 'delete', renamed: 'modify' };
 
 function readMarks(dir) {
-  const out = [];
-  for (const line of fs.readFileSync(path.join(dir, 'raw.jsonl'), 'utf8').split('\n')) {
-    if (!line) continue;
-    try {
-      out.push(JSON.parse(line));
-    } catch {
-      /* a cut last line: `verify` reports it */
-    }
-  }
-  return out;
+  // Use the canonical part/continuation reader. A live or crashed writer may
+  // leave a cut final line; its complete prefix remains available as before.
+  return require('../verify/session').checkLog(dir, 'raw').records
+    .filter(({ part, line }) => part === 1 || line !== 1)
+    .map(({ rec }) => rec);
 }
 
 function keptText(dir, ref, e) {

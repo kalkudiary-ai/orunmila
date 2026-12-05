@@ -188,4 +188,33 @@ it('F32 (brief v4 line 747): on a home with only the session log, the kept comma
   }
 });
 
+
+it('RN-F03: trail reads every valid continuation part after a torn line', () => {
+  const { createSessionLog, openSessionLog } = require('../src/opon/ledger/session-log');
+  const { verifySession } = require('../src/verify/session');
+  const dir = tmpDir();
+  const head = JSON.parse(JSON.stringify(require('./cases/spec/session-headers.json').good.header));
+  for (const key of ['seq', 'prev_hash', 'hash']) delete head[key];
+  try {
+    let log = createSessionLog(dir, head);
+    let seq = 0;
+    const add = (says, target, detail) => {
+      seq++;
+      const r = log.append({ schema_version: 1, session_id: head.session_id, source: 'hook', agent: 'claude-code', turn: 't1', sub_agent: null,
+        observed_at: new Date(1700000000000 + seq).toISOString(), mono_ns: String(BigInt(seq) * 1000000n), says, target, detail, cause_hint: says === 'prompted' ? null : 'call-' + seq });
+      assert.ok(r.ok, JSON.stringify(r));
+    };
+    add('prompted', { kind: 'turn', id: 't1' }, { prompt: 'read files', from_human: true });
+    add('read', { kind: 'file', path: 'one.txt' }, { tool: 'Read', exit_status: 'pass', read_kind: 'full' });
+    for (const [part, name] of [[1, 'two.txt'], [2, 'three.txt']]) {
+      fs.appendFileSync(path.join(dir, part === 1 ? 'raw.jsonl' : 'raw.' + part + '.jsonl'), '{"cut":');
+      log = openSessionLog(dir);
+      add('read', { kind: 'file', path: name }, { tool: 'Read', exit_status: 'pass', read_kind: 'full' });
+    }
+    assert.ok(verifySession(dir).ok);
+    assert.deepStrictEqual(trailFromSessionFolder(dir).turns.flatMap(t => t.trail).filter(r => r.path).map(r => r.path), ['one.txt', 'two.txt', 'three.txt']);
+  } finally { rmrf(dir); }
+});
+
+
 runAll('trail-marks');

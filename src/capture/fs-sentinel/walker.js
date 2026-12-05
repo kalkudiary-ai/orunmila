@@ -42,8 +42,32 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     return isIgnored(r);
   }
 
+  // A path may name a new directory after a rename/rebuild. Retire the old
+  // inode and its descendants before reusing that pathname.
+  function detachTree(absDir) {
+    let changed = false;
+    for (const [dir, entry] of watchers) {
+      if (dir !== absDir && !dir.startsWith(absDir + path.sep)) continue;
+      watchers.delete(dir);
+      entry.watcher.close();
+      changed = true;
+    }
+    if (changed && onWatcherCount) onWatcherCount(watchers.size);
+  }
+
   function attach(absDir) {
-    if (closed || watchers.has(absDir) || ignored(absDir)) return;
+    if (closed || ignored(absDir)) return;
+    let identity;
+    try {
+      identity = fs.statSync(absDir);
+    } catch (err) {
+      detachTree(absDir);
+      reportAttachError(absDir, err);
+      return;
+    }
+    const prior = watchers.get(absDir);
+    if (prior && prior.dev === identity.dev && prior.ino === identity.ino) return;
+    if (prior) detachTree(absDir);
     let watcher;
     try {
       watcher = fs.watch(absDir, { persistent: true }, (eventType, filename) => {
@@ -61,7 +85,13 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
       return;
     }
     watcher.on('error', (err) => reportAttachError(absDir, err));
-    watchers.set(absDir, watcher);
+    const entry = { watcher, dev: identity.dev, ino: identity.ino };
+    watchers.set(absDir, entry);
+    watcher.on('close', () => {
+      if (watchers.get(absDir) !== entry) return;
+      watchers.delete(absDir);
+      if (onWatcherCount) onWatcherCount(watchers.size);
+    });
     if (onWatcherCount) onWatcherCount(watchers.size);
   }
 
@@ -95,6 +125,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     } catch {
       // Path vanished (delete/rename). Still report it so the store can record
       // a deletion; don't try to watch it.
+      detachTree(abs);
       onPath(abs);
       return;
     }
@@ -170,7 +201,7 @@ function createWalker({ root, isIgnored, onPath, onError, onWatcherCount, onSkip
     closed = true;
     for (const w of watchers.values()) {
       try {
-        w.close();
+        w.watcher.close();
       } catch {
         /* already gone */
       }

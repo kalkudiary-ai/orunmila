@@ -5148,6 +5148,18 @@ MUTANTS.push(
     from: '  const starts = [String(root), cwd];', to: '  const starts = [String(root), process.cwd()];', fails: ['F10 (the deep sweep'] },
 );
 
+// Regression from the December correctness audit.
+MUTANTS.push({
+  "id": "RN-F01 regression restored",
+  "file": "src/capture/fs-sentinel/walker.js",
+  "test": "test/intake-sentinel.js",
+  "from": "  // A path may name a new directory after a rename/rebuild. Retire the old\n  // inode and its descendants before reusing that pathname.\n  function detachTree(absDir) {\n    let changed = false;\n    for (const [dir, entry] of watchers) {\n      if (dir !== absDir && !dir.startsWith(absDir + path.sep)) continue;\n      watchers.delete(dir);\n      entry.watcher.close();\n      changed = true;\n    }\n    if (changed && onWatcherCount) onWatcherCount(watchers.size);\n  }\n\n  function attach(absDir) {\n    if (closed || ignored(absDir)) return;\n    let identity;\n    try {\n      identity = fs.statSync(absDir);\n    } catch (err) {\n      detachTree(absDir);\n      reportAttachError(absDir, err);\n      return;\n    }\n    const prior = watchers.get(absDir);\n    if (prior && prior.dev === identity.dev && prior.ino === identity.ino) return;\n    if (prior) detachTree(absDir);\n    let watcher;",
+  "to": "  function detachTree(_absDir) {}\n  function attach(absDir) {\n    if (closed || watchers.has(absDir) || ignored(absDir)) return;\n    const identity = fs.statSync(absDir);\n    let watcher;",
+  "fails": [
+    "RN-F01:"
+  ]
+});
+
 module.exports = { runGate, spawnGroupSync, reach, MUTANTS };
 
 if (require.main === module) {
